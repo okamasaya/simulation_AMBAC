@@ -1,0 +1,11 @@
+A_strong ('strong', 11, 101) 20/200  55 s
+A_strong ('strong', 11, 101) 40/200  104 s
+A_strong ('strong', 11, 101) 60/200  159 s
+A_strong ('strong', 11, 101) 80/200  215 s
+A_strong ('strong', 11, 101) 100/200  269 s
+A_strong ('strong', 11, 101) 120/200  327 s
+A_strong ('strong', 11, 101) 140/200  385 s
+A_strong ('strong', 11, 101) 160/200  445 s
+A_strong ('strong', 11, 101) 180/200  501 s
+A_strong ('strong', 11, 101) 200/200  555 s
+A_strong 完了 556 s

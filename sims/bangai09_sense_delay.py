@@ -18,7 +18,7 @@
   選び方は「体の中の MuJoCo」（推定した L̂・T̂・傾きで試す）+ 開く時刻の線形の補正。番外編 07 の S3 の、感覚あり版
 判定（番外編 07 と同じ + 1 つ）: |N − 3.43| < 0.25、着氷の傾き < 10°、腕が開ききる（開く動きの進み ≥ 0.9）
 
-使い方: python bangai09_sense_delay.py [check|run GROUP|summary|figure]
+使い方: python bangai09_sense_delay.py [check|run A_strong|A_main|A_seed12|B_k1|summary|posthoc|figure]
 """
 from __future__ import annotations
 
@@ -238,9 +238,7 @@ def ok_arr(rows, tol=TILT_TOL, open_done=OPEN_DONE):
 
 def load_all():
     D = {}
-    for f in sorted(DDIR.glob("*.json")):
-        if f.name.endswith("summary.json") or f.name == "check.json":
-            continue
+    for f in sorted(DDIR.glob("[AB]_*.json")):     # 計算の結果だけ（summary・check・事後の解析は除く）
         D.update(json.load(open(f)))
     return D
 
@@ -345,6 +343,31 @@ def check():
     json.dump(out, open(DDIR / "check.json", "w"), indent=1)
 
 
+def posthoc():
+    """事後の解析（事前登録にない、docs/23 の 23.7）: 最良の t_c と対応のある差で 2 SE 以内の t_c の幅（良い時刻の窓）と、t_c* と D のスピアマンの ρ."""
+    from scipy.stats import spearmanr
+    D = load_all()
+    S = json.load(open(DDIR / "summary.json"))
+    out = {}
+    for k in KS:
+        meds = []
+        for d in DS:
+            n = f"strong_k{k:g}_D{int(round(d * 1e3))}"
+            M = curve(D[n])
+            j = int(np.argmax(M.mean(0)))
+            win = []
+            for i in range(len(TC)):
+                dd = M[:, j].astype(float) - M[:, i]
+                se = dd.std(ddof=1) / np.sqrt(len(dd))
+                if dd.mean() <= 2 * se:
+                    win.append(float(TC[i]))
+            out[n] = dict(window=[min(win), max(win)])
+            meds.append(S[n]["boot_med"])
+        out[f"k{k:g}_rho"] = float(spearmanr(DS, meds)[0])
+    print(json.dumps(out, indent=1))
+    json.dump(out, open(DDIR / "posthoc_window.json", "w"), indent=1)
+
+
 def figure():
     import matplotlib
     matplotlib.use("Agg")
@@ -355,10 +378,10 @@ def figure():
     ax = axs[0]
     for j, D in enumerate(DS):
         o = S[f"strong_k1_D{int(round(D * 1e3))}"]
-        ax.errorbar(TC, np.array(o["p"]) * 100, yerr=np.array(o["se"]) * 100, color=plt.cm.viridis(j / (len(DS) - 1)),
+        ax.errorbar(TC, np.array(o["p"]) * 100, yerr=np.array(o["se"]) * 100 if D == 0.10 else None, color=plt.cm.viridis(j / (len(DS) - 1)),
                     marker="o", ms=3, capsize=2, label=f"遅れ {D * 1e3:.0f} ms")
     ax.axhline(S["strong_k1_D0"]["p_S0"] * 100, color="k", ls="--", label="S0 開ループ")
-    ax.set_xlabel("判断の時刻 t_c [s]"); ax.set_ylabel("成功率 [%]"); ax.set_title("(a) 判断の時刻と遅れ（感覚 k = 1、強い外乱）")
+    ax.set_xlabel("判断の時刻 t_c [s]"); ax.set_ylabel("成功率 [%]"); ax.set_title("(a) 判断の時刻と遅れ（感覚 k = 1、強い外乱。誤差棒は 100 ms のみ）")
     ax.legend(fontsize=7)
     ax = axs[1]
     for j, k in enumerate(KS):
@@ -374,10 +397,21 @@ def figure():
         med = np.array([x["boot_med"] for x in o]); lo = np.array([x["boot_lo"] for x in o]); hi = np.array([x["boot_hi"] for x in o])
         x = np.array(DS) * 1e3 + (j - 1.5) * 4
         ax.errorbar(x, med, yerr=[med - lo, hi - med], marker="o", capsize=2, label=f"k = {k:g}")
-    ax.plot(np.array(DS) * 1e3, S["strong_k1_D0"]["boot_med"] - np.array(DS) / 2, "k:", label="t_c*(0) − D/2（H2）")
+    ax.plot(np.array(DS) * 1e3, S["strong_k1_D0"]["boot_med"] - np.array(DS) / 2, "k:", label="t_c*(0) − D/2（H2 の予想）")
+    W = DDIR / "posthoc_window.json"
+    if W.exists():       # 事後の解析: 最良と 2 SE 以内で区別できない t_c の幅（k = 1）
+        w = json.load(open(W))
+        lo = [w[f"strong_k1_D{int(round(D * 1e3))}"]["window"][0] for D in DS]
+        hi = [w[f"strong_k1_D{int(round(D * 1e3))}"]["window"][1] for D in DS]
+        ax.fill_between(np.array(DS) * 1e3, lo, hi, color="C2", alpha=0.15, label="良い時刻の窓 k = 1（事後）")
     if "strong_k1_D100_asym" in S:
+        ax = axs[0]
+        o = S["strong_k1_D100_asym"]
+        ax.plot(TC, np.array(o["p"]) * 100, "s--", color="C3", ms=3, label="遅れ 100 ms + 片腕（B）")
+        ax.legend(fontsize=7)
+        ax = axs[2]
         xs = [0, 100, 200]
-        ax.plot(xs, [S[f"strong_k1_D{x}_asym"]["boot_med"] for x in xs], "s--", color="C3", label="k = 1 + 片腕（B）")
+        ax.plot(xs, [S[f"strong_k1_D{x}_asym"]["boot_med"] for x in xs], "s--", color="k", label="k = 1 + 片腕（B）")
     ax.set_xlabel("ループの遅れ D [ms]"); ax.set_ylabel("最良の判断の時刻 t_c* [s]（ブートストラップの中央値と 68%）")
     ax.set_title("(c) 最良の判断の時刻"); ax.legend(fontsize=7)
     fig.tight_layout(); fig.savefig(OUT / "bangai09_sense_delay.png", dpi=130)
@@ -389,4 +423,4 @@ if __name__ == "__main__":
     if mode == "run":
         run(sys.argv[2], *(int(x) for x in sys.argv[3:]))
     else:
-        {"check": check, "summary": summary, "figure": figure}[mode]()
+        {"check": check, "summary": summary, "posthoc": posthoc, "figure": figure}[mode]()

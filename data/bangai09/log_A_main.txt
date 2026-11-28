@@ -1,0 +1,11 @@
+A_main ('main', 11, 101) 20/200  49 s
+A_main ('main', 11, 101) 40/200  97 s
+A_main ('main', 11, 101) 60/200  145 s
+A_main ('main', 11, 101) 80/200  192 s
+A_main ('main', 11, 101) 100/200  240 s
+A_main ('main', 11, 101) 120/200  287 s
+A_main ('main', 11, 101) 140/200  333 s
+A_main ('main', 11, 101) 160/200  383 s
+A_main ('main', 11, 101) 180/200  434 s
+A_main ('main', 11, 101) 200/200  482 s
+A_main 完了 482 s
