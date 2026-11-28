@@ -138,6 +138,12 @@ def ident(over=None, name="ident", gaits=None):
         rr = p.map(_ident_run, [(L, T, over or {}) for L, T in gaits], chunksize=1)
     ok = [r for r in rr if r["ok"]]
     out = dict(n_ok=len(ok), n=len(rr), gaits=[(r["L"], r["T"]) for r in ok], axes=[])
+    if not ok:           # 開ループで 1 つも歩けない（kp 1e5 で起きた: F97）。24.5 の変更: 立ったままの同定に替える
+        st = ident_step(over, name=f"{name}_step")
+        out["tau_hat"] = [a_["tau"] for a_ in st]; out["fallback"] = "ident_step"
+        print(f"  歩けた 0/{len(rr)}。立ったままの同定に替える: τ̂ = {out['tau_hat']}")
+        json.dump(out, open(OUTD / f"{name}.json", "w"), indent=1)
+        return out
     rng = np.random.default_rng(0)
     for ax in range(2):
         rs = [np.array(r["ref"])[:, ax] for r in ok]; cs = [np.array(r["com"])[:, ax] for r in ok]
@@ -161,10 +167,10 @@ def ident(over=None, name="ident", gaits=None):
     return out
 
 
-def ident_step():
+def ident_step(over=None, name="ident_step"):
     """独立な確かめ: 両脚で立ったまま、重心の目標を前に 2 cm・横に 1 cm、0.4 s かけて動かしたときの応答から τ を測る"""
     import mujoco
-    c = W.Cfg(extra=dict(ARMS)); s = c.s
+    c = W.Cfg(extra=dict(ARMS), **(over or {})); s = c.s
     rk = W.Robot(c); rb = W.Robot(c); m, d = rb.m, rb.d
     steps, T_end, ah = W.footsteps(c)
     feet0, _ = W.feet_at(0.0, c, steps, ah); z_hip = ah + c.z_hip * s
@@ -193,7 +199,7 @@ def ident_step():
         rms, tau, g = fit_lag([rs], [cs], skip=0)
         out.append(dict(tau=tau, g=g, rms=rms))
         print(f"  立って滑らかに動かす（{'前後' if ax == 0 else '左右'} {amp * 100:.0f} cm）: τ = {tau * 1e3:.0f} ms、g = {g:.3f}、残差 {rms * 1e3:.2f} mm")
-    json.dump(out, open(OUTD / "ident_step.json", "w"), indent=1)
+    json.dump(out, open(OUTD / f"{name}.json", "w"), indent=1)
     return out
 
 
@@ -318,6 +324,23 @@ def sense():
     json.dump(out, open(OUTD / "sense.json", "w"), indent=1)
 
 
+def posthoc():
+    """事後の解析（事前登録の外。24.7）: 感覚の遅れ・推定で崩れたのは、足首の戦略 K 1 が遅れた・雑音のある DCM のずれを直に使うからか"""
+    meth, dead, kap = best_kw()
+    base = method_kw(meth, dead, kap)
+    jobs = []
+    for K in (0.0, 0.3):
+        jobs += eval_set(f"K{K}", {**base, "K_stab": K})
+        jobs += eval_set(f"K{K}_ds50_comp", {**base, "K_stab": K, "d_s": 0.05, "ds_comp": True})
+        jobs += eval_set(f"K{K}_est", {**base, "K_stab": K, "est_cfg": F27.EST})
+    res = pool_map(jobs)
+    out = dict(meth=meth, dead=dead, kappa=kap)
+    for lab in sorted({r["tag"][0] for r in res}):
+        out[lab] = summarize_items([r for r in res if r["tag"][0] == lab])
+        print(f"  {lab:14s} 歩けた {out[lab]['walk']:.3f}  押し {out[lab]['push']:.3f}", flush=True)
+    json.dump(out, open(OUTD / "posthoc.json", "w"), indent=1)
+
+
 # ---------------------------------------------------------------- 統計
 def paired(a, b, nboot=4000, seed=1):
     """同じ試験の項目どうしの差 b − a（歩けた・押し・点）。誤差は項目のブートストラップ（歩き方と押しを別々に）"""
@@ -352,7 +375,7 @@ def summary():
         print(f"  {lab} − B0: 歩けた {d['dwalk']:+.3f} ± {d['dwalk_se']:.3f}  押し {d['dpush']:+.3f} ± {d['dpush_se']:.3f}  点 {d['dscore']:+.3f} ± {d['dscore_se']:.3f}")
     d = paired(t["OBS"], t["LEAD"])
     print(f"  LEAD − OBS: 歩けた {d['dwalk']:+.3f} ± {d['dwalk_se']:.3f}  押し {d['dpush']:+.3f} ± {d['dpush_se']:.3f}  点 {d['dscore']:+.3f} ± {d['dscore_se']:.3f}")
-    for fn in ("sys", "sense"):
+    for fn in ("sys", "sense", "posthoc"):
         p = OUTD / f"{fn}.json"
         if not p.exists():
             continue
@@ -374,16 +397,16 @@ def summary():
 def figure():
     import matplotlib.pyplot as plt
     t = json.load(open(OUTD / "test.json")); idt = json.load(open(OUTD / "ident.json"))
-    fig, ax = plt.subplots(1, 3, figsize=(15, 4.2))
-    # (a) 同定: 1 つの歩き方の指令と実際（前後）
+    fig, ax = plt.subplots(1, 4, figsize=(19, 4.4), gridspec_kw={"width_ratios": [1, 0.8, 1, 1.1]})
+    # (a) 同定: 1 つの歩き方の、指令からの遅れ（前後）
     r = _ident_run((0.25, 0.8, {}))
     ref = np.array(r["ref"])[:, 0]; com = np.array(r["com"])[:, 0]; tt = np.arange(len(ref)) * 0.01
     a0 = idt["axes"][0]
     y = lag_sim(ref - ref[0], a0["tau"], 1.0) * a0["g"] + com[0]
-    ax[0].plot(tt, ref - tt * 0, "k--", lw=1, label="command (MPC CoM)")
-    ax[0].plot(tt, com, "tab:red", lw=1.5, label="actual CoM")
-    ax[0].plot(tt, y, "tab:blue", lw=1, label=f"1st-order lag tau={a0['tau'] * 1e3:.0f} ms, g={a0['g']:.2f}")
-    ax[0].set_xlim(2.0, 4.0); ax[0].set_xlabel("t [s]"); ax[0].set_ylabel("x [m]"); ax[0].legend(fontsize=7)
+    ax[0].axhline(0, color="k", lw=0.8, ls="--", label="command (MPC CoM)")
+    ax[0].plot(tt, (com - ref) * 100, "tab:red", lw=1.5, label="actual CoM - command")
+    ax[0].plot(tt, (y - ref) * 100, "tab:blue", lw=1, label=f"1st-order lag tau={a0['tau'] * 1e3:.0f} ms, g={a0['g']:.2f}")
+    ax[0].set_xlim(1.0, 8.0); ax[0].set_xlabel("t [s]"); ax[0].set_ylabel("forward deviation from command [cm]"); ax[0].legend(fontsize=7)
     ax[0].set_title("(a) servo lag: command -> actual CoM (L 0.25, T 0.8)", fontsize=9)
     labs = ["B0_stage29", "B0", "OBS", "LEAD"]; col = ["tab:gray", "k", "tab:blue", "tab:green"]
     ng = len(TEST_GAITS); npush = len(DIRS) * len(TEST_FS) * len(TEST_DT)
@@ -391,7 +414,7 @@ def figure():
         v = t[lab]
         ax[1].bar(j - 0.2, v["walk"], 0.38, yerr=se_frac(v["walk"], ng), color=col[j], alpha=0.5)
         ax[1].bar(j + 0.2, v["push"], 0.38, yerr=se_frac(v["push"], npush), color=col[j])
-    ax[1].set_xticks(range(len(labs))); ax[1].set_xticklabels(["B0 (stage 29 setting)", "B0 (retuned)", "OBS", "LEAD"], fontsize=7)
+    ax[1].set_xticks(range(len(labs))); ax[1].set_xticklabels(["B0\n(stage 29)", "B0\n(retuned)", "OBS", "LEAD"], fontsize=7)
     ax[1].set_ylabel("success fraction (light: 48 test gaits, dark: 100 pushes)"); ax[1].set_title("(b) held-out test", fontsize=9)
     for j, lab in enumerate(labs):
         for k, dn in enumerate(["fwd", "back", "lat_swing"]):
@@ -399,6 +422,21 @@ def figure():
                        label=f"{lab} {dn}" if True else None)
     ax[2].set_xlabel("push force for 0.1 s [N] (impulse = F/10 N s)"); ax[2].set_ylabel("success over 5 push times")
     ax[2].legend(fontsize=5, ncol=2); ax[2].set_title("(c) push recovery by direction", fontsize=9)
+    # (d) 系統・感覚・事後: LEAD（試験）からの点の差
+    sv = json.load(open(OUTD / "sys.json")); se_ = json.load(open(OUTD / "sense.json")); ph = json.load(open(OUTD / "posthoc.json"))
+    rows = [("solver tol 1e-8 (comp. error)", sv["osqp1e-8"]), ("tau x0.5", sv["tau×0.5"]), ("tau x2", sv["tau×2.0"]),
+            ("kp 1e4, same tau", sv["kp1e+04_noreid"]), ("kp 1e4, re-identified", sv["kp1e+04_reid"]), ("kp 1e5 (all fell)", sv["kp1e+05_reid"]),
+            ("sensor delay 20 ms, comp", se_["ds20_comp"]), ("sensor delay 20 ms, no comp", se_["ds20_nocomp"]),
+            ("sensor delay 50 ms, comp", se_["ds50_comp"]), ("estimator (stage 26), K 1", se_["est"]),
+            ("[post hoc] K 0.3, true state", ph["K0.3"]), ("[post hoc] K 0.3, estimator", ph["K0.3_est"]),
+            ("[post hoc] K 0.3, delay 50 ms", ph["K0.3_ds50_comp"]), ("[post hoc] K 0, true state", ph["K0.0"])]
+    ds = [paired(t["LEAD"], v) for _, v in rows]
+    ax[3].barh(range(len(rows)), [d["dscore"] for d in ds], xerr=[2 * d["dscore_se"] for d in ds],
+               color=["tab:gray"] + ["tab:orange"] * 5 + ["tab:purple"] * 4 + ["tab:cyan"] * 4)
+    ax[3].set_yticks(range(len(rows))); ax[3].set_yticklabels([n for n, _ in rows], fontsize=7); ax[3].invert_yaxis()
+    ax[3].axvline(0, color="k", lw=0.8); d0 = paired(t["B0"], t["LEAD"])["dscore"]
+    ax[3].axvline(-d0, color="tab:green", ls=":", lw=1); ax[3].text(-d0, len(rows) - 0.3, " B0 level", fontsize=6, color="tab:green")
+    ax[3].set_xlabel("score change vs LEAD (held-out test), error bar 2 SE"); ax[3].set_title("(d) systematic, sensing, post hoc", fontsize=9)
     fig.tight_layout(); fig.savefig(W.OUT / "field31_mpc_delay.png", dpi=130)
     print("図 → figures/field/field31_mpc_delay.png")
 
@@ -408,5 +446,5 @@ if __name__ == "__main__":
     if arg == "ident":
         ident(); ident_step()
     else:
-        {"tune": tune, "test": test, "sys": sys_runs, "sense": sense, "summary": summary, "figure": figure}[arg]()
+        {"tune": tune, "test": test, "sys": sys_runs, "sense": sense, "summary": summary, "figure": figure, "posthoc": posthoc}[arg]()
     print(f"[{time.time() - T0:.0f} s]")
