@@ -10,6 +10,7 @@ so these files can be pasted into dev.to, Qiita (English), Medium, Hashnode, etc
 | 2 | [02_what_we_did_and_next.md](02_what_we_did_and_next.md) | `articles/ambac-what-we-did-and-next.md` | done (links TODO) |
 | 3 | [03_side_story_bar_iphone_imu.md](03_side_story_bar_iphone_imu.md) | `articles/ambac-bangai-bar-iphone-imu.md` | draft (experiment not done) |
 | 4 | [04_sf_commentary.md](04_sf_commentary.md) | `articles/ambac-sf-kosho-mook.md` (from `report/mook/mook.tex`) | done (links TODO) |
+| 5 | [05_side_story_triple_axel_arms.md](05_side_story_triple_axel_arms.md) | `articles/ambac-bangai-triple-axel-arms.md` (side stories 03–08, docs/16–22) | done (links TODO) |
 | — | (book, 14 chapters) | `books/ambac-cpu-simulation/` | not translated yet |
 
 ## Progress log (so work can resume after a context reset)
@@ -19,6 +20,7 @@ so these files can be pasted into dev.to, Qiita (English), Medium, Hashnode, etc
 - 2026-11-26: done — English `02_what_we_did_and_next.md`.
 - 2026-11-26: done — English `03_side_story_bar_iphone_imu.md` (draft).
 - 2026-11-26: done — English `04_sf_commentary.md`. Remaining: cross-links (need Zenn user name), book translation (not started).
+- 2026-11-28: done — Zenn `articles/ambac-bangai-triple-axel-arms.md` and English `05_side_story_triple_axel_arms.md` (triple axel arms, from full paper v9 sec:axel and letter_axel). Generic athlete model, not a specific skater; UC-AutoMaiL used only for the arm-raise schedule search.
 - Cross-links between posts are still `TODO` until the Zenn user name / dev-community URLs are known.
 
 ## Translation notes
