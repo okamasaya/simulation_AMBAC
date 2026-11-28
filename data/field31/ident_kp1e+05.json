@@ -1,0 +1,11 @@
+{
+ "n_ok": 0,
+ "n": 24,
+ "gaits": [],
+ "axes": [],
+ "tau_hat": [
+  0.053,
+  0.055
+ ],
+ "fallback": "ident_step"
+}
