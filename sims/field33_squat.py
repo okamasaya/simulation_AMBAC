@@ -198,7 +198,8 @@ def plan_squat(c: W.Cfg, sq: dict, dt_plan=0.01):
     fmin = np.inf
     for k, tt in enumerate(t):
         zr = ah + Z_TOP + (sq["z_b"] - Z_TOP) * u[k]
-        th = Rd(sq["th"]) * minjerk((ph[k] - 0.3) / 0.7) if hu else 0.0
+        hs = sq.get("heel_start", 0.3)     # 段階 34 の事後の解析: かかとを上げ始める時刻の割合（既定 0.3 は段階 33 と同じ）
+        th = Rd(sq["th"]) * minjerk((ph[k] - hs) / (1 - hs)) if hu else 0.0
         beta = Rd(sq["beta"]) * u[k] if sq["strat"] == "lean" else 0.0
         feet, Rts = foot_targets(sq, th, ah)
         q, ok = rb.com_sq(zr, beta, feet, Rts, th, com_xy[k], q, xy)

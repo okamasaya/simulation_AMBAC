@@ -44,9 +44,12 @@ PUSH_F = (50, 100, 150, 200)        # 段階 33 の F109 を受けて、かか�
 ZS = np.round(np.arange(0.50, 0.199, -0.01), 2)
 
 
-def reg(name, knee, z_b, knee_over=None):
-    """field33 の設定の表（CONF）に足す。(足, sq, 膝)"""
-    S.CONF[name] = ("A", dict(HU, z_b=float(z_b)), {**KNEES[knee], **(knee_over or {})})
+def reg(name, knee, z_b, knee_over=None, hs=None):
+    """field33 の設定の表（CONF）に足す。(足, sq, 膝)。hs: かかとを上げ始める時刻の割合（事後の解析 27.7。None なら段階 33 の 0.3）"""
+    sq = dict(HU, z_b=float(z_b))
+    if hs is not None:
+        sq["heel_start"] = hs
+    S.CONF[name] = ("A", sq, {**KNEES[knee], **(knee_over or {})})
     return name
 
 
@@ -82,10 +85,10 @@ def run_item34(a):
     """CONF の足し分は子のプロセスにも要るので、名前から作り直してから field33 の run_item を呼ぶ"""
     cname = a[1]
     if cname not in S.CONF:
-        knee, z = cname.split("@"); kover = None
-        if "|" in knee:
-            knee, ov = knee.split("|"); kover = json.loads(ov)
-        reg(cname, knee, float(z), kover)
+        knee, z = cname.split("@"); kover = None; hs = None
+        if z.endswith("hs0"):
+            z = z[:-3]; hs = 0.0
+        reg(cname, knee, float(z), kover, hs)
     r = S.run_item(a)
     r["ok_s33"] = r["ok"]; r["ok"] = ok34(r)
     return r
@@ -143,11 +146,11 @@ def check():
               f"膝のトルク {o['knee_peak']:.0f} 上限の時間 {o['sat_s']:.3f} s 足圧中心の振れ {o['cop_std_hold']*100:.1f} cm ({time.time() - t0:.1f} s)", flush=True)
 
 
-def depth_scan(tau=None, label="depth"):
+def depth_scan(tau=None, label="depth", hs=None):
     jobs = []
     for kn in KNEES:
         for zb in ZS:
-            cn = reg(f"{kn}@{zb:.2f}", kn, zb)
+            cn = reg(f"{kn}@{zb:.2f}" + ("hs0" if hs == 0.0 else ""), kn, zb, hs=hs)
             for dt in S.EPS_DT:
                 jobs.append(((kn, float(zb), dt), cn, None, None, None, None, dt, {"K": K_SEL}))
     if tau:
@@ -193,9 +196,28 @@ def run_item34_tau(a):
         W.Cfg.__init__ = orig
 
 
-def deep_z(kn):
+def posthoc():
+    """事後の解析（27.7、事前登録の外）: 二重関節の深さを止めていたのは膝ではなく、下ろす途中の足首の背屈 50°（かかとを上げ始めるのが
+    下ろす時間の 30 % からと遅い）だった。かかとを下ろし始めから上げて（heel_start 0）、深さの走査と、それぞれの一番深い姿勢の試験をやり直す"""
+    depth_scan(label="depth_hs0", hs=0.0)
+    jobs = []
+    for kn in KNEES:
+        zd = deep_z(kn, "depth_hs0")
+        jobs += jobs34(f"{kn}@deep_hs0", reg(f"{kn}@{zd:.2f}hs0", kn, zd, hs=0.0))
+        jobs += jobs34(f"{kn}@common_hs0", reg(f"{kn}@0.40hs0", kn, 0.40, hs=0.0))
+    res = pool_map(jobs)
+    out = {}
+    for lab in sorted({r["tag"][0] for r in res}):
+        out[lab] = summarize34([r for r in res if r["tag"][0] == lab])
+        kn = lab.split("@")[0]; out[lab]["z_b"] = deep_z(kn, "depth_hs0") if "deep" in lab else 0.40
+        o = out[lab]
+        print(f"  {lab:16s} 底 {o['z_b']:.2f}  個体 {o['ind']:.3f}  押し {o['push']:.3f}  点 {o['score']:.3f}  入れ替わり {o['flip']:.3f}  膝 {o['knee_peak']:.0f} N·m  上限の時間 {o['sat_s']:.3f} s  振れ {o['cop_std']*100:.1f} cm  肉 {o['flesh_f']:.0f} N  外れた理由 {o['why']}", flush=True)
+    json.dump(out, open(OUTD / "posthoc.json", "w"), indent=1)
+
+
+def deep_z(kn, label="depth"):
     """それぞれの一番深い底 + 2 cm（動力学の深さ、時間の刻み 2 通りの浅い方）"""
-    d = json.load(open(OUTD / "depth.json"))[kn]["dyn"]
+    d = json.load(open(OUTD / f"{label}.json"))[kn]["dyn"]
     zs = [v for v in d.values() if v is not None]
     return round(max(zs) + 0.02, 2) if zs else 0.40
 
@@ -295,22 +317,27 @@ def figure():
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots(2, 3, figsize=(15, 8.5))
     cols = {"H": "C0", "S170": "C1", "D06": "C2", "D10": "C3"}
-    if (OUTD / "depth.json").exists():
-        dd = json.load(open(OUTD / "depth.json"))
+    for lab, ls_ in (("depth", "-"), ("depth_hs0", "--")):
+        if not (OUTD / f"{lab}.json").exists():
+            continue
+        dd = json.load(open(OUTD / f"{lab}.json"))
         for kn, v in dd.items():
-            rows = [r for r in v["rows"] if r["tag"][2] == S.EPS_DT[0]]
+            rows = [r for r in v["rows"] if r["tag"][2] == S.EPS_DT[1]]
             z = [r["tag"][1] for r in rows]
-            ax[0, 0].plot(z, [r["knee_max"] for r in rows], color=cols[kn], label=kn)
-            ax[0, 1].plot(z, [r["knee_peak"] if r["plan_ok"] else np.nan for r in rows], color=cols[kn], label=kn)
-            ax[0, 2].plot(z, [100 * r["flesh_min"] if r["flesh_min"] is not None and np.isfinite(r["flesh_min"]) else np.nan for r in rows], color=cols[kn], label=kn)
-            ok_z = [r["tag"][1] for r in rows if r["ok"]]
-            ax[0, 0].plot(ok_z, [r["knee_max"] for r in rows if r["ok"]], "o", color=cols[kn], ms=3)
+            lb = kn + (" heel-up from start" if lab == "depth_hs0" else "")
+            pk = [r for r in rows if r["plan_ok"]]
+            ax[0, 0].plot([r["tag"][1] for r in pk], [r["knee_max"] for r in pk], color=cols[kn], ls=ls_, label=lb)
+            ax[0, 1].plot([r["tag"][1] for r in pk], [r["knee_peak"] for r in pk], color=cols[kn], ls=ls_, label=lb)
+            ax[0, 2].plot([r["tag"][1] for r in pk], [100 * r["flesh_min"] for r in pk], color=cols[kn], ls=ls_, label=lb)
+            ok_z = [r for r in pk if r["ok"]]
+            ax[0, 0].plot([r["tag"][1] for r in ok_z], [r["knee_max"] for r in ok_z], "o", color=cols[kn], ms=3)
         ax[0, 0].axhline(140, color="k", lw=0.5, ls="--"); ax[0, 0].axhline(170, color="k", lw=0.5, ls=":")
-        ax[0, 0].set_title("(a) planned max knee flexion vs bottom (dots: success)"); ax[0, 0].set_xlabel("bottom pelvis height above ankle [m]"); ax[0, 0].set_ylabel("deg")
+        ax[0, 0].set_title("(a) planned max knee flexion, IK-feasible bottoms (dots: success, dt 2.5e-4)", fontsize=9); ax[0, 0].set_xlabel("bottom pelvis height above ankle [m]"); ax[0, 0].set_ylabel("deg")
         ax[0, 1].axhline(250, color="k", lw=0.5); ax[0, 1].set_title("(b) peak knee servo torque [N m] (limit 250)"); ax[0, 1].set_xlabel("bottom [m]")
+    if True:
         ax[0, 2].axhline(0, color="k", lw=0.5); ax[0, 2].set_title("(c) min thigh-calf flesh clearance in plan [cm]"); ax[0, 2].set_xlabel("bottom [m]")
         for a_ in ax[0]:
-            a_.invert_xaxis(); a_.legend(fontsize=7)
+            a_.invert_xaxis(); a_.legend(fontsize=5)
     if (OUTD / "test.json").exists():
         t = json.load(open(OUTD / "test.json")); x = np.arange(len(KNEES))
         for j, kind in enumerate(("common", "deep")):
@@ -319,15 +346,17 @@ def figure():
             ax[1, j].set_xticks(x); ax[1, j].set_xticklabels([f"{k}\n{t[f'{k}@{kind}']['z_b']:.2f} m" for k in KNEES], fontsize=8)
             ax[1, j].set_ylim(0, 1.05); ax[1, j].legend(fontsize=7)
         ax[1, 0].set_title("(d) same pose (bottom 0.40 m)"); ax[1, 1].set_title("(e) each knee at its own deepest + 2 cm")
-        for k in KNEES:
-            for dn, ls in (("fwd", "-"), ("back", "--"), ("lat", ":")):
-                ax[1, 2].plot(PUSH_F, [t[f"{k}@deep"][dn][str(f)] for f in PUSH_F], ls=ls, color=cols[k], marker="o", ms=3, label=f"{k} {dn}")
-        ax[1, 2].set_xlabel("push [N] (0.1 s)"); ax[1, 2].set_title("(f) push at own deepest pose"); ax[1, 2].legend(fontsize=5, ncol=2)
+    if (OUTD / "posthoc.json").exists():
+        p = json.load(open(OUTD / "posthoc.json")); x = np.arange(len(KNEES))
+        ax[1, 2].bar(x - 0.2, [p[f"{k}@deep_hs0"]["ind"] for k in KNEES], 0.4, label="48 individuals")
+        ax[1, 2].bar(x + 0.2, [p[f"{k}@deep_hs0"]["push"] for k in KNEES], 0.4, label="60 pushes 50-200 N")
+        ax[1, 2].set_xticks(x); ax[1, 2].set_xticklabels([f"{k}\n{p[f'{k}@deep_hs0']['z_b']:.2f} m" for k in KNEES], fontsize=8)
+        ax[1, 2].set_ylim(0, 1.05); ax[1, 2].legend(fontsize=7); ax[1, 2].set_title("(f) post hoc: heel-up from start, own deepest + 2 cm", fontsize=9)
     fig.tight_layout()
     out = FIG / "field" / "field34_double_knee.png"; fig.savefig(out, dpi=130); print(f"  図: {out}")
 
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "check"
-    {"check": check, "depth": depth_scan, "test": test, "sys": sys_runs, "errata": errata, "summary": summary, "figure": figure}[cmd]()
+    {"check": check, "depth": depth_scan, "test": test, "sys": sys_runs, "errata": errata, "posthoc": posthoc, "summary": summary, "figure": figure}[cmd]()
     print(f"[{time.time() - T0:.0f} s]")
