@@ -1,0 +1,341 @@
+"""番外編 11 の 2: D-LIVE!!（10 巻 episode31）の、並走する 2 本のモノレールの間に旅客機を受け止めて止める場面（docs/30 の 30.12〜）.
+
+場面（ユーザーの記憶と読者のブログから）: 脚を出すと爆発、翼が何かに当たっても爆発する旅客機（ボンバルディア CRJ200LR）を、
+回転させずに胴体着陸させるため、同じ向きに並んで走る 2 本の東京モノレール（同じ系統の車両）の**列車の間**に降ろした。
+1 km の直線で、モノレールは全部の車両の回生ブレーキ、飛行機はエンジンの逆噴射で止めた。
+
+モデル（1 次元の 2 体 + 向きの回転）
+  capture : 機体（M_p, v_p）が 2 本の列車（M_t, v_t）の間に降り、摩擦 μ_c N で滑りながら速さが揃う。
+            N = 機体の重さ − 揚力（スポイラーを立てた地上の揚力係数）。逆噴射と空気抵抗は機体に。
+            列車は「揃うまで速さを保つ（S1）」か「着いた瞬間からブレーキ（S2）」。
+  stop    : 揃ったあとは一体でブレーキ。列車のブレーキ力は min(減速度の上限 × 質量, 回生の動力 / v)。
+  yaw     : 左右の列車との摩擦の差（±20 %）・片側の逆噴射の故障で、機体を回す向きのモーメント。
+            列車の間（ガイド）がなければ何度回るか、ガイドで止めるのに要る横の力。
+
+実行: python bangai11_dlive.py [specs|check|run|errors|sys|figure|all]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+DD = ROOT / "data" / "bangai11"
+DD.mkdir(parents=True, exist_ok=True)
+OUT = ROOT / "figures" / "field"
+G = 9.81
+RHO = 1.225
+
+# ---------------------------------------------------------------- 30.12 公表値と仮定（事前登録）
+CRJ = dict(  # Wikipedia "Bombardier CRJ100/200" の諸元表（CRJ200 は CRJ100 とエンジン以外同じ）
+    L=26.77, span=21.18, H=6.30, d_fus=2.69, S=48.35, OEW=13835.0, MTOW_LR=24041.0, MZFW=19958.0,
+    thrust_each=38.84e3, landing_field_MLW=1480.0,
+)
+TMR = dict(  # Wikipedia "Tokyo Monorail 10000 series"（VVVF・回生。場面の頃の 2000 形の代わり）
+    cars=6, L_train=16.4 * 2 + 15.2 * 4, car_mass=[23.3, 23.7, 24.1, 23.8, 24.0, 23.0], v_max_kmh=80.0,
+    dec_service_kmhs=4.0, dec_emerg_kmhs=4.5, P_motor=1.6e6, width=3.038, height=4.364,
+)
+NOM = dict(
+    m_p=(19000.0, 16000.0, 21300.0),     # 着陸の重さ [kg]（OEW 13.8 t + 少ない乗客 + 燃料。MZFW 20.0 t の近く）
+    CLmax=(2.3, 2.0, 2.6),               # 着陸のフラップの最大揚力係数（仮定）→ 失速の速さ
+    k_touch=(1.15, 1.05, 1.25),          # 列車の間に降りる速さ ÷ 失速の速さ（普通の着陸は 1.2〜1.3）
+    CL_g=(0.3, 0.1, 0.5),                # 地上（スポイラー）での揚力係数
+    CD_g=(0.12, 0.08, 0.16),             # 地上での抗力係数（フラップ・スポイラー）
+    rev_frac=(0.35, 0.25, 0.45),         # 逆噴射の推力 ÷ 離陸の推力（1 基あたり）
+    mu_c=(0.3, 0.2, 0.5),                # 機体（アルミ）と列車の車体の滑りの摩擦
+    v_t_kmh=(80.0, 70.0, 80.0),          # 列車の速さ（営業の最高 80 km/h）
+    pax_t=(10.0, 0.0, 20.0),             # 列車 1 本の乗客の重さ [t]
+    dec=(1.25, 1.11, 1.25),              # 列車の減速度の上限 [m/s^2]（非常 4.5 / 常用 4.0 km/h/s）
+    P_regen_ratio=(1.5, 1.0, 2.0),       # 回生の動力 ÷ 力行の動力 1.6 MW（仮定）
+    kI=(0.6, 0.4, 0.8),                  # 機体の向きの慣性 = kI × m (L^2 + span^2) / 12
+    imb=(0.2, 0.1, 0.3),                 # 左右の列車との摩擦の差（割合）
+)
+SLIDE_OK = TMR["L_train"] - CRJ["L"]       # 機体が列車の間に全部入ったまま滑れる長さ（66.8 m）
+SLIDE_MAX = TMR["L_train"]                 # 重心が列車の後ろの端から前の端まで（93.6 m）
+STRAIGHT = 1000.0
+
+
+def params(draw=None, **over):
+    p = {k: v[0] for k, v in NOM.items()}
+    if draw:
+        p.update(draw)
+    p.update(over)
+    m_train = sum(TMR["car_mass"]) * 1e3 + p["pax_t"] * 1e3
+    p["M_t"] = 2 * m_train
+    p["v_s"] = np.sqrt(2 * p["m_p"] * G / (RHO * CRJ["S"] * p["CLmax"]))
+    p["v_p"] = p.get("v_p_override") or p["k_touch"] * p["v_s"]
+    p["v_t"] = p["v_t_kmh"] / 3.6
+    p["R"] = 2 * p["rev_frac"] * CRJ["thrust_each"]
+    p["P_regen"] = 2 * p["P_regen_ratio"] * TMR["P_motor"]     # 2 本の列車
+    return p
+
+
+def train_brake(p, v, M):
+    return min(p["dec"] * M, p["P_regen"] / max(v, 0.5))
+
+
+def simulate(p, strategy="S1", dt=1e-3, reverser=True, rev_after_match=True):
+    """着いた瞬間を t=0、地上の位置 0。止まるまで. 戻り値は量と時間の履歴."""
+    vp, vt = p["v_p"], p["v_t"]
+    xp, xt = 0.0, 0.0
+    Mp, Mt = p["m_p"], p["M_t"]
+    t = 0.0
+    matched = False
+    slide = 0.0
+    t_match = None
+    imp_rev = 0.0
+    imp_train = 0.0
+    imp_cap = 0.0
+    a_p_max = 0.0
+    hist = []
+    while True:
+        lift = 0.5 * RHO * CRJ["S"] * p["CL_g"] * vp * vp
+        drag = 0.5 * RHO * CRJ["S"] * p["CD_g"] * vp * vp
+        N = max(Mp * G - lift, 0.0)
+        Rv = p["R"] if (reverser and vp > 3.0 and (rev_after_match or not matched)) else 0.0
+        if not matched:
+            Fc = p["mu_c"] * N
+            Bt = train_brake(p, vt, Mt) if strategy == "S2" else 0.0
+            ap = (-Fc - Rv - drag) / Mp
+            at = (Fc - Bt) / Mt
+            if strategy == "S1":
+                at = 0.0                      # 列車は力行で速さを保つ（摩擦で押される分を打ち消す）
+                Bt = 0.0
+            vp_new, vt_new = vp + ap * dt, vt + at * dt
+            slide += (vp - vt) * dt
+            imp_cap += Fc * dt
+            if vp_new <= vt_new:
+                matched = True
+                t_match = t
+                v = (Mp * vp_new + Mt * vt_new) / (Mp + Mt)
+                vp_new = vt_new = v
+            a_p_max = max(a_p_max, -ap)
+        else:
+            Bt = train_brake(p, vt, Mt + Mp)
+            a = (-Bt - Rv - drag) / (Mt + Mp)
+            vp_new = vt_new = max(vp + a * dt, 0.0)
+            a_p_max = max(a_p_max, -a)
+        imp_rev += Rv * dt
+        imp_train += Bt * dt
+        xp += vp * dt
+        xt += vt * dt
+        vp, vt = vp_new, vt_new
+        t += dt
+        if int(round(t / dt)) % 100 == 0:
+            hist.append((t, xp, vp, vt, slide))
+        if matched and vp <= 1e-6:
+            break
+        if t > 200:
+            break
+    P0 = Mp * p["v_p"] + Mt * p["v_t"]
+    return dict(t_match=t_match, slide=slide, dist=xp, t_stop=t, a_p_max_g=a_p_max / G,
+                rev_share=imp_rev / P0, v_match=None if t_match is None else float(
+                    [h for h in hist if h[0] >= t_match][0][2]) if hist else None,
+                dv=p["v_p"] - p["v_t"], v_p=p["v_p"], v_t=p["v_t"], v_s=p["v_s"],
+                power_limited_at_match=bool(p["P_regen"] / max(p["v_t"], 0.5) < p["dec"] * (Mt + Mp)),
+                hist=np.array(hist))
+
+
+def mu_needed(p, target=SLIDE_OK, **kw):
+    lo, hi = 0.05, 5.0
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        r = simulate(dict(p, mu_c=mid), **kw)
+        if r["slide"] > target:
+            lo = mid
+        else:
+            hi = mid
+    return hi
+
+
+def vt_needed(p, target=SLIDE_OK):
+    lo, hi = p["v_t"], p["v_p"]
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        r = simulate(dict(p, v_t=mid))
+        if r["slide"] > target:
+            lo = mid
+        else:
+            hi = mid
+    return hi
+
+
+def yaw(p, t_cap, dt=1e-3):
+    """受け止めの間（t_cap 秒）に、左右の摩擦の差・片側の逆噴射の故障が機体を回す角（ガイドなし）と、
+    ガイド（列車の側面）で止めるのに要る横の力（機首・機尾の 2 点で受けるとして、腕 = 胴体の長さの 0.4 倍）."""
+    I = p["kI"] * p["m_p"] * (CRJ["L"] ** 2 + CRJ["span"] ** 2) / 12
+    N = p["m_p"] * G
+    Fc = p["mu_c"] * N
+    arm_fric = CRJ["d_fus"] / 2              # 左右の接触点は胴体の幅の半分だけ横
+    M_imb = p["imb"] * Fc * arm_fric
+    M_rev = 0.5 * p["R"] * 1.6               # 尾部のエンジンは中心から約 1.6 m 横（仮定）
+    out = {}
+    for name, M in (("imbalance", M_imb), ("one_reverser", M_rev), ("both", M_imb + M_rev)):
+        psi = 0.5 * M / I * t_cap**2
+        out[name] = dict(M=M, yaw_deg=float(np.degrees(psi)), guide_N=M / (0.4 * CRJ["L"]),
+                         guide_over_W=M / (0.4 * CRJ["L"]) / N)
+    out["I"] = I
+    return out
+
+
+def run(p):
+    r1 = simulate(p, "S1")
+    r2 = simulate(p, "S2")
+    y = yaw(p, r1["t_match"] or 10.0)
+    out = dict(S1={k: v for k, v in r1.items() if k != "hist"}, S2={k: v for k, v in r2.items() if k != "hist"},
+               yaw=y, mu_need=mu_needed(p), vt_need_kmh=vt_needed(p) * 3.6,
+               noRev=simulate(p, "S1", reverser=False)["slide"])
+    return out
+
+
+def cmd_specs():
+    p = params()
+    print(json.dumps(dict(CRJ=CRJ, TMR=TMR, SLIDE_OK=SLIDE_OK, M_t=p["M_t"], v_s=p["v_s"], v_p=p["v_p"],
+                          R=p["R"], P_regen=p["P_regen"]), ensure_ascii=False, indent=1, default=float))
+
+
+def cmd_check():
+    res = {}
+    # 1) 摩擦だけ・逆噴射なし・抗力と揚力なしで、滑りの長さが式 Δv^2 / (2 μ g (1 + Mp/Mt)) と合う（S1 は列車が速さを保つので Mp/Mt なし）
+    # 結果の量を見ないように、名目と違う場合（Δv = 10 m/s）だけで確かめる（F129 の教訓）
+    p = params(CL_g=0.0, CD_g=0.0)
+    p["v_p"] = p["v_t"] + 10.0
+    r = simulate(p, "S1", reverser=False)
+    res["slide_S1_formula"] = (r["slide"], (p["v_p"] - p["v_t"]) ** 2 / (2 * p["mu_c"] * G))
+    # 2) 一体のブレーキ: 動力の上限がなければ v^2 / (2 a)
+    p2 = params(CL_g=0.0, CD_g=0.0, P_regen_ratio=1e6)
+    p2["v_p"] = p2["v_t"]
+    r = simulate(p2, "S1", reverser=False)
+    res["stop_formula"] = (r["dist"], p2["v_t"] ** 2 / (2 * p2["dec"]))
+    # 3) 刻みの半分（距離）
+    p3 = params()
+    p3["v_p"] = p3["v_t"] + 10.0
+    res["dt_half_dist_dv10"] = (simulate(p3, "S1", dt=1e-3)["dist"], simulate(p3, "S1", dt=5e-4)["dist"])
+    p4 = params()
+    res["v_s_kmh"] = p4["v_s"] * 3.6
+    res["v_p_kmh"] = p4["v_p"] * 3.6
+    res["M_t_t"] = p4["M_t"] / 1e3
+    print(json.dumps(res, ensure_ascii=False, indent=1, default=float))
+    (DD / "dlive_check.json").write_text(json.dumps(res, ensure_ascii=False, indent=1, default=float))
+
+
+def cmd_run():
+    p = params()
+    out = run(p)
+    print(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+    (DD / "dlive_run.json").write_text(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+    return out
+
+
+def q(a):
+    a = np.asarray([x for x in a if x is not None and np.isfinite(x)])
+    return [float(np.percentile(a, 50)), float(np.percentile(a, 16)), float(np.percentile(a, 84))]
+
+
+def cmd_errors(n=200):
+    rng = np.random.default_rng(7)
+    rows = []
+    t0 = time.time()
+    for _ in range(n):
+        d = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in NOM.items()}
+        p = params(d)
+        o = run(p)
+        rows.append(dict(slide=o["S1"]["slide"], dist=o["S1"]["dist"], t_stop=o["S1"]["t_stop"],
+                         a_p_max_g=o["S1"]["a_p_max_g"], rev_share=o["S1"]["rev_share"],
+                         slide_S2=o["S2"]["slide"], dist_S2=o["S2"]["dist"], mu_need=o["mu_need"],
+                         vt_need_kmh=o["vt_need_kmh"], yaw_imb=o["yaw"]["imbalance"]["yaw_deg"],
+                         guide_W=o["yaw"]["both"]["guide_over_W"], yaw_both=o["yaw"]["both"]["yaw_deg"],
+                         v_p_kmh=p["v_p"] * 3.6, power_lim=float(o["S1"]["power_limited_at_match"])))
+    out = {k: q([r[k] for r in rows]) for k in rows[0]}
+    out["frac_slide_gt_train"] = float(np.mean([r["slide"] > SLIDE_MAX for r in rows]))
+    out["frac_dist_le_1km"] = float(np.mean([r["dist"] <= STRAIGHT for r in rows]))
+    out["frac_power_lim"] = float(np.mean([r["power_lim"] for r in rows]))
+    out["n"] = n
+    out["elapsed_s"] = time.time() - t0
+    print(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+    (DD / "dlive_errors.json").write_text(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+
+
+def cmd_sys():
+    cases = dict(nominal={}, mlw=dict(m_p=21300.0), light=dict(m_p=16000.0), slow_touch=dict(k_touch=1.05),
+                 no_pax=dict(pax_t=0.0), service_dec=dict(dec=1.11), regen_low=dict(P_regen_ratio=1.0),
+                 mu_hi=dict(mu_c=0.6), CLmax_hi=dict(CLmax=2.8), train70=dict(v_t_kmh=70.0))
+    out = {}
+    for k, ov in cases.items():
+        o = run(params(**ov))
+        out[k] = dict(slide=o["S1"]["slide"], dist=o["S1"]["dist"], rev_share=o["S1"]["rev_share"],
+                      mu_need=o["mu_need"], vt_need_kmh=o["vt_need_kmh"], yaw_imb=o["yaw"]["imbalance"]["yaw_deg"],
+                      guide_W=o["yaw"]["both"]["guide_over_W"])
+    print(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+    (DD / "dlive_sys.json").write_text(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+
+
+def cmd_figure():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams["font.family"] = ["IPAGothic", "DejaVu Sans"]
+    p = params()
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4.8))
+    a = ax[0]
+    for strat, ls in (("S1", "-"), ("S2", "--")):
+        r = simulate(p, strat)
+        h = r["hist"]
+        a.plot(h[:, 1], h[:, 2] * 3.6, "C3" + ls, label=f"機体（{strat}）")
+        a.plot(h[:, 1], h[:, 3] * 3.6, "C0" + ls, label=f"列車（{strat}）")
+    a.axvline(STRAIGHT, color="k", lw=0.8)
+    a.text(STRAIGHT, 5, " 1 km の直線の終わり", fontsize=8)
+    a.set_xlabel("着いてから進んだ距離 [m]")
+    a.set_ylabel("速さ [km/h]")
+    a.set_title("(a) 速さ（S1: 揃うまで列車は速さを保つ、S2: すぐブレーキ）")
+    a.legend(fontsize=8)
+    a.grid(alpha=0.3)
+    a = ax[1]
+    r = simulate(p, "S1")
+    h = r["hist"]
+    a.plot(h[:, 0], h[:, 4], "C3", label="機体の列車に対する滑り")
+    a.axhline(SLIDE_OK, color="C2", ls="--", label=f"機体が全部列車の間にある限り {SLIDE_OK:.1f} m")
+    a.axhline(SLIDE_MAX, color="k", ls=":", label=f"列車の長さ {SLIDE_MAX:.1f} m（重心が前に出たら落ちる）")
+    a.set_xlabel("着いてからの時間 [s]")
+    a.set_ylabel("滑り [m]")
+    a.set_title(f"(b) 受け止めの滑り（μ = {p['mu_c']}、Δv = {(p['v_p']-p['v_t'])*3.6:.0f} km/h）")
+    a.legend(fontsize=8)
+    a.grid(alpha=0.3)
+    a = ax[2]
+    vts = np.linspace(60, 200, 40)
+    for mu, col in ((0.2, "C1"), (0.3, "C3"), (0.5, "C4"), (1.0, "C2")):
+        a.plot(vts, [simulate(dict(p, v_t=v / 3.6, mu_c=mu))["slide"] for v in vts], col, label=f"μ = {mu}")
+    a.axhline(SLIDE_OK, color="C2", ls="--")
+    a.axvline(80, color="k", lw=0.8)
+    a.text(81, 5, "営業の最高 80 km/h", fontsize=8)
+    a.axvline(p["v_p"] * 3.6, color="C3", lw=0.8)
+    a.text(p["v_p"] * 3.6 + 1, 150, "機体の速さ", fontsize=8)
+    a.set_ylim(0, 400)
+    a.set_xlabel("列車の速さ [km/h]")
+    a.set_ylabel("滑り [m]")
+    a.set_title("(c) 列車の速さと滑り（どこまで速さを合わせればよいか）")
+    a.legend(fontsize=8)
+    a.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(OUT / "bangai11_dlive.png", dpi=130)
+    print("saved")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", nargs="?", default="all")
+    a = ap.parse_args()
+    cmds = dict(specs=cmd_specs, check=cmd_check, run=cmd_run, errors=cmd_errors, sys=cmd_sys, figure=cmd_figure)
+    if a.cmd == "all":
+        for k in ("specs", "check", "run", "errors", "sys", "figure"):
+            cmds[k]()
+    else:
+        cmds[a.cmd]()
+
+
+if __name__ == "__main__":
+    main()
