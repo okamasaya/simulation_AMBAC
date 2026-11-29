@@ -91,6 +91,7 @@ def simulate(p, strategy="S1", dt=1e-3, reverser=True, rev_after_match=True):
     imp_train = 0.0
     imp_cap = 0.0
     a_p_max = 0.0
+    v_match = None
     hist = []
     while True:
         lift = 0.5 * RHO * CRJ["S"] * p["CL_g"] * vp * vp
@@ -112,6 +113,7 @@ def simulate(p, strategy="S1", dt=1e-3, reverser=True, rev_after_match=True):
                 matched = True
                 t_match = t
                 v = (Mp * vp_new + Mt * vt_new) / (Mp + Mt)
+                v_match = v
                 vp_new = vt_new = v
             a_p_max = max(a_p_max, -ap)
         else:
@@ -133,8 +135,7 @@ def simulate(p, strategy="S1", dt=1e-3, reverser=True, rev_after_match=True):
             break
     P0 = Mp * p["v_p"] + Mt * p["v_t"]
     return dict(t_match=t_match, slide=slide, dist=xp, t_stop=t, a_p_max_g=a_p_max / G,
-                rev_share=imp_rev / P0, v_match=None if t_match is None else float(
-                    [h for h in hist if h[0] >= t_match][0][2]) if hist else None,
+                rev_share=imp_rev / P0, v_match=v_match if t_match is not None else None,
                 dv=p["v_p"] - p["v_t"], v_p=p["v_p"], v_t=p["v_t"], v_s=p["v_s"],
                 power_limited_at_match=bool(p["P_regen"] / max(p["v_t"], 0.5) < p["dec"] * (Mt + Mp)),
                 hist=np.array(hist))
