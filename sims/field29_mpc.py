@@ -120,11 +120,13 @@ def center_terms(t, c, steps, Tds, stance_of):
 
 
 def execute_mpc(c: W.Cfg, kappa=0.3, est_cfg=None, K_stab=0.0, record=False, t_fix=0.15, step_max=0.30, w=None, lead=0.0, tau=0.0, mix_state=False, dead=0.0,
-                obs_tau=None, d_s=0.0, ds_comp=False, osqp_eps=1e-6):
+                obs_tau=None, d_s=0.0, ds_comp=False, osqp_eps=1e-6, toe_off=None):
     """（段階 31 で追加。既定値なら段階 29 と同じ）
     lead: 数か (前後, 左右)。重心の目標 = 内部の位置 + lead × 内部の速度（サーボの 1 次遅れの打ち消し）
     obs_tau: (前後, 左右) [s]。測った値と比べる相手を、指令（内部の位置 + lead × 速度）を 1 次遅れ obs_tau に通したものにする
-    d_s: 感覚の遅れ [s]（10 ms 刻み）。ds_comp: 遅れた測った値を、同じ時刻の比べる相手と比べ、ずれを LIPM で d_s 先へ進める"""
+    d_s: 感覚の遅れ [s]（10 ms 刻み）。ds_comp: 遅れた測った値を、同じ時刻の比べる相手と比べ、ずれを LIPM で d_s 先へ進める
+    （段階 32 で追加）toe_off: dict(th=最大の角 [deg], alpha=両脚支持のどこから上げ始めるか (0〜1), fs=振り出しの最初のどれだけで戻すか)。
+      足指のある足（c.extra["foot"]）で、後ろの足のかかとを、足指の付け根まわりに上げてから離す（足指は床に平ら）"""
     s = c.s
     rb = W.Robot(c); rk = W.Robot(c)         # rb: MuJoCo の実行、rk: 逆運動学（実行中の MjData を書き換えないため）
     m, d = rb.m, rb.d
@@ -146,12 +148,23 @@ def execute_mpc(c: W.Cfg, kappa=0.3, est_cfg=None, K_stab=0.0, record=False, t_f
     fnom = {k: st[4].copy() for k, st in enumerate(steps)}
     fcur = {k: st[4].copy() for k, st in enumerate(steps)}
     fixed = set()
-    act = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, j) for j in W.JOINTS]
-    adr = [rk.qa[j] for j in W.JOINTS]
+    JN = rk.joints
+    act = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, j) for j in JN]
+    adr = [rk.qa[j] for j in JN]
     if rk.arm:
         act += [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, f"sh{sd}") for sd in "LR"]
         adr += [rk.arm[sd] for sd in "LR"]
     kp = c.kp * s**3
+    kpv = np.full(len(JN), kp)        # サーボごとの硬さ（重力の補償をサーボの目標のずれにするため）
+    fo = c.extra.get("foot") or {}
+    for i_, j_ in enumerate(JN):
+        if j_.startswith("tp"):
+            kpv[i_] = fo.get("kp_toe", 3e3) * s**3
+        elif j_.startswith("ay"):
+            kpv[i_] = kp * fo.get("kp_yaw", 1.0)
+    if toe_off and not rk.toe:
+        raise ValueError("toe_off には足指のある足（extra['foot']）が要る")
+    h_toe = np.array([fo.get("mtp", 0.08) * s, 0.0, -ah])     # 足首から足指の付け根（足裏の高さ）へ
     mujoco.mj_resetData(m, d); d.qpos[:] = q0; d.qpos[2] += 0.0005 * s; mujoco.mj_forward(m, d)
     com0 = rk.com(q0)[:2]
     xm = [np.array([com0[ax], 0.0]) for ax in range(2)]      # 内部の LIPM の状態（前後・左右）
@@ -292,17 +305,33 @@ def execute_mpc(c: W.Cfg, kappa=0.3, est_cfg=None, K_stab=0.0, record=False, t_f
             for sd in "LR":
                 if sd not in feet:
                     feet[sd] = np.array([last[sd][0], last[sd][1], ah])
+            pitch = None
+            if toe_off:      # 段階 32: 後ろの足のかかとを足指の付け根まわりに上げる（両脚支持）→ 振り出しの最初に戻す
+                pitch = {}
+                for k_, (t0, t1, sw, a_, b_) in enumerate(steps):
+                    if k_ == 0:
+                        continue
+                    ta, tb = t0 + Tds / 2, t1 - Tds / 2; t_s = t0 - Tds / 2 + toe_off.get("alpha", 0.0) * Tds
+                    if not (t_s <= tt < ta + toe_off.get("fs", 0.3) * (tb - ta)):
+                        continue
+                    o_ = "L" if sw == "R" else "R"
+                    if last[sw][0] > last[o_][0] - 0.05 * s:       # 後ろにいる足だけ
+                        continue
+                    th_ = np.radians(toe_off.get("th", 20.0))
+                    th = th_ * smooth_step((tt - t_s) / max(ta - t_s, 1e-6))[0] if tt < ta else th_ * (1 - smooth_step((tt - ta) / (toe_off.get("fs", 0.3) * (tb - ta)))[0])
+                    ct_, st_ = np.cos(th), np.sin(th); Ry = np.array([[ct_, 0, st_], [0, 1, 0], [-st_, 0, ct_]])
+                    feet[sw] = feet[sw] + h_toe - Ry @ h_toe; pitch[sw] = th
             for sd, a_ in arm_angles_feet(c, feet).items():
                 q[rk.arm[sd]] = a_
             z = z_hip
             for sd, hy in (("L", W.HIP_Y * s), ("R", -W.HIP_Y * s)):
                 dx, dy = feet[sd][0] - xy[0], feet[sd][1] - (xy[1] + hy)
                 z = min(z, feet[sd][2] + np.sqrt(max(Lr**2 - dx * dx - dy * dy, 0.0)))
-            q, _ = rk.pelvis_for_com(com_ref, z, feet, q, xy)
+            q, _ = rk.pelvis_for_com(com_ref, z, feet, q, xy, pitch=pitch)
             xy = q[0:2].copy()
             u_ = q[adr].copy()
             if c.ff:
-                u_[:len(W.JOINTS)] += rk.static_torques(q, support) / kp
+                u_[:len(JN)] += rk.static_torques(q, support) / kpv
             if record:
                 rec["t"].append(tt); rec["com"].append(d.subtree_com[1][:2].copy()); rec["zmp"].append(zmp_cmd.copy())
                 rec["ref"].append(com_ref.copy()); rec["feet"].append({k_: fcur[k_].copy() for k_ in fcur})

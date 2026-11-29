@@ -43,7 +43,8 @@ HEEL, TOE, FOOT_W, FOOT_H, ANK_H = 0.10, 0.15, 0.10, 0.04, 0.06
 HIP_Y = 0.10
 TAU = 250.0
 ARM_M, ARM_L, ARM_Y, ARM_Z, ARM_C = 4.0, 0.60, 0.22, 0.50, 0.45   # 段階 22 の腕: 片腕の質量・長さ、肩の位置（骨盤から）、重心の位置（肩から長さの割合）
-RANGES = {"hr": (-30, 30), "hp": (-30, 120), "kn": (-1, 140), "ap": (-50, 50), "ar": (-30, 30)}
+RANGES = {"hr": (-30, 30), "hp": (-30, 120), "kn": (-1, 140), "ap": (-50, 50), "ar": (-30, 30),
+          "ay": (-30, 30), "tp": (-20, 60)}     # 段階 32: 足首のひねり（ヨー）、足指の付け根（MTP、正 = 足指を甲の側へ反らす）
 SEG = ("hr", "hp", "kn", "ap", "ar")
 JOINTS = [f"{j}{sd}" for sd in "LR" for j in SEG]
 
@@ -83,6 +84,35 @@ def build_xml(c: Cfg):
     jr = lambda k: f'range="{RANGES[k][0]} {RANGES[k][1]}" limited="true" armature="{arm}"'
     mid = '<inertial pos="0 0 0" mass="1e-3" diaginertia="1e-6 1e-6 1e-6"/>'
     legs = ""
+    # 段階 32: 関節の多い足（真骨彫の可動フィギュアの足首をイメージ）。c.extra["foot"] が無ければ、これまでと同じ 1 枚の足（XML も同じ）
+    #   sub : 足首の roll（距骨下関節）の軸を、pitch（距腿関節）の軸より sub [m] 下げる（人の足首は 2 段の関節）
+    #   yaw : 足首にひねり（ヨー）の関節を足す（ボールジョイントの 3 つ目の軸。脚にひねりがないので、ここで向きを変えられる）
+    #   mtp : 足指の付け根（MTP）の位置（足首から前へ [m]）。足裏をかかと側と足指に分け、付け根を足裏の高さの蝶番にする
+    #   kp_toe, tau_toe : 足指のサーボの硬さ・トルクの上限（s = 1）
+    fo = c.extra.get("foot")
+    foot_acts = ""
+    if fo:
+        sub = fo.get("sub", 0.0) * s; xm_ = fo.get("mtp", 0.08) * s
+        lr, lt = xm_ - fx0, fx1 - xm_; mr, mtoe = mf * m3 * lr / fl, mf * m3 * lt / fl
+        def foot_xml(sd):
+            yaw = (f'<body name="anky{sd}"><joint name="ay{sd}" axis="0 0 1" {jr("ay")}/>{mid}') if fo.get("yaw") else ""
+            yend = "</body>" if fo.get("yaw") else ""
+            return f"""{yaw}<body name="foot{sd}" pos="0 0 {-sub}">
+                <joint name="ar{sd}" axis="1 0 0" {jr('ar')}/>
+                <site name="ank{sd}" pos="0 0 {sub}" size="0.01"/>
+                <inertial pos="{(fx0+xm_)/2} 0 {sub - ah + fh/2}" mass="{mr}" diaginertia="{ib(mr, lr, fw, fh)}"/>
+                <geom name="sole{sd}" type="box" pos="{(fx0+xm_)/2} 0 {sub - ah + fh/2}" size="{lr/2} {fw/2} {fh/2}" friction="{c.mu} 0.005 0.0001" rgba="0.4 0.4 0.45 1"/>
+                <body name="toe{sd}" pos="{xm_} 0 {sub - ah}">
+                  <joint name="tp{sd}" axis="0 -1 0" {jr('tp')}/>
+                  <inertial pos="{lt/2} 0 {fh/2}" mass="{mtoe}" diaginertia="{ib(mtoe, lt, fw, fh)}"/>
+                  <geom name="toeg{sd}" type="box" pos="{lt/2} 0 {fh/2}" size="{lt/2} {fw/2} {fh/2}" friction="{c.mu} 0.005 0.0001" rgba="0.5 0.45 0.4 1"/>
+                </body>
+              </body>{yend}"""
+        kpt = fo.get("kp_toe", 3e3) * m3; kvt = kpt * 0.05 * np.sqrt(s); taut = fo.get("tau_toe", 60.0) * m3
+        for sd in "LR":
+            if fo.get("yaw"):
+                foot_acts += f'<position name="ay{sd}" joint="ay{sd}" kp="{kp * fo.get("kp_yaw", 1.0)}" kv="{kv * fo.get("kp_yaw", 1.0)}" forcelimited="true" forcerange="{-tau} {tau}"/>'
+            foot_acts += f'<position name="tp{sd}" joint="tp{sd}" kp="{kpt}" kv="{kvt}" forcelimited="true" forcerange="{-taut} {taut}"/>'
     ar_ = c.extra.get("arms")          # 段階 22: 腕（肩の前後の振り）。上体 56 kg の中から腕の分を引く
     acts_arm = ""
     if ar_:
@@ -111,17 +141,17 @@ def build_xml(c: Cfg):
             <geom type="capsule" fromto="0 0 0 0 0 {-lsh}" size="{0.045*s}" contype="0" conaffinity="0" rgba="0.3 0.5 0.9 1"/>
             <body name="ankp{sd}" pos="0 0 {-lsh}">
               <joint name="ap{sd}" axis="0 -1 0" {jr('ap')}/>{mid}
-              <body name="foot{sd}">
+              {foot_xml(sd) if fo else f"""<body name="foot{sd}">
                 <joint name="ar{sd}" axis="1 0 0" {jr('ar')}/>
                 <site name="ank{sd}" pos="0 0 0" size="0.01"/>
                 <inertial pos="{(fx0+fx1)/2} 0 {-ah + fh/2}" mass="{mf*m3}" diaginertia="{ib(mf*m3, fl, fw, fh)}"/>
                 <geom name="sole{sd}" type="box" pos="{(fx0+fx1)/2} 0 {-ah + fh/2}" size="{fl/2} {fw/2} {fh/2}" friction="{c.mu} 0.005 0.0001" rgba="0.4 0.4 0.45 1"/>
-              </body>
+              </body>"""}
             </body>
           </body>
         </body>
       </body>"""
-    acts = "".join(f'<position name="{j}" joint="{j}" kp="{kp}" kv="{kv}" forcelimited="true" forcerange="{-tau} {tau}"/>' for j in JOINTS) + acts_arm
+    acts = "".join(f'<position name="{j}" joint="{j}" kp="{kp}" kv="{kv}" forcelimited="true" forcerange="{-tau} {tau}"/>' for j in JOINTS) + acts_arm + foot_acts
     z0 = ah + c.z_hip * s
     return f"""<mujoco model="biped_walk">
   <option gravity="0 0 {-G}" timestep="{c.dt}" integrator="{c.integrator}" cone="elliptic" impratio="10"/>
@@ -147,38 +177,50 @@ class Robot:
         self.m = mujoco.MjModel.from_xml_string(build_xml(c)); self.d = mujoco.MjData(self.m)
         m = self.m
         jid = lambda j: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, j)
-        self.qa = {j: m.jnt_qposadr[jid(j)] for j in JOINTS}
-        self.va = {j: m.jnt_dofadr[jid(j)] for j in JOINTS}
+        fo = c.extra.get("foot") or {}
+        self.seg = SEG + (("ay",) if fo.get("yaw") else ())          # 逆運動学で解く脚の関節（段階 32: 足首のヨーを足せる）
+        self.joints = [f"{j}{sd}" for sd in "LR" for j in self.seg] + ([f"tp{sd}" for sd in "LR"] if fo else [])   # サーボの並び
+        self.qa = {j: m.jnt_qposadr[jid(j)] for j in self.joints}
+        self.va = {j: m.jnt_dofadr[jid(j)] for j in self.joints}
+        self.toe = {sd: self.qa[f"tp{sd}"] for sd in "LR"} if fo else {}
         self.site = {sd: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, f"ank{sd}") for sd in "LR"}
         self.foot = {sd: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, f"foot{sd}") for sd in "LR"}
-        self.lim = {f"{k}{sd}": np.radians(RANGES[k]) for sd in "LR" for k in SEG}
+        self.lim = {f"{k}{sd}": np.radians(RANGES[k]) for sd in "LR" for k in self.seg + ("tp",)}
         self.arm = {sd: m.jnt_qposadr[jid(f"sh{sd}")] for sd in "LR"} if c.extra.get("arms") else {}
         self.z0 = m.body_pos[1][2]
         q = self.d.qpos
         for sd in "LR":
             q[self.qa[f"hp{sd}"]], q[self.qa[f"kn{sd}"]], q[self.qa[f"ap{sd}"]] = R(15), R(30), R(15)
 
-    def ik(self, root_xyz, feet, q0, iters=30):
-        """骨盤の位置（姿勢は水平・正面）と、足首の位置・足の向き（水平）から関節角を求める"""
+    def ik(self, root_xyz, feet, q0, iters=30, pitch=None):
+        """骨盤の位置（姿勢は水平・正面）と、足首の位置・足の向き（水平）から関節角を求める。
+        段階 32: pitch = {足: θ}（かかとを上げる向きが正、足指の付け根まわり）。足はその角だけ前へ傾け、足指は床に平らのまま（足指の角 = θ）"""
         m, d = self.m, self.d
         q = q0.copy(); q[0:3] = root_xyz; q[3:7] = [1, 0, 0, 0]
         jacp = np.zeros((3, m.nv)); jacr = np.zeros((3, m.nv))
-        err = 1.0
+        err = 1.0; seg = self.seg; nj = len(seg); yaw = nj == 6
+        for sd in self.toe:
+            q[self.toe[sd]] = (pitch or {}).get(sd, 0.0)
         for _ in range(iters):
             d.qpos[:] = q; mujoco.mj_kinematics(m, d); mujoco.mj_comPos(m, d)
             err = 0.0
             for sd in "LR":
                 p = d.site_xpos[self.site[sd]]; Rm = d.xmat[self.foot[sd]].reshape(3, 3)
-                # 向きの誤差 0.5 Σ R[:, k] × e_k（np.cross を成分で書いたもの。段階 28 で計画し直しを速くするため。値は同じ）
-                e = np.concatenate([np.asarray(feet[sd]) - p,
-                                    0.5 * np.array([0.0, Rm[2, 0], -Rm[1, 0]]) + 0.5 * np.array([-Rm[2, 1], 0.0, Rm[0, 1]]) + 0.5 * np.array([Rm[1, 2], -Rm[0, 2], 0.0])])
+                th = (pitch or {}).get(sd, 0.0)
+                if th:      # 目標の向き Ry(θ)（つま先が下がる向き）に対する誤差 0.5 Σ R[:, k] × Rt[:, k]
+                    ct_, st_ = np.cos(th), np.sin(th); Rt = np.array([[ct_, 0, st_], [0, 1, 0], [-st_, 0, ct_]])
+                    eo = 0.5 * sum(np.cross(Rm[:, k], Rt[:, k]) for k in range(3))
+                else:
+                    # 向きの誤差 0.5 Σ R[:, k] × e_k（np.cross を成分で書いたもの。段階 28 で計画し直しを速くするため。値は同じ）
+                    eo = 0.5 * np.array([0.0, Rm[2, 0], -Rm[1, 0]]) + 0.5 * np.array([-Rm[2, 1], 0.0, Rm[0, 1]]) + 0.5 * np.array([Rm[1, 2], -Rm[0, 2], 0.0])
+                e = np.concatenate([np.asarray(feet[sd]) - p, eo])
                 err = max(err, np.abs(e[:3]).max())
                 mujoco.mj_jacSite(m, d, jacp, jacr, self.site[sd])
-                cols = [self.va[f"{k}{sd}"] for k in SEG]
-                J = np.vstack([jacp[:, cols], jacr[:2, cols]])
-                ee = np.concatenate([e[:3], e[3:5]])
-                dq = np.linalg.solve(J.T @ J + 1e-8 * np.eye(5), J.T @ ee)
-                for i, k in enumerate(SEG):
+                cols = [self.va[f"{k}{sd}"] for k in seg]
+                J = np.vstack([jacp[:, cols], jacr[:3 if yaw else 2, cols]])
+                ee = np.concatenate([e[:3], e[3:6] if yaw else e[3:5]])
+                dq = np.linalg.solve(J.T @ J + 1e-8 * np.eye(nj), J.T @ ee)
+                for i, k in enumerate(seg):
                     a = self.qa[f"{k}{sd}"]
                     lo, hi = self.lim[f"{k}{sd}"]
                     q[a] = min(max(q[a] + min(max(dq[i], -0.3), 0.3), lo), hi)
@@ -191,16 +233,16 @@ class Robot:
         self.d.qpos[:] = q; mujoco.mj_kinematics(self.m, self.d); mujoco.mj_comPos(self.m, self.d)
         return self.d.subtree_com[1].copy()
 
-    def pelvis_for_com(self, com_xy, z, feet, q0, xy0):
+    def pelvis_for_com(self, com_xy, z, feet, q0, xy0, pitch=None):
         """重心の水平位置が com_xy になる骨盤の水平位置（固定点反復）"""
         xy = np.array(xy0, float); q = q0
         for _ in range(8):
-            q, ok = self.ik((xy[0], xy[1], z), feet, q)
+            q, ok = self.ik((xy[0], xy[1], z), feet, q, pitch=pitch)
             e = com_xy - self.com(q)[:2]
             xy = xy + e
             if np.abs(e).max() < 1e-6 * self.c.s:
                 break
-        q, ok = self.ik((xy[0], xy[1], z), feet, q)
+        q, ok = self.ik((xy[0], xy[1], z), feet, q, pitch=pitch)
         return q, ok
 
     def static_torques(self, q, support):
@@ -215,7 +257,7 @@ class Robot:
         Jc = np.vstack(Js)
         f = np.linalg.lstsq(Jc[:, :6].T, gq[:6], rcond=None)[0]
         tau = gq - Jc.T @ f
-        return np.array([tau[self.va[j]] for j in JOINTS])
+        return np.array([tau[self.va[j]] for j in self.joints])
 
 
 # ---- 足の置き場所と ZMP の目標 -------------------------------------------------------------
@@ -400,12 +442,13 @@ class Estimator:
     def __init__(self, cfg, rb, m, om, rng, c):
         self.cfg = cfg; self.rb = rb; self.m = m; self.om = om; self.rng = rng; self.c = c
         self.d2 = mujoco.MjData(m); self.m_tot = float(np.sum(m.body_mass))
-        self.jadr = [rb.qa[j] for j in JOINTS] + [rb.arm[sd] for sd in rb.arm]
+        self.jadr = [rb.qa[j] for j in rb.joints] + [rb.arm[sd] for sd in rb.arm]
         self.th_b = rng.normal(0, cfg.get("sthb", 0.0), 3)
         self.a_b = rng.normal(0, cfg.get("sab", 0.0), 2)
         self.x = None; self.Pk = None; self.buf = []
         self.floor = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, "floor")
-        self.sole = {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, f"sole{sd}"): sd for sd in "LR"}
+        self.sole = {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, f"{g}{sd}"): sd for sd in "LR" for g in ("sole", "toeg")
+                     if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, f"{g}{sd}") >= 0}     # 段階 32: 足指の足裏も力のセンサに含める
         self.sid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, "imu")
         self.err = []
 
