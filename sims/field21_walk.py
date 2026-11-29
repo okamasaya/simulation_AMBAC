@@ -43,6 +43,8 @@ HEEL, TOE, FOOT_W, FOOT_H, ANK_H = 0.10, 0.15, 0.10, 0.04, 0.06
 HIP_Y = 0.10
 TAU = 250.0
 ARM_M, ARM_L, ARM_Y, ARM_Z, ARM_C = 4.0, 0.60, 0.22, 0.50, 0.45   # 段階 22 の腕: 片腕の質量・長さ、肩の位置（骨盤から）、重心の位置（肩から長さの割合）
+FL_T = (0.01, 0.10, 0.22, 0.065)   # 段階 34: 腿の裏の肉（後ろへのずれ、上端の股関節からの距離・下端の膝からの距離、半径） [m]。1 つの膝で 145° で当たる
+FL_C = (0.01, 0.22, 0.30, 0.05)    # ふくらはぎ（後ろへのずれ、膝からの上端・下端、半径）
 RANGES = {"hr": (-30, 30), "hp": (-30, 120), "kn": (-1, 140), "ap": (-50, 50), "ar": (-30, 30),
           "ay": (-30, 30), "tp": (-20, 60)}     # 段階 32: 足首のひねり（ヨー）、足指の付け根（MTP、正 = 足指を甲の側へ反らす）
 SEG = ("hr", "hp", "kn", "ap", "ar")
@@ -79,6 +81,18 @@ def build_xml(c: Cfg):
     rod = lambda m, L: f"{m * L * L / 12:.6g} {m * L * L / 12:.6g} {m * (0.06*s)**2 / 2:.6g}"
     tx, ty, tz = [v * s for v in TRUNK]
     lth, lsh = L_TH * s, L_SH * s
+    # 段階 34: 膝の選択肢（c.extra["knee"]。無ければこれまでと同じ XML）
+    #   double : 二重関節（腿の先に短いリンク link [m] を置き、膝を 2 つの蝶番 kj（上）・kn（下）に分ける。脚の長さは同じ）
+    #   range  : 膝の曲がりの上限 [°]（二重関節なら 2 つの和。それぞれ半分ずつ）
+    #   flesh  : 腿の裏・ふくらはぎの肉の当たり（後ろへずらしたカプセルどうしの接触）を入れる
+    kn_ = c.extra.get("knee") or {}
+    ll = kn_.get("link", 0.10) * s if kn_.get("double") else 0.0
+    lth, lsh = lth - ll / 2, lsh - ll / 2
+    kr = kn_.get("range", RANGES["kn"][1])
+    krs = kr / 2 if kn_.get("double") else kr
+    mlink = kn_.get("m_link", 1.0) if kn_.get("double") else 0.0
+    mth = mth - mlink
+    knee_acts = ""; pairs = ""
     fx0, fx1 = -HEEL * s, TOE * s; fl = fx1 - fx0; fh = FOOT_H * s; ah = ANK_H * s; fw = FOOT_W * s
     kp = c.kp * m3; kv = kp * 0.05 * np.sqrt(s); arm = c.armature * s**5
     jr = lambda k: f'range="{RANGES[k][0]} {RANGES[k][1]}" limited="true" armature="{arm}"'
@@ -128,6 +142,25 @@ def build_xml(c: Cfg):
         <geom type="capsule" fromto="0 0 0 0 0 {-La}" size="{0.04 * s}" contype="0" conaffinity="0" rgba="0.9 0.6 0.3 1"/>
       </body>"""
             acts_arm += f'<position name="sh{sd}" joint="sh{sd}" kp="{kpa}" kv="{kva}" forcelimited="true" forcerange="{-tau} {tau}"/>'
+    def flesh_t(sd):      # 腿の裏の肉（後ろへずらしたカプセル。床とは当たらず、同じ脚のふくらはぎとだけ当たる）
+        if not kn_.get("flesh"):
+            return ""
+        return f'<geom name="flt{sd}" type="capsule" fromto="{-FL_T[0]*s} 0 {-FL_T[1]*s} {-FL_T[0]*s} 0 {-(lth - FL_T[2]*s)}" size="{FL_T[3]*s}" contype="0" conaffinity="0" rgba="0.8 0.4 0.4 0.4"/>'
+    def flesh_c(sd):      # ふくらはぎ
+        if not kn_.get("flesh"):
+            return ""
+        return f'<geom name="flc{sd}" type="capsule" fromto="{-FL_C[0]*s} 0 {-FL_C[1]*s} {-FL_C[0]*s} 0 {-FL_C[2]*s}" size="{FL_C[3]*s}" contype="0" conaffinity="0" rgba="0.8 0.4 0.4 0.4"/>'
+    def link_open(sd):    # 二重関節のリンク（上の蝶番 kj）
+        if not kn_.get("double"):
+            return ""
+        return (f'<body name="knl{sd}" pos="0 0 {-lth}"><joint name="kj{sd}" axis="0 1 0" range="-1 {krs}" limited="true" armature="{arm}"/>'
+                f'<inertial pos="0 0 {-ll/2}" mass="{mlink*m3}" diaginertia="{ib(mlink*m3, 0.1*s, 0.1*s, ll)}"/>'
+                f'<geom type="box" pos="0 0 {-ll/2}" size="{0.05*s} {0.05*s} {ll/2}" contype="0" conaffinity="0" rgba="0.2 0.3 0.6 1"/>')
+    for sd in "LR":
+        if kn_.get("double"):
+            knee_acts += f'<position name="kj{sd}" joint="kj{sd}" kp="{kp}" kv="{kv}" forcelimited="true" forcerange="{-tau} {tau}"/>'
+        if kn_.get("flesh"):
+            pairs += f'<pair geom1="flt{sd}" geom2="flc{sd}" condim="1"/>'
     for sd, y in [("L", HIP_Y * s), ("R", -HIP_Y * s)]:
         legs += f"""
       <body name="hipr{sd}" pos="0 {y} 0">
@@ -135,9 +168,9 @@ def build_xml(c: Cfg):
         <body name="thigh{sd}">
           <joint name="hp{sd}" axis="0 -1 0" {jr('hp')}/>
           <inertial pos="0 0 {-lth/2}" mass="{mth*m3}" diaginertia="{rod(mth*m3, lth)}"/>
-          <geom type="capsule" fromto="0 0 0 0 0 {-lth}" size="{0.06*s}" contype="0" conaffinity="0" rgba="0.3 0.5 0.9 1"/>
-          <body name="shank{sd}" pos="0 0 {-lth}">
-            <joint name="kn{sd}" axis="0 1 0" {jr('kn')}/>
+          <geom type="capsule" fromto="0 0 0 0 0 {-lth}" size="{0.06*s}" contype="0" conaffinity="0" rgba="0.3 0.5 0.9 1"/>{flesh_t(sd)}{link_open(sd)}
+          <body name="shank{sd}" pos="0 0 {-ll if kn_.get('double') else -lth}">
+            <joint name="kn{sd}" axis="0 1 0" {jr('kn') if not kn_ else f'range="-1 {krs}" limited="true" armature="{arm}"'}/>{flesh_c(sd)}
             <inertial pos="0 0 {-lsh/2}" mass="{msh*m3}" diaginertia="{rod(msh*m3, lsh)}"/>
             <geom type="capsule" fromto="0 0 0 0 0 {-lsh}" size="{0.045*s}" contype="0" conaffinity="0" rgba="0.3 0.5 0.9 1"/>
             <body name="ankp{sd}" pos="0 0 {-lsh}">
@@ -149,10 +182,10 @@ def build_xml(c: Cfg):
                 <geom name="sole{sd}" type="box" pos="{(fx0+fx1)/2} 0 {-ah + fh/2}" size="{fl/2} {fw/2} {fh/2}" friction="{c.mu} 0.005 0.0001" rgba="0.4 0.4 0.45 1"/>
               </body>"""}
             </body>
-          </body>
+          </body>{"</body>" if kn_.get("double") else ""}
         </body>
       </body>"""
-    acts = "".join(f'<position name="{j}" joint="{j}" kp="{kp}" kv="{kv}" forcelimited="true" forcerange="{-tau} {tau}"/>' for j in JOINTS) + acts_arm + foot_acts
+    acts = "".join(f'<position name="{j}" joint="{j}" kp="{kp}" kv="{kv}" forcelimited="true" forcerange="{-tau} {tau}"/>' for j in JOINTS) + acts_arm + foot_acts + knee_acts
     z0 = ah + c.z_hip * s
     return f"""<mujoco model="biped_walk">
   <option gravity="0 0 {-G}" timestep="{c.dt}" integrator="{c.integrator}" cone="elliptic" impratio="10"/>
@@ -167,7 +200,7 @@ def build_xml(c: Cfg):
       {legs}
     </body>
   </worldbody>
-  <actuator>{acts}</actuator>
+  {f"<contact>{pairs}</contact>" if pairs else ""}<actuator>{acts}</actuator>
   <sensor><accelerometer name="acc" site="imu"/></sensor>
 </mujoco>"""
 
@@ -181,12 +214,21 @@ class Robot:
         fo = c.extra.get("foot") or {}
         self.seg = SEG + (("ay",) if fo.get("yaw") else ())          # 逆運動学で解く脚の関節（段階 32: 足首のヨーを足せる）
         self.joints = [f"{j}{sd}" for sd in "LR" for j in self.seg] + ([f"tp{sd}" for sd in "LR"] if fo and not fo.get("weld") else [])   # サーボの並び
+        kn_ = c.extra.get("knee") or {}
+        if kn_.get("double"):       # 段階 34: 二重関節の上の蝶番（逆運動学では下の蝶番と同じ角に結ぶ。field33 の SRobot）
+            self.joints += [f"kj{sd}" for sd in "LR"]
         self.qa = {j: m.jnt_qposadr[jid(j)] for j in self.joints}
         self.va = {j: m.jnt_dofadr[jid(j)] for j in self.joints}
         self.toe = {sd: self.qa[f"tp{sd}"] for sd in "LR"} if fo and not fo.get("weld") else {}
         self.site = {sd: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, f"ank{sd}") for sd in "LR"}
         self.foot = {sd: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, f"foot{sd}") for sd in "LR"}
         self.lim = {f"{k}{sd}": np.radians(RANGES[k]) for sd in "LR" for k in self.seg + ("tp",)}
+        if kn_:                     # 段階 34: 膝の範囲（二重関節なら 1 つの蝶番の分）
+            kr = kn_.get("range", RANGES["kn"][1]); krs = kr / 2 if kn_.get("double") else kr
+            for sd in "LR":
+                self.lim[f"kn{sd}"] = np.radians((-1, krs))
+                if kn_.get("double"):
+                    self.lim[f"kj{sd}"] = np.radians((-1, krs))
         self.arm = {sd: m.jnt_qposadr[jid(f"sh{sd}")] for sd in "LR"} if c.extra.get("arms") else {}
         self.z0 = m.body_pos[1][2]
         q = self.d.qpos

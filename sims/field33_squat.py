@@ -85,6 +85,26 @@ def Rz(a):
 class SRobot(W.Robot):
     """逆運動学を、上体の前傾 β・足の向き（ヨー ψ と、かかとを上げる θ）つきに広げたもの"""
 
+    def __init__(self, c):
+        super().__init__(c)
+        m = self.m
+        # 段階 34: 二重関節の膝。上の蝶番 kj を下の蝶番 kn と同じ角に結ぶ（膝の全体の角 = 2 × kn）
+        self.kj = {sd: self.qa[f"kj{sd}"] for sd in "LR"} if "kjL" in self.qa else {}
+        self.kjv = {sd: self.va[f"kj{sd}"] for sd in "LR"} if self.kj else {}
+        gid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n)
+        self.flesh = {sd: (gid(f"flt{sd}"), gid(f"flc{sd}")) for sd in "LR"} if gid("fltL") >= 0 else {}
+
+    def flesh_dist(self, q):
+        """腿の裏とふくらはぎの肉のあいだの距離（左右の小さい方。負なら重なり）"""
+        if not self.flesh:
+            return np.inf
+        self.d.qpos[:] = q; mujoco.mj_kinematics(self.m, self.d)
+        ft = np.zeros(6)
+        return min(mujoco.mj_geomDistance(self.m, self.d, g1, g2, 1.0, ft) for g1, g2 in self.flesh.values())
+
+    def knee_total(self, q, sd="L"):
+        return q[self.qa[f"kn{sd}"]] + (q[self.kj[sd]] if self.kj else 0.0)
+
     def ik_sq(self, root_xyz, beta, feet, Rts, toe_th, q0, iters=60):
         m, d = self.m, self.d
         q = q0.copy(); q[0:3] = root_xyz; q[3:7] = [np.cos(beta / 2), 0, np.sin(beta / 2), 0]
@@ -92,6 +112,8 @@ class SRobot(W.Robot):
         seg = self.seg; nj = len(seg); yaw = nj == 6
         for sd in self.toe:
             q[self.toe[sd]] = toe_th
+        for sd in self.kj:
+            q[self.kj[sd]] = q[self.qa[f"kn{sd}"]]
         err = 1.0
         for _ in range(iters):
             d.qpos[:] = q; mujoco.mj_kinematics(m, d); mujoco.mj_comPos(m, d)
@@ -104,11 +126,16 @@ class SRobot(W.Robot):
                 mujoco.mj_jacSite(m, d, jacp, jacr, self.site[sd])
                 cols = [self.va[f"{k}{sd}"] for k in seg]
                 J = np.vstack([jacp[:, cols], jacr[:3 if yaw else 2, cols]])
+                if self.kj:         # 二重関節: kn の列に kj の列を足す（2 つの蝶番を同じだけ回す）
+                    ik_ = seg.index("kn"); vj = self.kjv[sd]
+                    J[:, ik_] += np.r_[jacp[:, vj], jacr[:3 if yaw else 2, vj]]
                 ee = np.concatenate([e[:3], e[3:6] if yaw else e[3:5]])
                 dq = np.linalg.solve(J.T @ J + 1e-8 * np.eye(nj), J.T @ ee)
                 for i, k in enumerate(seg):
                     a = self.qa[f"{k}{sd}"]; lo, hi = self.lim[f"{k}{sd}"]
                     q[a] = min(max(q[a] + min(max(dq[i], -0.3), 0.3), lo), hi)
+                if self.kj:
+                    q[self.kj[sd]] = q[self.qa[f"kn{sd}"]]
             if err < 1e-9:
                 break
         return q, err < 1e-4
@@ -167,7 +194,8 @@ def plan_squat(c: W.Cfg, sq: dict, dt_plan=0.01):
     com_xy, _ = W.preview_com(zref, dt_plan, zc, 1.6)
     xy = q0[0:2].copy(); q = q0
     Q, ok_all, tauff, Sens, comr, ths = [], True, [], [], [], []
-    adr = [rb.qa[j] for j in W.JOINTS]
+    jn = servo_names(rb); adr = [rb.qa[j] for j in jn]; ix = [rb.joints.index(j) for j in jn]
+    fmin = np.inf
     for k, tt in enumerate(t):
         zr = ah + Z_TOP + (sq["z_b"] - Z_TOP) * u[k]
         th = Rd(sq["th"]) * minjerk((ph[k] - 0.3) / 0.7) if hu else 0.0
@@ -175,17 +203,25 @@ def plan_squat(c: W.Cfg, sq: dict, dt_plan=0.01):
         feet, Rts = foot_targets(sq, th, ah)
         q, ok = rb.com_sq(zr, beta, feet, Rts, th, com_xy[k], q, xy)
         xy = q[0:2].copy(); ok_all &= ok
+        if rb.flesh:                # 段階 34: 腿とふくらはぎの肉が重ならないこと（重なる姿勢は計画できない）
+            fd = rb.flesh_dist(q); fmin = min(fmin, fd); ok_all &= fd > 0
         Q.append(q.copy()); comr.append(rb.com(q)); ths.append(th)
-        dl = 0.005; Sk = np.zeros((len(W.JOINTS), 2))
+        dl = 0.005; Sk = np.zeros((len(jn), 2))
         for ax_ in range(2):
             rx = q[0:3].copy(); rx[ax_] += dl
             q2, _ = rb.ik_sq(rx, beta, feet, Rts, th, q.copy())
             Sk[:, ax_] = (q2[adr] - q[adr]) / dl
         Sens.append(Sk)
-        tauff.append(rb.static_torques2(q)[:len(W.JOINTS)])
+        tauff.append(rb.static_torques2(q)[ix])
     Q = np.array(Q); comr = np.array(comr)
     return dict(rb=rb, t=t, Q=Q, ok=bool(ok_all), com=comr, zref=zref, tauff=np.array(tauff), S=np.array(Sens), th=np.array(ths),
-                T_end=T_end, t_bot=(t2, t3), zmin=float(Q[:, 2].min()))
+                T_end=T_end, t_bot=(t2, t3), zmin=float(Q[:, 2].min()), flesh_min=float(fmin),
+                knee_max=float(D(max(rb.knee_total(qq) for qq in Q))))
+
+
+def servo_names(rb):
+    """重力の補償と閉ループのずらしを入れるサーボ（脚の 10 個。二重関節なら上の蝶番も）"""
+    return W.JOINTS + [f"kj{sd}" for sd in rb.kj]
 
 
 def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt_c=0.01, d_s=0.0, pert=None, push=None):
@@ -202,14 +238,16 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
     if "mu" in pert:
         m.geom_friction[:, 0] = pert["mu"]
     mujoco.mj_setConst(m, d)
-    act = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, j) for j in W.JOINTS]
-    adr = [rb.qa[j] for j in W.JOINTS]
+    jn = servo_names(rb)
+    act = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, j) for j in jn]
+    adr = [rb.qa[j] for j in jn]
+    kact = [jn.index(j) for j in jn if j[:2] in ("kn", "kj")]
     extra_act, extra_adr = [], []
     for sd in "LR":
         if rb.arm:
             extra_act.append(mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, f"sh{sd}")); extra_adr.append(rb.arm[sd])
     for j in rb.joints:
-        if j not in W.JOINTS:      # 足首のヨー・足指
+        if j not in jn:            # 足首のヨー・足指
             extra_act.append(mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, j)); extra_adr.append(rb.qa[j])
     kp = c.kp
     Qj = P["Q"][:, adr] + P["tauff"] / kp
@@ -232,6 +270,9 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
     rec = {k: [] for k in ("t", "root", "com", "cop", "tilt", "heel", "toe_tau", "knee", "ap", "corr")}
     c6 = np.zeros(6); emax = 0.0; zmin = 9.0; heel_max = 0.0
     kb = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, "knL")
+    hw = (P["t_bot"][0] + 0.05, P["t_bot"][0] + 0.45)    # 段階 34: 底で止めた最初の 0.4 s（押す前）の足圧中心の振れ（F108）
+    cop_hold = []; flesh_f = 0.0
+    fl_ids = {g for pr in rb.flesh.values() for g in pr}
     for k in range(n):
         tt = d.time
         i = min(int(tt / dtp), len(P["t"]) - 2); w = (tt - P["t"][i]) / dtp
@@ -259,7 +300,7 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
         zmin = min(zmin, d.qpos[2])
         f = d.actuator_force
         sat += m.opt.timestep * np.any(np.abs(f[act]) >= 0.999 * tau_lim)
-        knee_peak = max(knee_peak, float(np.abs(f[act][[2, 7]]).max())); ank_peak = max(ank_peak, float(np.abs(f[act][[3, 8]]).max()))
+        knee_peak = max(knee_peak, float(np.abs(f[act][kact]).max())); ank_peak = max(ank_peak, float(np.abs(f[act][[3, 8]]).max()))
         if toe_act:
             tp_ = float(np.abs(f[toe_act]).max()); toe_peak = max(toe_peak, tp_)
             toe_sat += m.opt.timestep * (tp_ >= 0.999 * tau_toe)
@@ -279,7 +320,12 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
             hz = max(float((d.site_xpos[rb.site[sd]] + d.xmat[rb.foot[sd]].reshape(3, 3) @ np.array([-W.HEEL, 0, -W.ANK_H]))[2]) for sd in "LR")
             if P["th"][i] < 1e-6:
                 heel_max = max(heel_max, hz)
-        if record and k % 20 == 0:
+        if k % 20 == 0 and fl_ids:
+            for ci in range(d.ncon):
+                cc = d.contact[ci]
+                if cc.geom1 in fl_ids and cc.geom2 in fl_ids:
+                    mujoco.mj_contactForce(m, d, ci, c6); flesh_f = max(flesh_f, float(abs(c6[0])))
+        if (record or hw[0] <= tt < hw[1]) and k % 20 == 0:
             F = np.zeros(3); Mo = np.zeros(3)
             for ci in range(d.ncon):
                 cc = d.contact[ci]
@@ -291,10 +337,13 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
                     fw = -fw
                 F += fw; Mo += np.cross(cc.pos, fw)
             cop = np.array([-Mo[1] / F[2], Mo[0] / F[2]]) if F[2] > 1e-3 else np.array([np.nan, np.nan])
+            if hw[0] <= tt < hw[1]:
+                cop_hold.append(cop[0])
+        if record and k % 20 == 0:
             rec["t"].append(tt); rec["root"].append(d.qpos[0:3].copy()); rec["com"].append(d.subtree_com[1].copy())
             rec["cop"].append(cop); rec["tilt"].append(tilt); rec["heel"].append(hz)
             rec["toe_tau"].append(f[toe_act].copy() if toe_act else np.zeros(2))
-            rec["knee"].append(d.qpos[m.jnt_qposadr[kb]]); rec["ap"].append(d.qpos[rb.qa["apL"]]); rec["corr"].append(corr.copy())
+            rec["knee"].append(rb.knee_total(d.qpos)); rec["ap"].append(d.qpos[rb.qa["apL"]]); rec["corr"].append(corr.copy())
         if tilt_e > 45 or not np.isfinite(d.qpos).all() or d.qpos[2] < P["zmin"] - 0.3:
             fell = True; break
     mujoco.mj_subtreeVel(m, d)
@@ -303,15 +352,18 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
     depth_ok = zmin <= P["zmin"] + 0.02
     out = dict(fell=fell, tilt_max=float(tilt_max), com_err=com_err, zmin=float(zmin), plan_zmin=P["zmin"], plan_ok=P["ok"],
                slip=slip, heel_max=heel_max, toe_peak=toe_peak, toe_sat=float(toe_sat), knee_peak=knee_peak, ank_peak=ank_peak,
-               sat_s=float(sat), dcm_max=emax)
+               sat_s=float(sat), dcm_max=emax, cop_std_hold=float(np.nanstd(cop_hold)) if cop_hold else np.nan, flesh_f=flesh_f,
+               knee_max=P.get("knee_max", np.nan), flesh_min=P.get("flesh_min", np.inf))
     out["ok"] = bool(P["ok"] and not fell and tilt_max < 15 and com_err < 0.05 and depth_ok and slip < 0.02)
     if record:
         out["rec"] = {k: np.array(v) for k, v in rec.items() if k in ("t", "root", "com", "cop", "tilt", "heel", "toe_tau", "knee", "ap", "corr")}
     return out
 
 
-def make_cfg(foot, dt=5e-4, foot_over=None):
+def make_cfg(foot, dt=5e-4, foot_over=None, knee=None):
     ex = {"arms": {"A": 0.0}}
+    if knee:
+        ex["knee"] = knee
     if foot:
         ex["foot"] = {**foot, **(foot_over or {})}
     return W.Cfg(extra=ex, dt=dt)
@@ -343,11 +395,11 @@ def k_sel():
 def run_item(a):
     """a = (タグ, 設定の名前, 足の上書き, sq の上書き, 個体, 押し, dt, 実行の引数)"""
     tag, cname, fover, sover, ind, push, dt, ekw = a
-    fk, sqd = CONF[cname]
+    fk, sqd, *kx = CONF[cname]
     sq = sq_def(**{**sqd, **(sover or {})})
     if ind and "T_d" in ind:
         sq["T_d"] = ind["T_d"]
-    c = make_cfg(FOOTS[fk], dt, fover)
+    c = make_cfg(FOOTS[fk], dt, fover, kx[0] if kx else None)
     t0 = time.time()
     try:
         P = plan_squat(c, sq)
