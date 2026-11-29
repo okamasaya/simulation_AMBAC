@@ -86,7 +86,9 @@ def wheels(p):
     for x, n in AXLES[p["axles"]]:
         for s in (+1, -1):
             pts.append((x, s * HALF_TRACK))
-    return np.array(pts)
+    pts = np.array(pts)
+    pts[:, 0] -= pts[:, 0].mean()     # 事後（F132）: 6 輪の荷重の中心を重心に合わせる（同じ荷重なら車輪の中心 = 重心）
+    return pts
 
 
 def wheel_H(p, v):
@@ -192,7 +194,7 @@ def gyro_small_angle(p, v, beta, t_air):
 
 
 # ---------------------------------------------------------------- land: 着地してタイヤで止める
-def land_sim(p, v, beta, Omega0, dt=2e-4, t_end=3.0, v_s=0.5):
+def land_sim(p, v, beta, Omega0, dt=2e-4, t_end=3.0, v_s=0.5, hist=None):
     """平面の 3 自由度（x, y, 向き）。着地の瞬間、車は出口（+x から β 回った向き）を向き、速度は元の向き（+x）。
     車輪は前後に自由に転がり（駆動・ブレーキなし）、横すべりにだけ摩擦（滑らかな飽和 v_s）。下向きの力は速さの 2 乗。
     出す量: 向きの行き過ぎ（目標の向き = β からの最大のずれ）、横すべりの角が 5° 未満になる時間と、その間に進んだ横の距離.
@@ -228,6 +230,8 @@ def land_sim(p, v, beta, Omega0, dt=2e-4, t_end=3.0, v_s=0.5):
         psi = psi + om * dt
         pos = pos + vel * dt
         over = max(over, psi - beta)
+        if hist is not None and int(round(t / dt)) % 50 == 0:
+            hist.append((t, pos[0], pos[1], psi))
         slip = np.arctan2(vel[1], vel[0]) - psi
         slip = (slip + np.pi) % (2 * np.pi) - np.pi
         if t_slip is None and abs(slip) < D(5.0) and t > 0.01:
@@ -236,7 +240,9 @@ def land_sim(p, v, beta, Omega0, dt=2e-4, t_end=3.0, v_s=0.5):
         t += dt
         if t_slip is not None and t > t_slip + 0.3:
             break
+    # 事後: 着地から止まる・滑りが消えるまでに、元の向き（+x）と出口の向き（β）に進んだ距離
     return dict(over_deg=float(np.degrees(over)), t_slip=t_slip, speed_end=float(np.linalg.norm(vel)),
+                x_orig=float(pos[0]), t_end=float(t),
                 y_slip=None if t_slip is None else y_slip)
 
 
@@ -463,7 +469,7 @@ def nelder_mead(f, x0, steps, iters=400, tol=1e-5):
     return S[i], F[i]
 
 
-def optimize(theta, p, mode, ds=0.5, starts=None, n_best=3, check_only=False):
+def optimize(theta, p, mode, ds=0.5, starts=None, n_best=3, check_only=False, require_cross=True):
     margin_in = HALF_W(p) - 0.5      # 内側の車輪は縁石に 0.5 m まで乗ってよい
     margin_out = HALF_W(p)
     tr = Track(theta, p["w"], p["r_in"], margin_in, margin_out)
@@ -478,14 +484,20 @@ def optimize(theta, p, mode, ds=0.5, starts=None, n_best=3, check_only=False):
         u = np.array([np.sin(th / 2), -np.cos(th / 2)])
         C = tr.O - s * u
         x1 = C[0]
-        cands = [np.array([x1, R, th / 2, 0.0, R])]
+        cands = [np.array([x1, R, th / 2, R])]
+        # 事後（F131）: 1 つの円弧から始めると、2 つの半径の線（遅い頂点）を見落とす → 始点を格子で増やす
+        for R1 in (20.0, 35.0, 50.0, 70.0):
+            for R2 in (8.0, 12.0, 18.0, 25.0, 35.0, 50.0):
+                for ff in (0.3, 0.5, 0.7):
+                    for xs in np.linspace(-70, 0, 8):
+                        cands.append(np.array([xs, R1, ff * th, R2]))
 
         def f(z):
             return evaluate(tr, p, (z[0], z[1], z[2], 0.0, z[3]), "conv", ds)[0]
+        scored = sorted(((f(c), c) for c in cands), key=lambda a: a[0])
         best = None
-        for z0 in cands:
-            z, fz = nelder_mead(f, [z0[0] - 0.5, z0[1] * 0.98, z0[2], z0[4] * 0.98],
-                                [3.0, 3.0, 0.1, 3.0])
+        for fz0, z0 in scored[:n_best + 1]:
+            z, fz = nelder_mead(f, z0, [3.0, 3.0, 0.1, 3.0], iters=500)
             if best is None or fz < best[1]:
                 best = (z, fz)
         z = best[0]
@@ -504,6 +516,8 @@ def optimize(theta, p, mode, ds=0.5, starts=None, n_best=3, check_only=False):
             d = tr.offset(P0 + ss[:, None] * e)
             inside = np.where(np.isfinite(d) & (d < tr.mi))[0]
             s_exit = 0.0
+            if len(inside) == 0 and require_cross:
+                return None                       # 事後（F131）: 内側を空中で越えない線はリフティングターンと呼ばない
             if len(inside):
                 back = np.where((ss > ss[inside[0]]) & np.isfinite(d) & (d >= tr.mi))[0]
                 if len(back) == 0:
@@ -620,6 +634,12 @@ def run_air(p):
         out[f"gyro_{counter}"] = {k: r[k] for k in ("yaw", "pitch", "roll", "Mx_fan_max", "H0")}
     r = air_sim(p, v, b, ta, "accel", "none")
     out["gyro_accel"] = {k: r[k] for k in ("yaw", "pitch", "roll")}
+    # 事後（30.6）: 向きではなく「速度の向き」を空中で β 変えるのに要る横の力（ファンで押すとした場合）
+    dv = 2 * v * np.sin(b / 2)
+    F = p["m"] * dv / ta
+    T_each = F / p["n_fan"]
+    out["turn_velocity"] = dict(dv=dv, F=F, F_over_W=F / (p["m"] * G),
+                                P_ratio=p["n_fan"] * fan_power(T_each, p) / (p["P_ps"] * 735.5))
     out["land_accel"] = land_sim(p, v, b, out["accel"]["Omega_land"])
     out["land_bang"] = land_sim(p, v, b, 0.0)
     return out
@@ -690,7 +710,8 @@ def cmd_errors(n_air=200, n_lap=60):
                    pitch_brake=a["gyro_brake"]["pitch"], pitch_spread=a["gyro_spread"]["pitch"],
                    roll_brake=a["gyro_brake"]["roll"], over_accel=a["land_accel"]["over_deg"],
                    over_bang=a["land_bang"]["over_deg"], Mx_fan=a["gyro_fanroll"]["Mx_fan_max"],
-                   Mz=a["bang"]["Mz"])
+                   Mz=a["bang"]["Mz"], x_orig_bang=a["land_bang"]["x_orig"],
+                   speed_end_bang=a["land_bang"]["speed_end"])
         rows.append(row)
     air = {k: q([r[k] for r in rows]) for k in rows[0]}
     rng = np.random.default_rng(7)
@@ -733,13 +754,38 @@ def cmd_sys():
     return out
 
 
+def cmd_comp():
+    """事後に足した計算の誤差: lap の刻みの半分、最適化の始点を増やす、空中の刻みの半分、着地の刻みの半分."""
+    p = params()
+    out = {}
+    for th in CORNERS:
+        r = {}
+        for tag, kw in (("base", dict(ds=0.5)), ("ds_half", dict(ds=0.25)), ("more_starts", dict(ds=0.5, n_best=8))):
+            c = optimize(th, p, "conv", **kw)
+            lf = optimize(th, p, "lift", **kw)
+            r[tag] = dict(conv=c["t"], lift=lf["t"], dT=lf["t"] - c["t"])
+        out[f"{th:.0f}"] = r
+    a1 = air_sim(p, REF["v"], REF["beta"], REF["t_air"], "bang", dt=1e-3)
+    a2 = air_sim(p, REF["v"], REF["beta"], REF["t_air"], "bang", dt=5e-4)
+    out["air_dt"] = [a1["roll"], a2["roll"], a1["pitch"], a2["pitch"]]
+    l1 = land_sim(p, REF["v"], REF["beta"], 2 * REF["beta"] / REF["t_air"], dt=2e-4)
+    l2 = land_sim(p, REF["v"], REF["beta"], 2 * REF["beta"] / REF["t_air"], dt=1e-4)
+    out["land_dt"] = [l1["over_deg"], l2["over_deg"]]
+    l3 = land_sim(p, REF["v"], REF["beta"], 2 * REF["beta"] / REF["t_air"], v_s=0.2)
+    out["land_vs0.2"] = l3["over_deg"]
+    print(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+    (DD / "comp.json").write_text(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+    return out
+
+
 def cmd_figure():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     plt.rcParams["font.family"] = ["Noto Sans CJK JP", "IPAGothic", "DejaVu Sans"]
     p = params()
-    fig, ax = plt.subplots(2, 2, figsize=(11, 8.5))
+    fig, axs = plt.subplots(2, 3, figsize=(16, 9))
+    ax = axs
     # (a) 空中の角度の時間変化（対策なし／ブレーキ／ファンで横転を消す）
     a = ax[0, 0]
     for counter, ls in (("none", "-"), ("brake", "--"), ("fanroll", ":")):
@@ -768,6 +814,23 @@ def cmd_figure():
     a.set_title("(b) 向きを変えるファンの動力（破線: 加速だけ、止めるのはタイヤ）")
     a.legend(fontsize=7.5)
     a.grid(alpha=0.3, which="both")
+    # (c) 着地のあとの滑り（出口を向いて着地、速度は元の向き）
+    a = ax[0, 2]
+    for b, col in ((30, "C2"), (45, "C1"), (60, "C4"), (90, "C3")):
+        hh = []
+        land_sim(p, REF["v"], D(b), 0.0, hist=hh)
+        hh = np.array(hh)
+        a.plot(hh[:, 1], hh[:, 2], col, label=f"β = {b}°（止めて着地）")
+    hh = []
+    land_sim(p, REF["v"], D(90), 2 * D(90) / REF["t_air"], hist=hh)
+    hh = np.array(hh)
+    a.plot(hh[:, 1], hh[:, 2], "k--", lw=0.9, label="β = 90°（加速だけ、回ったまま着地）")
+    a.set_aspect("equal")
+    a.set_xlabel("元の進む向き [m]")
+    a.set_ylabel("横 [m]")
+    a.set_title(f"(c) 着地のあとの重心の道（{REF['v']*3.6:.0f} km/h、タイヤは前後に転がる）")
+    a.legend(fontsize=7)
+    a.grid(alpha=0.3)
     # (c)(d) 線
     try:
         L = json.loads((DD / "lap.json").read_text())
@@ -799,9 +862,30 @@ def cmd_figure():
                 a.plot(P[info["air"], 0], P[info["air"], 1], "-", color="C1", lw=2.5, label="空中")
             a.plot([], [], color=col, label=f"{ {'conv': '普通の最速の線', 'lift': 'リフティングターン'}[mode]} {o['t']:.2f} s")
         a.set_aspect("equal")
-        a.set_title(f"({'cd'[j]}) {th:.0f}° の角（区間 {2*GATE:.0f} m 前後）")
+        a.set_title(f"({'de'[j]}) {th:.0f}° の角の線（点の質量）")
+        a.set_xlim(-60, 60 if th < 120 else 40)
+        if th < 120:
+            a.set_ylim(-20, 90)
         a.legend(fontsize=7.5, loc="best")
         a.grid(alpha=0.3)
+    # (f) モンテカルロの区間の時間の差
+    a = ax[1, 2]
+    try:
+        E = json.loads((DD / "errors.json").read_text())
+        labs, med, lo, hi = [], [], [], []
+        for th in ("90", "180"):
+            m_, l_, h_ = E["lap"][f"dT{th}"]
+            labs.append(f"{th}°")
+            med.append(m_)
+            lo.append(m_ - l_)
+            hi.append(h_ - m_)
+        a.bar(labs, med, yerr=[lo, hi], color=["C0", "C4"], capsize=6)
+        a.axhline(0, color="k", lw=0.8)
+        a.set_ylabel("T_lift − T_conv [s]（中央値と 16〜84 %）")
+        a.set_title(f"(f) 区間の時間の差（{E['n_lap']} 回）: 正 = リフティングが遅い")
+        a.grid(alpha=0.3, axis="y")
+    except FileNotFoundError:
+        a.axis("off")
     fig.tight_layout()
     fig.savefig(OUT / "bangai11_lifting_turn.png", dpi=130)
     print("saved", OUT / "bangai11_lifting_turn.png")
@@ -811,7 +895,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", nargs="?", default="all")
     a = ap.parse_args()
-    cmds = dict(specs=cmd_specs, check=cmd_check, air=cmd_air, lap=cmd_lap, errors=cmd_errors, sys=cmd_sys,
+    cmds = dict(specs=cmd_specs, check=cmd_check, air=cmd_air, lap=cmd_lap, errors=cmd_errors, sys=cmd_sys, comp=cmd_comp,
                 figure=cmd_figure)
     if a.cmd == "all":
         for k in ("specs", "check", "air", "lap", "errors", "sys", "figure"):
