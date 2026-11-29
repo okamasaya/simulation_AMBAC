@@ -326,11 +326,115 @@ def cmd_figure():
     print("saved")
 
 
+# ---------------------------------------------------------------- 30.21 作中の条件を全部入れる（事前登録）
+# 脚なし（胴体）・翼が何かに触れたら起爆・回転させない・1 km の直線・回生ブレーキ・逆噴射
+FLAPS = {0: 1.45, 8: 1.70, 20: 1.95, 30: 2.15, 45: 2.30}   # フラップの角 [°] → 最大揚力係数（仮定。45° は 30.12 の 2.3）
+STORY = dict(
+    s_track=(4.0, 3.6, 4.6),      # 複線の軌道中心間隔 [m]（東京モノレールの値は見つからない。仮定）
+    h_w=(0.35, 0.15, 0.60),       # 翼の付け根の下面の、胴体の一番下からの高さ [m]（低翼）
+    dihedral=(3.0, 2.0, 4.0),     # 上反角 [°]
+    h_eq=(0.25, 0.0, 0.40),       # 屋根の上の機器（冷房など）の高さ [m]
+    c_flap=(0.7, 0.5, 0.9),       # 屋根の上を通るフラップの弦 [m]
+    phi_td=(1.0, 0.0, 2.0),       # 着いたときの横の傾き [°]
+    cl_scale=(1.0, 0.87, 1.13),   # 最大揚力係数の倍率（30.12 の 2.0〜2.6 の幅と同じ割合）
+)
+
+
+def story_geometry(sp, flap):
+    """列車の屋根の面を z=0。胴体（半径 R）は 2 本の列車の内側の屋根の角に載る（隙間 g < 2R）.
+    返り値: 隙間、胴体の沈み δ、屋根の上の翼（フラップ込み）の一番低い所の高さ（すき間）、横に傾いてよい角."""
+    R = CRJ["d_fus"] / 2
+    g = sp["s_track"] - TMR["width"]
+    if g >= 2 * R:
+        return dict(g=g, fall=True, clear=-np.inf, phi_allow=0.0, delta=np.inf)
+    delta = R - np.sqrt(R**2 - (g / 2) ** 2)
+    y_root = np.sqrt(max(R**2 - (R - sp["h_w"]) ** 2, 0.0))
+    y_out = g / 2 + TMR["width"]
+    ys = np.linspace(max(g / 2, y_root), y_out, 200)
+    tg = np.tan(np.radians(sp["dihedral"]))
+    z = -delta + sp["h_w"] + (ys - y_root) * tg - sp["c_flap"] * np.sin(np.radians(flap)) - sp["h_eq"]
+    clear0 = float(np.min(z))                                # 傾きなし
+    clear = float(np.min(z - ys * np.sin(np.radians(sp["phi_td"]))))
+    phi_allow = float(np.degrees(np.arcsin(np.clip(clear0 / y_out, -1, 1)))) if clear0 > 0 else 0.0
+    return dict(g=g, fall=False, delta=delta, clear0=clear0, clear=clear, phi_allow=phi_allow, y_out=y_out)
+
+
+def story_case(p, sp):
+    out = {}
+    for flap, clmax in FLAPS.items():
+        pp = params({k: p[k] for k in NOM if k in p}, CLmax=clmax * sp["cl_scale"])
+        r = simulate(pp, "S1")
+        geo = story_geometry(sp, flap)
+        out[flap] = dict(v_p_kmh=pp["v_p"] * 3.6, slide=r["slide"], dist=r["dist"], **geo,
+                         ok_clear=bool(geo["clear"] >= 0), ok_slide=bool(r["slide"] <= SLIDE_MAX),
+                         vt_need_kmh=vt_needed(pp) * 3.6)
+    feas = [f for f in FLAPS if out[f]["ok_clear"]]
+    best = min(feas, key=lambda f: out[f]["slide"]) if feas else None
+    return dict(flaps=out, best_flap=best, any_clear=bool(feas),
+                all_ok=bool(best is not None and out[best]["ok_slide"]))
+
+
+def story_params(draw=None):
+    d = {k: v[0] for k, v in STORY.items()}
+    if draw:
+        d.update(draw)
+    return d
+
+
+def cmd_story():
+    p = params()
+    sp = story_params()
+    out = story_case(p, sp)
+    print(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+    (DD / "dlive_story.json").write_text(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+
+
+def cmd_story_errors(n=200):
+    rng = np.random.default_rng(11)
+    rows = []
+    for _ in range(n):
+        d = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in NOM.items() if k != "CLmax"}
+        ds = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in STORY.items()}
+        o = story_case(params(d), story_params(ds))
+        b = o["best_flap"]
+        rows.append(dict(clear45=o["flaps"][45]["clear"], clear0=o["flaps"][0]["clear"],
+                         any_clear=o["any_clear"], all_ok=o["all_ok"], best=b,
+                         slide_best=o["flaps"][b]["slide"] if b is not None else np.nan,
+                         dist_best=o["flaps"][b]["dist"] if b is not None else np.nan,
+                         phi_allow=o["flaps"][b]["phi_allow"] if b is not None else np.nan,
+                         vt_need_best=o["flaps"][b]["vt_need_kmh"] if b is not None else np.nan,
+                         v_best=o["flaps"][b]["v_p_kmh"] if b is not None else np.nan,
+                         slide45=o["flaps"][45]["slide"]))
+    out = {k: q([r[k] for r in rows]) for k in ("clear45", "clear0", "slide_best", "dist_best", "phi_allow",
+                                                   "vt_need_best", "v_best", "slide45")}
+    out["frac_any_clear"] = float(np.mean([r["any_clear"] for r in rows]))
+    out["frac_all_ok"] = float(np.mean([r["all_ok"] for r in rows]))
+    out["frac_clear45"] = float(np.mean([r["clear45"] >= 0 for r in rows]))
+    out["best_counts"] = {str(f): int(sum(r["best"] == f for r in rows)) for f in FLAPS}
+    out["n"] = n
+    print(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+    (DD / "dlive_story_errors.json").write_text(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+
+
+def cmd_story_check():
+    """名目と違う形（屋根の機器なし、付け根が高い 1.0 m）で、幾何の式を手で確かめる."""
+    sp = story_params(dict(h_eq=0.0, h_w=1.0, phi_td=0.0, dihedral=0.0, s_track=4.0))
+    geo = story_geometry(sp, 0)
+    R = CRJ["d_fus"] / 2
+    g = 4.0 - TMR["width"]
+    delta = R - np.sqrt(R**2 - (g / 2) ** 2)
+    res = dict(clear=geo["clear0"], hand=1.0 - delta, g=g, delta=delta,
+               fall_at_s5=story_geometry(story_params(dict(s_track=5.9)), 0)["fall"])
+    print(json.dumps(res, ensure_ascii=False, indent=1, default=float))
+    (DD / "dlive_story_check.json").write_text(json.dumps(res, ensure_ascii=False, indent=1, default=float))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", nargs="?", default="all")
     a = ap.parse_args()
-    cmds = dict(specs=cmd_specs, check=cmd_check, run=cmd_run, errors=cmd_errors, sys=cmd_sys, figure=cmd_figure)
+    cmds = dict(specs=cmd_specs, check=cmd_check, run=cmd_run, errors=cmd_errors, sys=cmd_sys, figure=cmd_figure,
+                story=cmd_story, story_errors=cmd_story_errors, story_check=cmd_story_check)
     if a.cmd == "all":
         for k in ("specs", "check", "run", "errors", "sys", "figure"):
             cmds[k]()
