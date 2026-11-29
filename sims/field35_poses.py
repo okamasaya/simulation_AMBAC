@@ -409,13 +409,15 @@ def figure():
     cols = {"H": "C0", "H+lig": "C9", "D10": "C3", "D10+lig": "C1"}
     if (OUTD / "depth.json").exists():
         dd = json.load(open(OUTD / "depth.json"))
-        for lab, v in dd.items():
+        for full, v in dd.items():
+            kind, lab = full.split("|")
             rows = [r for r in v["rows"] if r["tag"][2] == S.EPS_DT[1] and r["plan_ok"]]
-            ax[0, 0].plot([r["tag"][1] for r in rows], [r["knee_max"] for r in rows], color=cols[lab], label=lab)
+            ax[0, 0].plot([r["tag"][1] for r in rows], [r["knee_max"] for r in rows], color=cols[lab], ls="-" if kind == "ryuki" else "--",
+                          label=f"{kind} {lab} (deepest ok {min([z for z in v['dyn'].values() if z is not None] or [np.nan], key=lambda z: -z)})")
             okr = [r for r in rows if r["ok"]]
             ax[0, 0].plot([r["tag"][1] for r in okr], [r["knee_run_max"] for r in okr], "o", color=cols[lab], ms=3)
-        ax[0, 0].invert_xaxis(); ax[0, 0].set_xlabel("bottom pelvis height [m]"); ax[0, 0].set_ylabel("knee [deg]")
-        ax[0, 0].set_title("(a) Ryuki crouch: planned knee (line), actual max in successes (dots)", fontsize=9); ax[0, 0].legend(fontsize=7)
+        ax[0, 0].invert_xaxis(); ax[0, 0].set_xlabel("bottom pelvis height [m]"); ax[0, 0].set_ylabel("knee (total) [deg]")
+        ax[0, 0].set_title("(a) depth scan: Ryuki (solid) / Kuuga one-leg (dashed)\nplanned knee (line), actual max in successes (dots)", fontsize=9); ax[0, 0].legend(fontsize=6)
     if (OUTD / "pose.json").exists():
         p = json.load(open(OUTD / "pose.json")); labs = list(p); x = np.arange(len(labs))
         ax[0, 1].bar(x - 0.2, [p[k]["ind"] for k in labs], 0.4, label="48 individuals"); ax[0, 1].bar(x + 0.2, [p[k]["push"] for k in labs], 0.4, label="60 pushes")
@@ -434,7 +436,7 @@ def figure():
             ax[1, 1].plot(hv, [o[h]["knee_run_max"] for h in hs], marker="o", color=cols[lab], label=lab)
             ax[1, 2].plot(hv, [o[h]["toe_peak"] for h in hs], marker="o", color=cols[lab], label=f"{lab} toe")
             ax[1, 2].plot(hv, [o[h]["lig_peak"] for h in hs], marker="s", ls="--", color=cols[lab], label=f"{lab} ligament")
-        ax[1, 0].set_title("(d) Kuuga drop landing: success (16 individuals x 2 dt)", fontsize=9); ax[1, 0].set_ylim(-0.05, 1.05)
+        ax[1, 0].set_title("(d) Kuuga drop landing at 0.76 m: success (16 individuals x 2 dt)", fontsize=9); ax[1, 0].set_ylim(-0.05, 1.05)
         ax[1, 1].set_title("(e) actual max knee flexion after landing [deg]", fontsize=9)
         ax[1, 2].axhline(60, color="k", lw=0.5); ax[1, 2].set_title("(f) toe torque (solid, limit 60) / ligament torque (dashed) [N m]", fontsize=9)
         for a_ in ax[1]:
