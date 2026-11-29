@@ -37,7 +37,9 @@ PHOTO = dict(
     blade_m=0.35, blade_m_halfrange=0.10,
 )
 MASS = dict(prop=dict(saber=(0.6, 0.4, 0.9), halb=(1.2, 0.8, 1.8)),
-            real=dict(saber=(1.3, 1.1, 1.6), halb=(3.0, 2.3, 3.8)))
+            real=dict(saber=(1.3, 1.1, 1.6), halb=(3.0, 2.3, 3.8)),
+            # 事後（29.12）: アルミの刃・アルミのパイプの柄で作った場合（ユーザーの提案、2026-11-30。重さは公表されていない）
+            alu=dict(saber=(0.85, 0.7, 1.0), halb=(1.65, 1.4, 1.9)))
 
 
 def photo_dims():
