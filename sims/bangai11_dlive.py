@@ -367,9 +367,14 @@ def story_case(p, sp):
         geo = story_geometry(sp, flap)
         out[flap] = dict(v_p_kmh=pp["v_p"] * 3.6, slide=r["slide"], dist=r["dist"], **geo,
                          ok_clear=bool(geo["clear"] >= 0), ok_slide=bool(r["slide"] <= SLIDE_MAX),
-                         vt_need_kmh=vt_needed(pp) * 3.6)
+                         vt_need_kmh=np.nan, _pp=pp)
     feas = [f for f in FLAPS if out[f]["ok_clear"]]
     best = min(feas, key=lambda f: out[f]["slide"]) if feas else None
+    # 計算を軽くするため（実行時間）、要る列車の速さは一番よいフラップ（なければ 0°）だけ求める
+    fb = best if best is not None else 0
+    out[fb]["vt_need_kmh"] = vt_needed(out[fb]["_pp"]) * 3.6
+    for f in out:
+        out[f].pop("_pp")
     return dict(flaps=out, best_flap=best, any_clear=bool(feas),
                 all_ok=bool(best is not None and out[best]["ok_slide"]))
 
@@ -429,12 +434,100 @@ def cmd_story_check():
     (DD / "dlive_story_check.json").write_text(json.dumps(res, ensure_ascii=False, indent=1, default=float))
 
 
+# ---------------------------------------------------------------- 30.24 事後: 連結の両数を増やす（ユーザーの記憶、2026-11-30）
+def train_len(n):
+    return 16.4 * 2 + 15.2 * (n - 2)
+
+
+def params_cars(n, draw=None, **over):
+    p = params(draw, **over)
+    m_car = np.mean(TMR["car_mass"]) * 1e3 + p["pax_t"] * 1e3 / TMR["cars"]
+    p["M_t"] = 2 * n * m_car
+    p["P_regen"] = 2 * p["P_regen_ratio"] * TMR["P_motor"] * n / TMR["cars"]
+    return p
+
+
+def cmd_cars(n_mc=200):
+    """S1 の滑りは列車の重さに依らない（揃うまで速さを保つ）ので、モンテカルロの滑りは 1 回だけ計算し、
+    両数ごとに「機体が全部列車の間にある長さ」と比べる。止まる距離は名目の値で両数ごとに計算する。"""
+    NS = (6, 8, 10, 12, 15, 18, 24)
+    rng = np.random.default_rng(11)          # story_errors と同じ乱数の並び
+    rows = []
+    for _ in range(n_mc):
+        d = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in NOM.items() if k != "CLmax"}
+        ds = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in STORY.items()}
+        sp = story_params(ds)
+        best = None
+        for flap, clmax in FLAPS.items():
+            if story_geometry(sp, flap)["clear"] < 0:
+                continue
+            r = simulate(params(d, CLmax=clmax * sp["cl_scale"]), "S1")
+            if best is None or r["slide"] < best:
+                best = r["slide"]
+        rows.append(best)
+    out = dict(frac_clear=float(np.mean([b is not None for b in rows])))
+    for n in NS:
+        L = train_len(n)
+        ok_in = [b is not None and b <= L - CRJ["L"] for b in rows]
+        ok_max = [b is not None and b <= L for b in rows]
+        nom = {}
+        for flap, clmax in FLAPS.items():
+            r = simulate(params_cars(n, CLmax=clmax), "S1")
+            nom[flap] = dict(slide=r["slide"], dist=r["dist"], t_stop=r["t_stop"])
+        out[str(n)] = dict(L=L, frac_ok_inside=float(np.mean(ok_in)), frac_ok_max=float(np.mean(ok_max)), nominal=nom)
+    slides = [b for b in rows if b is not None]
+    out["slide_best_clear"] = q(slides) if slides else None
+    out["n_needed_inside"] = q([int(np.ceil((b + CRJ["L"] - 32.8) / 15.2 + 2)) for b in slides]) if slides else None
+    print(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+    (DD / "dlive_cars.json").write_text(json.dumps(out, ensure_ascii=False, indent=1, default=float))
+
+
+def cmd_story_figure():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams["font.family"] = ["IPAGothic", "DejaVu Sans"]
+    S = json.loads((DD / "dlive_story.json").read_text())
+    C = json.loads((DD / "dlive_cars.json").read_text())
+    fl = [int(f) for f in S["flaps"]]
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4.8))
+    a = ax[0]
+    a.bar([str(f) for f in fl], [S["flaps"][str(f)]["clear"] * 100 for f in fl], color=["C2" if S["flaps"][str(f)]["clear"] >= 0 else "C3" for f in fl])
+    a.axhline(0, color="k", lw=0.8)
+    a.set_xlabel("フラップの角 [°]")
+    a.set_ylabel("翼と屋根の機器のすき間 [cm]（負 = 触れて起爆）")
+    a.set_title("(a) 翼のすき間（名目、傾き 1°）")
+    a.grid(alpha=0.3, axis="y")
+    a = ax[1]
+    a.plot(fl, [S["flaps"][str(f)]["slide"] for f in fl], "o-C3", label="受け止めの滑り")
+    a.plot(fl, [S["flaps"][str(f)]["v_p_kmh"] for f in fl], "s--C0", label="降りる速さ [km/h]")
+    for n, ls in ((6, ":"), (12, "-."), (18, "--")):
+        a.axhline(train_len(n) - CRJ["L"], color="k", ls=ls, lw=0.8, label=f"{n} 両で機体が全部列車の間にある長さ")
+    a.set_xlabel("フラップの角 [°]")
+    a.set_ylabel("滑り [m] / 速さ [km/h]")
+    a.set_title("(b) フラップを上げると翼は通るが、速く降りて滑りが伸びる")
+    a.legend(fontsize=7.5)
+    a.grid(alpha=0.3)
+    a = ax[2]
+    ns = [6, 8, 10, 12, 15, 18, 24]
+    a.plot(ns, [C[str(n)]["frac_ok_inside"] * 100 for n in ns], "o-C3", label="翼が通る かつ 機体が列車の間に収まる")
+    a.axhline(C["frac_clear"] * 100, color="C2", ls="--", label=f"翼が通るだけ（{C['frac_clear']*100:.0f} %）")
+    a.set_xlabel("1 本あたりの連結の両数")
+    a.set_ylabel("条件を全部満たす割合 [%]（200 回）")
+    a.set_title("(c) 一発勝負の成功の見込み（パラメータが分からない中で）")
+    a.legend(fontsize=8)
+    a.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(OUT / "bangai11_dlive_story.png", dpi=130)
+    print("saved")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", nargs="?", default="all")
     a = ap.parse_args()
     cmds = dict(specs=cmd_specs, check=cmd_check, run=cmd_run, errors=cmd_errors, sys=cmd_sys, figure=cmd_figure,
-                story=cmd_story, story_errors=cmd_story_errors, story_check=cmd_story_check)
+                story=cmd_story, story_errors=cmd_story_errors, story_check=cmd_story_check, cars=cmd_cars, story_figure=cmd_story_figure)
     if a.cmd == "all":
         for k in ("specs", "check", "run", "errors", "sys", "figure"):
             cmds[k]()
