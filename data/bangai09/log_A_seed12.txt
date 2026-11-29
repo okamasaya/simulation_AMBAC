@@ -1,0 +1,11 @@
+A_seed12 ('strong', 12, 102) 20/200  54 s
+A_seed12 ('strong', 12, 102) 40/200  106 s
+A_seed12 ('strong', 12, 102) 60/200  154 s
+A_seed12 ('strong', 12, 102) 80/200  204 s
+A_seed12 ('strong', 12, 102) 100/200  254 s
+A_seed12 ('strong', 12, 102) 120/200  303 s
+A_seed12 ('strong', 12, 102) 140/200  354 s
+A_seed12 ('strong', 12, 102) 160/200  406 s
+A_seed12 ('strong', 12, 102) 180/200  453 s
+A_seed12 ('strong', 12, 102) 200/200  498 s
+A_seed12 完了 499 s

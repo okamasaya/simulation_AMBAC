@@ -81,7 +81,7 @@ class MPC:
                 r[N + j] = cval
             rows.append(r); lo.append(l_); hi.append(u_)
         Acon = sparse.csc_matrix(np.array(rows)); Hs = sparse.csc_matrix(H + 1e-9 * np.eye(nv))
-        pr = osqp.OSQP(); pr.setup(Hs, g, Acon, np.array(lo), np.array(hi), verbose=False, eps_abs=1e-6, eps_rel=1e-6, max_iter=4000, polishing=False)
+        pr = osqp.OSQP(); pr.setup(Hs, g, Acon, np.array(lo), np.array(hi), verbose=False, eps_abs=getattr(self, 'eps', 1e-6), eps_rel=getattr(self, 'eps', 1e-6), max_iter=4000, polishing=False)
         res = pr.solve()
         if res.x is None or res.info.status_val not in (1, 2):
             return None
@@ -119,7 +119,12 @@ def center_terms(t, c, steps, Tds, stance_of):
     return (1.0, "end", "end")
 
 
-def execute_mpc(c: W.Cfg, kappa=0.3, est_cfg=None, K_stab=0.0, record=False, t_fix=0.15, step_max=0.30, w=None, lead=0.0, tau=0.0, mix_state=False, dead=0.0):
+def execute_mpc(c: W.Cfg, kappa=0.3, est_cfg=None, K_stab=0.0, record=False, t_fix=0.15, step_max=0.30, w=None, lead=0.0, tau=0.0, mix_state=False, dead=0.0,
+                obs_tau=None, d_s=0.0, ds_comp=False, osqp_eps=1e-6):
+    """（段階 31 で追加。既定値なら段階 29 と同じ）
+    lead: 数か (前後, 左右)。重心の目標 = 内部の位置 + lead × 内部の速度（サーボの 1 次遅れの打ち消し）
+    obs_tau: (前後, 左右) [s]。測った値と比べる相手を、指令（内部の位置 + lead × 速度）を 1 次遅れ obs_tau に通したものにする
+    d_s: 感覚の遅れ [s]（10 ms 刻み）。ds_comp: 遅れた測った値を、同じ時刻の比べる相手と比べ、ずれを LIPM で d_s 先へ進める"""
     s = c.s
     rb = W.Robot(c); rk = W.Robot(c)         # rb: MuJoCo の実行、rk: 逆運動学（実行中の MjData を書き換えないため）
     m, d = rb.m, rb.d
@@ -134,6 +139,8 @@ def execute_mpc(c: W.Cfg, kappa=0.3, est_cfg=None, K_stab=0.0, record=False, t_f
     q0, _ = rk.ik((0, 0, z_hip), feet0, q00)
     zc = rk.com(q0)[2]
     mpc = MPC(zc, w=w); om = mpc.om
+    mpc.eps = osqp_eps
+    leads = tuple(lead) if np.ndim(lead) else (lead, lead)
     # 足の置き場所: 最初の両足（既知）と、各歩の着地（予定 → MPC が更新、着地の t_fix 前に固定）
     pos = {-2: np.array([0.0, W.HIP_Y * s]), -1: np.array([0.0, -W.HIP_Y * s])}
     fnom = {k: st[4].copy() for k, st in enumerate(steps)}
@@ -150,6 +157,9 @@ def execute_mpc(c: W.Cfg, kappa=0.3, est_cfg=None, K_stab=0.0, record=False, t_f
     xm = [np.array([com0[ax], 0.0]) for ax in range(2)]      # 内部の LIPM の状態（前後・左右）
     hist = []          # 内部の状態の履歴（サーボの遅れ tau だけ前の状態と、測った値を比べる）
     ntau = int(round(tau / 0.01))
+    nds = int(round(d_s / 0.01)); mbuf = []; pobs_hist = []
+    pobs = [np.array([com0[ax], 0.0]) for ax in range(2)]     # 1 次遅れのモデルで予想した、実際の重心（位置・速度）
+    r_prev = com0.copy()
     nc = int(round(0.01 / m.opt.timestep)); n = int(round(T_end / m.opt.timestep))
     q = q0.copy(); xy = q[0:2].copy(); u_ = None; zmp_cmd = com0.copy()
     push = c.extra.get("push"); tilt_max = 0.0; fell = False; n_fail = 0
@@ -191,10 +201,28 @@ def execute_mpc(c: W.Cfg, kappa=0.3, est_cfg=None, K_stab=0.0, record=False, t_f
 
             hist.append([x.copy() for x in xm])
             xd = hist[max(0, len(hist) - 1 - ntau)]     # 遅れ tau だけ前の内部の状態（測った重心は、サーボの遅れでこれに近いはず）
+            dtc0 = nc * m.opt.timestep
+            if obs_tau is not None:         # 1 次遅れのモデル: 前の 10 ms の指令 r_prev に向かって近づく
+                for ax in range(2):
+                    ta_ = obs_tau[ax] * np.sqrt(s); a_ = np.exp(-dtc0 / ta_)
+                    pp = a_ * pobs[ax][0] + (1 - a_) * r_prev[ax]
+                    pobs[ax] = np.array([pp, (r_prev[ax] - pp) / ta_])
+                xd = [p_.copy() for p_ in pobs]
+            pobs_hist.append([x.copy() for x in xd])
+            mbuf.append((np.array(cm, float).copy(), np.array(vm, float).copy()))
+            if nds > 0:                     # 感覚の遅れ: d_s 前の測った値しか使えない
+                cm, vm = mbuf[max(0, len(mbuf) - 1 - nds)]
+                if ds_comp:
+                    xd = pobs_hist[max(0, len(pobs_hist) - 1 - nds)]
+            ch_s, sh_s = np.cosh(om * d_s), np.sinh(om * d_s)
+            Ads = np.array([[ch_s, sh_s / om], [om * sh_s, ch_s]])
             # 測った値と内部の状態の差。DCM のずれが dead 以下なら 0（押されていないときの小さなずれ・遅れで目標を動かさない）
             dlt = []; exi = np.zeros(2)
             for ax in range(2):
-                e_ = np.array([cm[ax], vm[ax]]) - xd[ax]; exi[ax] = e_[0] + e_[1] / om
+                e_ = np.array([cm[ax], vm[ax]]) - xd[ax]
+                if nds > 0 and ds_comp:
+                    e_ = Ads @ e_           # ずれは（ZMP を変えなければ）LIPM で育つ。d_s 先のずれを予想する
+                exi[ax] = e_[0] + e_[1] / om
                 g_ = max(0.0, 1.0 - dead * s / max(abs(exi[ax]), 1e-9)) if dead > 0 else 1.0
                 dlt.append(kappa * g_ * e_)
             out_z = []; ok_all = True
@@ -235,11 +263,14 @@ def execute_mpc(c: W.Cfg, kappa=0.3, est_cfg=None, K_stab=0.0, record=False, t_f
                 # 内部の状態を 10 ms 進める（測った値を κ で混ぜた状態から）
                 # 内部の状態は、測った値で書き換えない（測った値は MPC の判断にだけ使う。書き換えると、サーボの遅れが積み重なって目標が後ろへずれる）
                 x0 = xm[ax] + dlt[ax] if mix_state else xm[ax]
+                if mix_state and obs_tau is not None:
+                    pobs[ax] = pobs[ax] + dlt[ax]     # 実際の重心はもうそこにいる（そうしないと、同じずれを毎回入れ直して積み重なる: F56 と同じ）
                 dtc = nc * m.opt.timestep; o = om
                 ch, sh = np.cosh(o * dtc), np.sinh(o * dtc)
                 Ad = np.array([[ch, sh / o], [o * sh, ch]]); Bd = np.array([1 - ch, -o * sh])
                 xm[ax] = Ad @ x0 + Bd * zmp_cmd[ax]
-            com_ref = np.array([xm[0][0] + lead * xm[0][1], xm[1][0] + lead * xm[1][1]])
+            com_ref = np.array([xm[0][0] + leads[0] * xm[0][1], xm[1][0] + leads[1] * xm[1][1]])
+            r_prev = com_ref.copy()         # 1 次遅れのモデルへの入力（足首の戦略の分は入れない: それは測った値で見たいずれ）
             if K_stab > 0:       # 段階 23 と同じ足首の戦略: DCM のずれと逆に重心の目標をずらす（最大 8 cm）
                 com_ref = com_ref - np.clip(K_stab * exi, -0.08 * s, 0.08 * s)
             # 足首の目標: 着いた足は MPC の値、振り出す足は離れた場所から MPC のいまの着地点へ
