@@ -225,7 +225,7 @@ def servo_names(rb):
     return W.JOINTS + [f"kj{sd}" for sd in rb.kj]
 
 
-def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt_c=0.01, d_s=0.0, pert=None, push=None):
+def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt_c=0.01, d_s=0.0, pert=None, push=None, z_off=0.0, lig=None, slip_sides="LR"):
     """pert: 実行するロボットだけに入れる個体差（計画は名目のロボット）。
     dict(dcx, dcy: 上体の重心のずれ [m], mt: 上体の質量の倍率, mu: 摩擦)"""
     if P is None:
@@ -253,7 +253,24 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
     kp = c.kp
     Qj = P["Q"][:, adr] + P["tauff"] / kp
     Qx = P["Q"][:, extra_adr] if extra_adr else None
-    mujoco.mj_resetData(m, d); d.qpos[:] = P["Q"][0]; d.qpos[2] += 0.0005; mujoco.mj_forward(m, d)
+    mujoco.mj_resetData(m, d); d.qpos[:] = P["Q"][0]; d.qpos[2] += 0.0005 + z_off; mujoco.mj_forward(m, d)
+    # 段階 35: 靭帯（膝の蝶番が on [°] を超えると、超えた角の 2 乗に比例して戻すトルク＋粘り）。lig = dict(on={kn: °, kj: °}, k, c)
+    lig_j = []
+    if lig:
+        for sd in "LR":
+            for jn_ in ("kn", "kj"):
+                if f"{jn_}{sd}" in rb.qa:
+                    lig_j.append((rb.qa[f"{jn_}{sd}"], rb.va[f"{jn_}{sd}"], np.radians(lig["on"][jn_])))
+    lig_peak = 0.0
+    # 段階 35: lig["ff"] なら、計画の角での靭帯のトルクを、サーボの目標から差し引く（制御が自分の靭帯を知っている）
+    if lig and lig.get("ff"):
+        for a_, v_, on_ in lig_j:
+            jnm = next(j for j in jn if rb.qa[j] == a_)
+            ex_ = np.maximum(P["Q"][:, a_] - on_, 0.0)
+            Qj[:, jn.index(jnm)] += lig["k"] * ex_ * ex_ / kp
+    # 段階 35: 関節ごとの、範囲の端までの余裕の最小（実行中の実際の角）
+    jmar = {j: np.inf for j in rb.joints}
+    kmax_run = 0.0
     dtp = P["t"][1] - P["t"][0]
     om = np.sqrt(G / P["com"][0, 2])
     vref = np.gradient(P["com"][:, :2], dtp, axis=0)
@@ -293,7 +310,17 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
             d.ctrl[extra_act] = Qx[i] * (1 - w) + Qx[i + 1] * w
         if push:
             d.xfrc_applied[1, :3] = np.r_[push["F"], 0.0] if push["t"] <= tt < push["t"] + push.get("dur", 0.1) else 0.0
+        if lig_j:
+            for a_, v_, on_ in lig_j:
+                ex_ = d.qpos[a_] - on_
+                tl = -(lig["k"] * ex_ * ex_ + lig.get("c", 0.0) * max(d.qvel[v_], 0.0)) if ex_ > 0 else 0.0
+                d.qfrc_applied[v_] = tl; lig_peak = max(lig_peak, -tl)
         mujoco.mj_step(m, d)
+        if k % 10 == 0:
+            for j in rb.joints:
+                lo_, hi_ = rb.lim.get(j, (-np.inf, np.inf)) if j in rb.lim else np.radians(W.RANGES[j[:2]])
+                qa_ = d.qpos[rb.qa[j]]; jmar[j] = min(jmar[j], qa_ - lo_, hi_ - qa_)
+            kmax_run = max(kmax_run, max(rb.knee_total(d.qpos, sd) for sd in "LR"))
         Rm = d.xmat[1].reshape(3, 3); tilt = D(np.arccos(np.clip(Rm[2, 2], -1, 1)))
         # 上体を傾けるやり方では、計画の傾きからのずれを見る
         bq = P["Q"][i, 3:7]; tilt_p = D(2 * np.arccos(np.clip(abs(bq[0]), -1, 1)))
@@ -307,7 +334,7 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
             toe_sat += m.opt.timestep * (tp_ >= 0.999 * tau_toe)
         if k % 20 == 0:
             # 足の滑り: 足指の付け根の床の上の点（足の箱の、床に着いている面）の水平の動き
-            for sd in "LR":
+            for sd in slip_sides:      # 段階 35: 片足で立つときは、立つ足だけ（上げた足の動きは滑りではない）
                 bid = rb.toe and mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, f"toe{sd}")
                 if rb.toe:
                     pm = d.xpos[bid][:2]
@@ -354,7 +381,8 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
     out = dict(fell=fell, tilt_max=float(tilt_max), com_err=com_err, zmin=float(zmin), plan_zmin=P["zmin"], plan_ok=P["ok"],
                slip=slip, heel_max=heel_max, toe_peak=toe_peak, toe_sat=float(toe_sat), knee_peak=knee_peak, ank_peak=ank_peak,
                sat_s=float(sat), dcm_max=emax, cop_std_hold=float(np.nanstd(cop_hold)) if cop_hold else np.nan, flesh_f=flesh_f,
-               knee_max=P.get("knee_max", np.nan), flesh_min=P.get("flesh_min", np.inf))
+               knee_max=P.get("knee_max", np.nan), flesh_min=P.get("flesh_min", np.inf),
+               lig_peak=lig_peak, knee_run_max=float(D(kmax_run)), jmargin={j: float(D(v)) for j, v in jmar.items()})
     out["ok"] = bool(P["ok"] and not fell and tilt_max < 15 and com_err < 0.05 and depth_ok and slip < 0.02)
     if record:
         out["rec"] = {k: np.array(v) for k, v in rec.items() if k in ("t", "root", "com", "cop", "tilt", "heel", "toe_tau", "knee", "ap", "corr")}
