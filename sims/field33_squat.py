@@ -583,19 +583,18 @@ def summary():
 
 def figure():
     import matplotlib.pyplot as plt
-    plt.rcParams["font.family"] = ["Noto Sans CJK JP", "IPAexGothic", "DejaVu Sans"]
     fig, ax = plt.subplots(2, 3, figsize=(15, 8.5))
     # (a) 時間の記録: 名目の 3 つのやり方
     for cname, col in (("A-flat@65", "C0"), ("R-lean@45", "C2"), ("A-hu@45", "C3")):
         fk, sqd = CONF[cname]; sq = sq_def(**sqd); c = make_cfg(FOOTS[fk])
-        P = plan_squat(c, sq); o = execute_squat(c, sq, P, record=True); r = o["rec"]
-        ax[0, 0].plot(r["t"], r["root"][:, 2], col, label=f"{cname} 骨盤の高さ")
-        ax[0, 1].plot(r["t"], r["cop"][:, 0], col, label=f"{cname} 足圧中心 x"); ax[0, 1].plot(r["t"], r["com"][:, 0], col, ls=":", lw=1)
-        ax[0, 2].plot(r["t"], D(r["knee"]), col, label=f"{cname} 膝"); ax[0, 2].plot(r["t"], D(r["ap"]), col, ls="--", lw=1)
-    ax[0, 0].set_ylabel("m"); ax[0, 0].set_title("(a) 骨盤の高さ（名目）"); ax[0, 0].legend(fontsize=7)
+        P = plan_squat(c, sq); o = execute_squat(c, sq, P, record=True, K=k_sel()); r = o["rec"]
+        ax[0, 0].plot(r["t"], r["root"][:, 2], col, label=cname)
+        ax[0, 1].plot(r["t"], r["cop"][:, 0], col, label=f"{cname} CoP"); ax[0, 1].plot(r["t"], r["com"][:, 0], col, ls=":", lw=1)
+        ax[0, 2].plot(r["t"], D(r["knee"]), col, label=f"{cname} knee"); ax[0, 2].plot(r["t"], D(r["ap"]), col, ls="--", lw=1)
+    ax[0, 0].set_ylabel("m"); ax[0, 0].set_title("(a) pelvis height above floor (nominal robot)"); ax[0, 0].legend(fontsize=7)
     ax[0, 1].axhline(XM, color="k", lw=0.5); ax[0, 1].axhline(W.TOE, color="k", lw=0.5); ax[0, 1].axhline(-W.HEEL, color="k", lw=0.5)
-    ax[0, 1].set_title("(b) 足圧中心（実線）と重心（点線）x。横線: かかと・付け根・つま先"); ax[0, 1].legend(fontsize=7)
-    ax[0, 2].set_title("(c) 膝（実線）と足首 pitch（破線） [°]"); ax[0, 2].legend(fontsize=7)
+    ax[0, 1].set_title("(b) CoP x (solid), CoM x (dotted); lines: heel / MTP / toe tip", fontsize=9); ax[0, 1].legend(fontsize=7)
+    ax[0, 2].set_title("(c) knee (solid), ankle pitch (dashed) [deg]"); ax[0, 2].legend(fontsize=7)
     for a_ in ax[0]:
         a_.set_xlabel("t [s]")
     if (OUTD / "depth.json").exists():
@@ -604,19 +603,19 @@ def figure():
         kin = [Z_TOP - (dd[k]["kin"] or Z_TOP) for k in names]
         dyn = [np.mean([Z_TOP - (v or Z_TOP) for v in dd[k]["dyn"].values()]) for k in names]
         x = np.arange(len(names))
-        ax[1, 0].bar(x - 0.2, kin, 0.4, label="運動学（計画が解ける）"); ax[1, 0].bar(x + 0.2, dyn, 0.4, label="動力学（成功）")
+        ax[1, 0].bar(x - 0.2, kin, 0.4, label="kinematic (IK feasible)"); ax[1, 0].bar(x + 0.2, dyn, 0.4, label="dynamic (success, mean of 2 dt)")
         ax[1, 0].set_xticks(x); ax[1, 0].set_xticklabels([n.split("@")[0] for n in names], rotation=30, fontsize=8)
-        ax[1, 0].set_ylabel("下ろせた深さ [m]"); ax[1, 0].set_title("(d) 届く一番深い底（名目）"); ax[1, 0].legend(fontsize=7)
+        ax[1, 0].set_ylabel("squat depth from 0.85 m [m]"); ax[1, 0].set_title("(d) deepest reachable bottom (nominal)"); ax[1, 0].legend(fontsize=7)
     if (OUTD / "test.json").exists():
         t = json.load(open(OUTD / "test.json")); names = list(t); x = np.arange(len(names))
-        ax[1, 1].bar(x - 0.2, [t[k]["ind"] for k in names], 0.4, label="個体差 48")
-        ax[1, 1].bar(x + 0.2, [t[k]["push"] for k in names], 0.4, label="底で押す 60")
+        ax[1, 1].bar(x - 0.2, [t[k]["ind"] for k in names], 0.4, label="48 individuals")
+        ax[1, 1].bar(x + 0.2, [t[k]["push"] for k in names], 0.4, label="60 pushes at bottom")
         ax[1, 1].set_xticks(x); ax[1, 1].set_xticklabels([n.replace("@", "\n@") for n in names], rotation=0, fontsize=6)
-        ax[1, 1].set_ylim(0, 1.05); ax[1, 1].set_title("(e) 試験の成功の割合"); ax[1, 1].legend(fontsize=7)
+        ax[1, 1].set_ylim(0, 1.05); ax[1, 1].set_title("(e) held-out success rate (K=0.5, 2-dt ensemble)"); ax[1, 1].legend(fontsize=7)
         for k, mk in (("R-lean@45", "o"), ("T-hu@45", "s"), ("A-hu@45", "^"), ("A-hu-wide-out@45", "D")):
             for dn, ls in (("fwd", "-"), ("back", "--"), ("lat", ":")):
                 ax[1, 2].plot([100, 200, 300, 400], [t[k][dn][str(f)] for f in (100, 200, 300, 400)], marker=mk, ls=ls, label=f"{k.split('@')[0]} {dn}")
-        ax[1, 2].set_xlabel("押す力 [N]（0.1 s）"); ax[1, 2].set_title("(f) 深い底で押されたときの成功"); ax[1, 2].legend(fontsize=5, ncol=2)
+        ax[1, 2].set_xlabel("push force [N] (0.1 s)"); ax[1, 2].set_title("(f) push at deep bottom (0.45 m)"); ax[1, 2].legend(fontsize=5, ncol=2)
     fig.tight_layout()
     out = FIG / "field" / "field33_squat.png"; fig.savefig(out, dpi=130); print(f"  図: {out}")
 
