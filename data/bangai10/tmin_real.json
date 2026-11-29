@@ -1,0 +1,54 @@
+{
+ "A_saber": {
+  "T": 0.76,
+  "limit_joint": {
+   "L": "el",
+   "R": "wd"
+  },
+  "tip": {
+   "tipR": 6.889952918823987,
+   "tipL": 0.0,
+   "tailL": 0.0
+  },
+  "Mz": 28.909787476957682,
+  "Mcap": 122.45234400000002,
+  "binding": "wd",
+  "ratio_below": {
+   "L": 0.09835452784943267,
+   "R": 1.0133942322146021
+  }
+ },
+ "A_halb": {
+  "T": null,
+  "limit_joint": null,
+  "tip": null,
+  "Mz": null,
+  "Mcap": null
+ },
+ "C_saber": {
+  "T": 1.04,
+  "limit_joint": {
+   "L": "el",
+   "R": "wd"
+  },
+  "tip": {
+   "tipR": 5.466075668560617,
+   "tipL": 0.0,
+   "tailL": 0.0
+  },
+  "Mz": 5.276270133706037,
+  "Mcap": 122.45234400000002,
+  "binding": "wd",
+  "ratio_below": {
+   "L": 0.09835452784943267,
+   "R": 1.0074285858603331
+  }
+ },
+ "C_halb": {
+  "T": null,
+  "limit_joint": null,
+  "tip": null,
+  "Mz": null,
+  "Mcap": null
+ }
+}

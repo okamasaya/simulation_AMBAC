@@ -1,0 +1,7 @@
+0.
+: Inertia matrix is too close to singular, or the effective-metric solve failed to converge, at DOF 8. Check model. Time = 0.000
+0.
+0.
+0.
+0.
+errors real 441 s, failed 0

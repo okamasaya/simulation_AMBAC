@@ -1,0 +1,16 @@
+real sy_lo T_s 0.76 T_h None MzA 40.7 Mcap 122.5 devR_A 9.67
+real sy_hi T_s 0.76 T_h None MzA 40.7 Mcap 122.5 devR_A 9.67
+real fa_lo T_s 0.89 T_h None MzA 40.7 Mcap 122.5 devR_A 9.67
+real fa_hi T_s 0.67 T_h 1.18 MzA 42.1 Mcap 122.5 devR_A 9.98
+real hill T_s 0.89 T_h None MzA 40.7 Mcap 122.5 devR_A 9.67
+real armor T_s 0.76 T_h None MzA 41.5 Mcap 123.4 devR_A 9.85
+real grip10 T_s 0.76 T_h None MzA 41.7 Mcap 122.5 devR_A 9.87
+real grip20 T_s 0.76 T_h None MzA 43.8 Mcap 122.5 devR_A 10.33
+real mu04 T_s 0.76 T_h None MzA 40.7 Mcap 81.6 devR_A 9.67
+real mu08 T_s 0.76 T_h None MzA 40.7 Mcap 163.3 devR_A 9.67
+real stance30 T_s 0.76 T_h None MzA 40.7 Mcap 100.6 devR_A 9.67
+real stance55 T_s 0.76 T_h None MzA 40.7 Mcap 155.3 devR_A 9.67
+real K200 T_s 0.76 T_h None MzA 40.7 Mcap 122.5 devR_A 21.18
+real K1500 T_s 0.76 T_h None MzA 40.7 Mcap 122.5 devR_A 3.26
+real snap0 T_s 0.61 T_h 1.08 MzA 38.0 Mcap 122.5 devR_A 8.22
+real snap05 T_s 0.68 T_h 1.18 MzA 36.7 Mcap 122.5 devR_A 8.38

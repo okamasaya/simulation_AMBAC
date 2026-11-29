@@ -1,0 +1,4 @@
+0.
+: Inertia matrix is too close to singular, or the effective-metric solve failed to converge, at DOF 8. Check model. Time = 0.0000.
+errors prop 423 s, failed 0
+(MuJoCo の特異の警告の行は消した。F128)

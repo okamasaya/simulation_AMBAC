@@ -272,8 +272,11 @@ def arm_plan(motion, side, mirror=False, k=1.0):
     return q0, q1
 
 
-def trajectory(motion, side, T, t, mirror=False, k=1.0, delay=0.0, snap=0.3):
+def trajectory(motion, side, T, t, mirror=False, k=1.0, delay=0.0, snap=0.3, snap_amp=1.0):
     q0, q1 = arm_plan(motion, side, mirror, k)
+    if snap_amp != 1.0:      # 事後（29.6）: 手首のスナップの大きさ。0 なら手首は振りの間ずっと始めの角度の中点
+        mwd = 0.5 * (q0["wd"] + q1["wd"])
+        q0["wd"], q1["wd"] = mwd + (q0["wd"] - mwd) * snap_amp, mwd + (q1["wd"] - mwd) * snap_amp
     q, qd, qdd = {}, {}, {}
     for j in JN:
         if j == "wd":
@@ -342,14 +345,14 @@ def tgrid(T, dt=DT, tail=TPAD):
     return np.arange(-TPAD, T + tail + 1e-9, dt)
 
 
-def plans(motion, T, t, sides=("R", "L"), k=1.0, delay=0.0):
+def plans(motion, T, t, sides=("R", "L"), k=1.0, delay=0.0, snap_amp=1.0):
     qs = {}
     for side in sides:
         mirror = (motion == "B" and side == "L")
         if side == "L":
-            qs["L"] = trajectory(motion, "L", T, t, mirror, k, delay)
+            qs["L"] = trajectory(motion, "L", T, t, mirror, k, delay, snap_amp=snap_amp)
         else:
-            qs["R"] = trajectory(motion, "R", T, t, mirror)
+            qs["R"] = trajectory(motion, "R", T, t, mirror, snap_amp=snap_amp)
     # 動かさない腕は体の横に下げて武器を前に向けて持つ（静止）
     for side in "LR":
         if side not in qs:
@@ -362,7 +365,7 @@ def evaluate(p, motion, T, sides=("R", "L"), dt=DT, sim=None, k=1.0, delay=0.0):
     """判定（29.3）の中身. ratio: 関節のトルク / 上限 の最大（腕ごと）、足のモーメント・CoP."""
     sim = sim or Sim(p, "fixed", weapons=("R", "L"))
     t = tgrid(T + max(delay, 0), dt)
-    qs = plans(motion, T, t, sides, k, delay)
+    qs = plans(motion, T, t, sides, k, delay, p.get("snap_amp", 1.0))
     r = sim.inverse(qs, t)
     out = dict(T=T)
     worst = {}
@@ -430,7 +433,7 @@ def rom_check(motion, side, mirror=False):
 T_GRID = np.round(np.arange(0.15, 1.2001, 0.01), 3)
 
 
-def t_min(p, motion, sides, sim=None, key="ok", coarse=0.05):
+def t_min(p, motion, sides, sim=None, key="ok", coarse=0.05, Tmax=1.20):
     """判定を満たす最小の T（それより長い T も全部満たすもの）. 粗く探してから 0.01 s で詰める."""
     sim = sim or Sim(p, "fixed")
     cache = {}
@@ -441,10 +444,10 @@ def t_min(p, motion, sides, sim=None, key="ok", coarse=0.05):
             e = evaluate(p, motion, T, sides, sim=sim)
             cache[T] = e[key] if key != "arms" else e["ok_arms"]
         return cache[T]
-    grid = np.round(np.arange(1.20, 0.149, -coarse), 3)
-    if not ok(1.20):
+    grid = np.round(np.arange(Tmax, 0.149, -coarse), 3)
+    if not ok(Tmax):
         return None
-    last_ok = 1.20
+    last_ok = Tmax
     for T in grid[1:]:
         if ok(T):
             last_ok = T
@@ -461,7 +464,7 @@ def trunk_sim(p, motion, T, sides=("R", "L"), k=1.0, delay=0.0, dt=0.001, tail=0
     sim = Sim(p, "yaw")
     m, d = sim.m, sim.d
     t = np.arange(-TPAD, T + max(delay, 0) + tail + 1e-9, dt)
-    qs = plans(motion, T, t, sides, k, delay)
+    qs = plans(motion, T, t, sides, k, delay, p.get("snap_amp", 1.0))
     # 縦の軸まわりの慣性（腕を最初の姿勢で）から C を決める
     sim.set_state(qs, 0, base=(0, 0, 1.0))
     mujoco.mj_inverse(m, d)
@@ -731,6 +734,7 @@ SYS_VARIANTS = dict(
     hill=dict(hill=True), armor=dict(arm_armor=0.3), grip10=dict(grip_off_h=0.10), grip20=dict(grip_off_h=0.20),
     mu04=dict(mu=0.4), mu08=dict(mu=0.8), stance30=dict(stance=0.30), stance55=dict(stance=0.55),
     K200=dict(K=200.0), K1500=dict(K=1500.0),
+    snap0=dict(snap_amp=0.0), snap05=dict(snap_amp=0.5),     # 事後（29.6）
 )
 
 
@@ -749,17 +753,213 @@ def run_sys(case="prop"):
     return res
 
 
+def _q(x):
+    x = np.asarray([v for v in x if v is not None and np.isfinite(v)], float)
+    return [float(np.percentile(x, 16)), float(np.median(x)), float(np.percentile(x, 84))] if len(x) else None
+
+
+def _verdict(vals, ok):
+    """29.5 の決まり: 中央値で判定、16〜84 % の全体が同じ側なら強い支持."""
+    q = _q(vals)
+    if q is None:
+        return dict(q=None, verdict="判定できない")
+    if ok(q[1]):
+        v = "強い支持" if (ok(q[0]) and ok(q[2])) else "支持"
+    else:
+        v = "支持しない"
+    return dict(q=q, verdict=v)
+
+
+def mc_metrics(rows):
+    big = 9.99   # T_min が 1.2 s を超える（格子の外）
+    T = lambda r, k: (r["tmin"][k]["T"] or big)  # noqa: E731
+    m = dict(
+        T_s=[T(r, "A_saber") for r in rows], T_h=[T(r, "A_halb") for r in rows],
+        Tc_s=[T(r, "C_saber") for r in rows], Tc_h=[T(r, "C_halb") for r in rows],
+        ratio=[T(r, "A_halb") / T(r, "A_saber") for r in rows],
+        H2=[r["pair"]["A"]["Mz"] / r["pair"]["A"]["Mcap"] for r in rows],
+        H3=[r["pair"]["B"]["Mz"] / r["pair"]["B"]["Mz_halb"] for r in rows],
+        H4_red=[r["trunk"]["ambac"]["reduction"] for r in rows],
+        H4_dev=[r["trunk"]["ambac"]["best"]["dev_R"] for r in rows],
+        H4_k=[r["trunk"]["ambac"]["best"]["k"] for r in rows],
+        H5=[r["trunk"]["A"]["dev_R"] for r in rows],
+        TbA=[r["pair"]["A"]["T_both_ok"] or big for r in rows],
+        TbB=[r["pair"]["B"]["T_both_ok"] or big for r in rows],
+        TbC=[r["pair"]["C"]["T_both_ok"] or big for r in rows],
+        tip_s=[r["tmin"]["A_saber"]["tip"]["tipR"] if r["tmin"]["A_saber"]["tip"] else None for r in rows],
+        tip_h=[r["tmin"]["A_halb"]["tip"]["tailL"] if r["tmin"]["A_halb"]["tip"] else None for r in rows],
+    )
+    from collections import Counter
+    m["bind_s"] = dict(Counter(r["tmin"]["A_saber"].get("binding") for r in rows))
+    m["bind_h"] = dict(Counter(r["tmin"]["A_halb"].get("binding") for r in rows))
+    return m
+
+
+def run_summary():
+    out = {}
+    for case in ("prop", "real"):
+        f = DD / f"mc_{case}.json"
+        if not f.exists():
+            continue
+        rows = [r for r in json.load(open(f))["rows"] if "error" not in r]
+        m = mc_metrics(rows)
+        res = dict(n=len(rows), q={k: _q(v) for k, v in m.items() if isinstance(v, list)},
+                   bind_s=m["bind_s"], bind_h=m["bind_h"])
+        if case == "prop":
+            res["H1"] = _verdict(m["ratio"], lambda x: x >= 1.3)
+            hb = m["bind_h"].get("wd", 0) / len(rows)
+            sb = m["bind_s"].get("sy", 0) / len(rows)
+            res["H1b"] = dict(halb_wd=hb, saber_sy=sb)
+            res["H2"] = _verdict(m["H2"], lambda x: x > 0.5)
+            res["H3"] = _verdict(m["H3"], lambda x: x >= 0.5)
+            both = [a if d < 0.02 else 0.0 for a, d in zip(m["H4_red"], m["H4_dev"])]
+            res["H4"] = _verdict(both, lambda x: x >= 0.7)
+            res["H5"] = _verdict(m["H5"], lambda x: x >= 0.02)
+        else:
+            res["H6"] = _verdict(m["T_h"], lambda x: x > 0.6)
+        out[case] = res
+        print(case, json.dumps({k: v for k, v in res.items() if k != "q"}, ensure_ascii=False))
+        for k, v in res["q"].items():
+            print("   ", k, None if v is None else [round(x, 3) for x in v])
+    save("summary", out)
+    return out
+
+
+def run_posthoc():
+    """事後（29.6）: real のハルバードの最速（3 s まで延ばす）と、手首のスナップの有無."""
+    res = {}
+    for case in ("prop", "real"):
+        p = nominal_params(case)
+        sim = Sim(p, "fixed")
+        for amp in (1.0, 0.5, 0.0):
+            q = dict(p, snap_amp=amp)
+            for mot in ("A", "C"):
+                for sides, nm in ((("R",), "saber"), (("L",), "halb")):
+                    T = t_min(q, mot, sides, sim=sim, key="arms", Tmax=3.0)
+                    e2 = evaluate(q, mot, T - 0.01, sides, sim=sim) if T and T > 0.15 else None
+                    bind = e2["limit_joint"]["R" if nm == "saber" else "L"] if e2 else None
+                    e = evaluate(q, mot, T, sides, sim=sim) if T else None
+                    tip = (e["tip_speed"]["tipR"] if nm == "saber" else e["tip_speed"]["tailL"]) if e else None
+                    res[f"{case}_{mot}_{nm}_snap{amp}"] = dict(T=T, binding=bind, tip=tip)
+                    print(case, mot, nm, "snap", amp, T, bind, None if tip is None else round(tip, 1))
+    save("posthoc", res)
+    return res
+
+
 def run_figure():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    plt.rcParams["font.family"] = ["Noto Sans CJK JP", "DejaVu Sans"]
-    raise SystemExit("figure: 結果を見てから作る")
+    plt.rcParams["font.family"] = ["Noto Sans CJK JP", "IPAGothic", "DejaVu Sans"]
+    p = nominal_params("prop")
+    pr = json.load(open(DD / "pair_prop.json"))
+    tr = json.load(open(DD / "trunk_prop.json"))
+    summ = json.load(open(DD / "summary.json")) if (DD / "summary.json").exists() else {}
+    fig, ax = plt.subplots(2, 3, figsize=(16, 9.5))
+    c_s, c_h = "#c0392b", "#2e6db4"
+    # (a) 質量の配分
+    a = ax[0, 0]
+    for kind, col, case, ls in (("saber", c_s, "prop", "-"), ("halb", c_h, "prop", "-"), ("saber", c_s, "real", "--"), ("halb", c_h, "real", "--")):
+        q = nominal_params(case)
+        if kind == "saber":
+            x, mm = weapon_points("saber", q["L_s"], q["m_s"], q["fs"])
+        else:
+            x, mm = weapon_points("halb", q["L_h"], q["m_h"], q["fh"], 0.0, q["fb_h"])
+        w = weapon_inertial(kind, q)
+        a.step(x, mm / (x[1] - x[0]), where="mid", color=col, ls=ls,
+               label=f"{'セイバー' if kind == 'saber' else 'ハルバード'} {case}: {w['m']:.1f} kg, I(握り) {w['I_grip']:.2f} kg m²")
+    a.axvline(0, color="k", lw=0.8)
+    a.set_xlabel("握りの中心からの距離 [m]")
+    a.set_ylabel("線密度 [kg/m]")
+    a.set_title("(a) 写真から推定した武器（握り = 0）")
+    a.legend(fontsize=7.5)
+    # (b) 最速の時間
+    a = ax[0, 1]
+    labels, vals, errs, cols = [], [], [], []
+    for case in ("prop", "real"):
+        tm = json.load(open(DD / f"tmin_{case}.json"))
+        qq = summ.get(case, {}).get("q", {})
+        for mot in ("A", "C"):
+            for nm, col in (("saber", c_s), ("halb", c_h)):
+                T = tm[f"{mot}_{nm}"]["T"]
+                key = {"A": {"saber": "T_s", "halb": "T_h"}, "C": {"saber": "Tc_s", "halb": "Tc_h"}}[mot][nm]
+                qv = qq.get(key)
+                labels.append(f"{case}\n{mot} {'S' if nm == 'saber' else 'H'}")
+                vals.append(T if T else 1.25)
+                if qv:
+                    lo, hi = min(qv[0], 1.25), min(qv[2], 1.25)
+                    errs.append([max((T or 1.25) - lo, 0), max(hi - (T or 1.25), 0)])
+                else:
+                    errs.append([0, 0])
+                cols.append(col)
+    xx = np.arange(len(vals))
+    a.bar(xx, vals, color=cols, alpha=0.8, yerr=np.array(errs).T, capsize=3)
+    for i, v in enumerate(vals):
+        a.text(i, v + 0.02, "≥1.2" if v >= 1.25 else f"{v:.2f}", ha="center", fontsize=8)
+    a.set_xticks(xx)
+    a.set_xticklabels(labels, fontsize=7.5)
+    a.set_ylabel("最速の時間 T_min [s]（片腕）")
+    a.set_title("(b) 片手で振れる最速（A 薙ぎ払い 120°・C 振り下ろし）\n誤差棒は統計の 16〜84 %")
+    # (c) 手首の橈屈・尺屈のトルク（A、共通の T）
+    a = ax[0, 2]
+    T = pr["A"]["T"]
+    e = evaluate(p, "A", T, ("R", "L"))
+    t = e["_t"]
+    for side, col, nm in (("R", c_s, "右手首（セイバー）"), ("L", c_h, "左手首（ハルバード）")):
+        a.plot(t, e["_r"]["tau"][side + "wd"], color=col, label=nm)
+    lim = limits(p, "R")["wd"]
+    a.axhline(lim[0], color="k", ls=":", lw=0.8)
+    a.axhline(-lim[1], color="k", ls=":", lw=0.8)
+    a.text(t[0], lim[0] + 0.3, f"尺屈の上限 {lim[0]:.1f}", fontsize=7.5)
+    a.text(t[0], -lim[1] - 1.0, f"橈屈の上限 {lim[1]:.1f}", fontsize=7.5)
+    a.set_xlabel("時間 [s]")
+    a.set_ylabel("手首の橈屈・尺屈のトルク [N·m]")
+    a.set_title(f"(c) A を両手で T = {T:.2f} s：手首（止める側）が限界")
+    a.legend(fontsize=8)
+    # (d) 床の縦のモーメント
+    a = ax[1, 0]
+    for mot, sides, col, nm in (("A", ("R", "L"), "#7b3294", "A 同じ向き（両手）"), ("B", ("R", "L"), "#008837", "B 逆向き（両手）"),
+                                ("A", ("L",), c_h, "ハルバードだけ"), ("A", ("R",), c_s, "セイバーだけ")):
+        e = evaluate(p, mot, T, sides)
+        a.plot(e["_t"], e["_r"]["M"][:, 2], color=col, label=nm, lw=1.6 if len(sides) == 2 else 1.0)
+    a.axhline(pr["A"]["Mcap"], color="k", ls=":", lw=0.8)
+    a.axhline(-pr["A"]["Mcap"], color="k", ls=":", lw=0.8)
+    a.text(0, pr["A"]["Mcap"] - 8, f"足の摩擦の上限 ±{pr['A']['Mcap']:.0f} N·m（μ 0.6）", fontsize=7.5)
+    a.set_xlabel("時間 [s]")
+    a.set_ylabel("床から要る縦の軸まわりのモーメント [N·m]")
+    a.set_title(f"(d) 体全体の反動（T = {T:.2f} s、胴体を固定）")
+    a.legend(fontsize=8)
+    # (e) 胴体の回り
+    a = ax[1, 1]
+    best = tr["ambac"]["best"]
+    for mot, kw, col, nm in (("A", {}, "#7b3294", "A 同じ向き"), ("B", {}, "#008837", "B 逆向き（同じ大きさ）"),
+                             ("B", dict(k=best["k"], delay=best["delta"] * T), "#e66101",
+                              f"B + AMBAC（ハルバードの振り ×{best['k']:.2f}）")):
+        r = trunk_sim(p, mot, T, **kw)
+        a.plot(r["t"], np.degrees(r["theta"]), color=col, label=f"{nm}：セイバーの切っ先のブレ {r['dev_R'] * 100:.1f} cm")
+    a.set_xlabel("時間 [s]")
+    a.set_ylabel("胴体の縦の軸まわりの回り [deg]")
+    a.set_title(f"(e) 踏ん張った胴体（K = {p['K']:.0f} N·m/rad）の揺れ")
+    a.legend(fontsize=8)
+    # (f) AMBAC の格子
+    a = ax[1, 2]
+    gr = np.degrees(np.array(tr["ambac"]["grid"]))
+    ks, ds = np.array(tr["ambac"]["ks"]), np.array(tr["ambac"]["ds"])
+    im = a.pcolormesh(ds, ks, gr, shading="nearest", cmap="viridis")
+    a.plot(best["delta"], best["k"], "r*", ms=12)
+    a.set_xlabel("ハルバードの振りの開始のずれ δ / T")
+    a.set_ylabel("ハルバードの振りの大きさ k")
+    a.set_title("(f) B の胴体の回りの最大 [deg]（★ 最小）")
+    plt.colorbar(im, ax=a)
+    fig.suptitle("番外編 10：トリニティフォーム（右手フレイムセイバー 0.91 m・左手ストームハルバード 1.65 m）を振る負荷（prop の質量）", fontsize=13)
+    fig.tight_layout()
+    fig.savefig(OUT / "bangai10_trinity.png", dpi=110)
+    print("saved", OUT / "bangai10_trinity.png")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["photo", "check", "tmin", "pair", "trunk", "main", "errors", "sys", "figure", "all"])
+    ap.add_argument("cmd", choices=["photo", "check", "tmin", "pair", "trunk", "main", "errors", "sys", "summary", "posthoc", "figure", "all"])
     ap.add_argument("--case", default="prop")
     ap.add_argument("--n", type=int, default=200)
     a = ap.parse_args()
@@ -779,6 +979,10 @@ if __name__ == "__main__":
         run_errors(a.case, a.n)
     elif a.cmd == "sys":
         run_sys(a.case)
+    elif a.cmd == "posthoc":
+        run_posthoc()
+    elif a.cmd == "summary":
+        run_summary()
     elif a.cmd == "figure":
         run_figure()
     elif a.cmd == "all":
