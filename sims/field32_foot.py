@@ -175,6 +175,31 @@ def sys_runs():
     json.dump(out, open(OUTD / "sys.json", "w"), indent=1)
 
 
+def posthoc():
+    """事後の解析（事前登録の外。25.7）。
+    (i) 足指を足しただけ（T）で歩ける範囲が広がったのは、やわらかい足指が受け身で曲がる（受け身のつま先）からか → 足指のサーボを 3・10 倍に硬くする
+    (ii) つま先離れで押しが下がったのは、押されても予定どおりに蹴り出すからか → DCM のずれが不感帯（6 cm）を超えたらつま先離れを止める"""
+    to = best_to("A")
+    jobs = test_jobs("T_kp×3", {**FOOTS["T"], "kp_toe": 9e3}, None) + test_jobs("T_kp×10", {**FOOTS["T"], "kp_toe": 3e4}, None)
+    jobs += test_jobs("A+TO_gate", FOOTS["A"], {**to, "gate": 0.06})
+    # (iii) 足指を硬くしても得が残った（25.7）ので、足裏を 2 枚の箱に分けただけ（蝶番なし）の 1 枚の足 R2 を見る（接触の点の数の効き目）
+    jobs += test_jobs("R2", {**FOOTS["T"], "weld": True}, None)
+    # (iv) 硬くしても残ったのは、トルクの上限 60 N·m（全体重を足指の先に掛けると約 66 N·m）で足指が「逃げる」からか → 上限を脚と同じ 250 N·m に
+    jobs += test_jobs("T_kp×10_tau250", {**FOOTS["T"], "kp_toe": 3e4, "tau_toe": 250.0}, None)
+    labs = ("T_kp×3", "T_kp×10", "A+TO_gate", "R2", "T_kp×10_tau250")
+    if (OUTD / "posthoc.json").exists():      # 回したものは回し直さない（決まった計算なので同じ値になる）
+        old = json.load(open(OUTD / "posthoc.json"))
+        jobs = [j for j in jobs if j[0][0] not in old]
+    res = pool_map(jobs)
+    out = json.load(open(OUTD / "posthoc.json")) if (OUTD / "posthoc.json").exists() else {}
+    for lab in labs:
+        if lab in out:
+            continue
+        out[lab] = summarize([r for r in res if r["tag"][0] == lab])
+        print(f"  {lab:10s} 歩けた {out[lab]['walk']:.3f}  押し {out[lab]['push']:.3f}  入れ替わり {out[lab]['flip']:.3f}", flush=True)
+    json.dump(out, open(OUTD / "posthoc.json", "w"), indent=1)
+
+
 # ---------------------------------------------------------------- 統計
 def paired(a, b, nboot=4000, seed=1, sel=None, member=None):
     """b − a（同じ項目どうし）。member: eps を 1 つに決めた値（アンサンブルの各メンバー）。sel: 項目を選ぶ関数"""
@@ -237,6 +262,18 @@ def summary():
         print(f"=== 感覚の遅れ 20 ms（補償なし） ===\n  R: {fmt(dR)}\n  {bl}: {fmt(dB)}\n  損の比 {dB['dscore'] / dR['dscore']:.2f}")
         dd = paired(se["R_ds20"], se[f"{bl}_ds20"])
         print(f"  遅れ 20 ms どうしの差 {bl} − R: {fmt(dd)}")
+    p = OUTD / "posthoc.json"
+    if p.exists():
+        ph = json.load(open(p))
+        print("=== 事後の解析（事前登録の外） ===")
+        for lab, ref in (("T_kp×3", "T"), ("T_kp×10", "T"), ("T_kp×10", "R"), ("A+TO_gate", "A+TO"), ("A+TO_gate", "A"), ("A+TO_gate", "R"),
+                         ("R2", "R"), ("R2", "T"), ("T_kp×10_tau250", "T"), ("T_kp×10_tau250", "R")):
+            if lab not in ph:
+                continue
+            v = ph[lab]; dm = [paired(t[ref], v, member=str(e))["dscore"] for e in EPS]
+            print(f"  {lab:10s} − {ref:5s} 歩けた {v['walk']:.3f}  押し {v['push']:.3f}  入れ替わり {v['flip']:.3f}  差 {fmt(paired(t[ref], v))}  [{dm[0]:+.3f} / {dm[1]:+.3f}]")
+        v = ph["A+TO_gate"]
+        print("  A+TO_gate 方向ごと " + "  ".join(f"{dn} " + "".join(f"{v[dn][str(f)]:.1f} " for f in F31.TEST_FS) for dn in F31.DIRS))
     p = OUTD / "sys.json"
     if p.exists():
         sv = json.load(open(p)); bl = sv["best"]
@@ -260,10 +297,83 @@ def check():
           f"足指の付け根の高さ {rb.d.xpos[toe][2] * 1e3:.2f} mm")
 
 
+def figure():
+    import matplotlib.pyplot as plt
+    import mujoco
+    t = json.load(open(OUTD / "test.json"))
+    fig, ax = plt.subplots(1, 4, figsize=(20, 4.6), gridspec_kw={"width_ratios": [0.8, 1.2, 1, 1.1]})
+    # (a) 足の横から見た形（A の足、つま先離れ 0・15・30°）
+    c = W.Cfg(extra={"foot": FOOTS["A"]}); rb = W.Robot(c); m, d = rb.m, rb.d
+    steps, _, ah = W.footsteps(c); feet0, _ = W.feet_at(0.0, c, steps, ah); h = np.array([0.08, 0, -ah])
+    bid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n)
+    for th_d, col in ((0, "k"), (15, "tab:blue"), (30, "tab:red")):
+        th = np.radians(th_d); Ry = np.array([[np.cos(th), 0, np.sin(th)], [0, 1, 0], [-np.sin(th), 0, np.cos(th)]])
+        feet = {k: v.copy() for k, v in feet0.items()}; feet["R"] = feet["R"] + h - Ry @ h
+        q, _ = rb.ik((0.0, 0.0, ah + 0.80), feet, d.qpos.copy(), iters=60, pitch={"R": th})
+        d.qpos[:] = q; mujoco.mj_kinematics(m, d)
+        Rf = d.xmat[bid("footR")].reshape(3, 3); pf = d.xpos[bid("footR")]; Rt_ = d.xmat[bid("toeR")].reshape(3, 3); pt = d.xpos[bid("toeR")]
+        ank = d.site_xpos[rb.site["R"]]; sh = d.xpos[bid("shankR")]
+        sub = FOOTS["A"]["sub"]
+        heel = pf + Rf @ np.array([-W.HEEL, 0, sub - ah]); heel_t = pf + Rf @ np.array([-W.HEEL, 0, sub - ah + W.FOOT_H])
+        mtp_t = pf + Rf @ np.array([0.08, 0, sub - ah + W.FOOT_H]); tip = pt + Rt_ @ np.array([W.TOE - 0.08, 0, 0]); tip_t = pt + Rt_ @ np.array([W.TOE - 0.08, 0, W.FOOT_H])
+        P = np.array([heel, pt, tip, tip_t, pt + Rt_ @ np.array([0, 0, W.FOOT_H]), mtp_t, heel_t, heel])
+        ax[0].plot(P[:, 0] * 100, P[:, 2] * 100, "-", color=col, lw=1.5, label=f"toe-off {th_d} deg")
+        u_ = (sh - ank) / np.linalg.norm(sh - ank) * 0.12      # すね（足首から 12 cm だけ）
+        ax[0].plot([ank[0] * 100, (ank[0] + u_[0]) * 100], [ank[2] * 100, (ank[2] + u_[2]) * 100], color=col, lw=3, alpha=0.4)
+        ax[0].plot(ank[0] * 100, ank[2] * 100, "o", color=col, ms=5)
+        ax[0].plot(pf[0] * 100, pf[2] * 100, "s", color=col, ms=4)
+    ax[0].axhline(0, color="gray", lw=0.8); ax[0].set_aspect("equal"); ax[0].set_xlabel("x [cm]"); ax[0].set_ylabel("z [cm]")
+    ax[0].set_title("(a) foot A: ankle pitch (o), subtalar roll 3 cm lower (s),\n toe hinge at sole (MTP, 8 cm)", fontsize=8); ax[0].legend(fontsize=7)
+    # (b) 歩けた歩き方の地図（試験の 48 通り）
+    labs = ["R", "T", "A", "T+TO", "A+TO"]
+    Ls = sorted({g[0] for g in F31.TEST_GAITS}); Ts = sorted({g[1] for g in F31.TEST_GAITS}, reverse=True)
+    M_ = np.full((len(labs) * (len(Ls) + 1) - 1, len(Ts)), np.nan); yt = []; yl = []
+    for a_, lab in enumerate(labs):
+        for b_, L in enumerate(Ls):
+            r_ = a_ * (len(Ls) + 1) + b_
+            for k_, T in enumerate(Ts):
+                M_[r_, k_] = t[lab]["items"].get(json.dumps(["gait", L, T]), np.nan)
+            yt.append(r_); yl.append(f"{lab}  L {L:.2f}")
+    ax[1].imshow(M_, cmap="RdYlGn", vmin=0, vmax=1, aspect="auto")
+    ax[1].set_yticks(yt); ax[1].set_yticklabels(yl, fontsize=5); ax[1].set_xticks(range(len(Ts))); ax[1].set_xticklabels([f"{T:.2f}" for T in Ts], fontsize=6)
+    ax[1].set_xlabel("step time T [s] (green: walked in both solver tolerances, yellow: one of two)")
+    ax[1].set_title("(b) held-out 48 gaits, walked or not", fontsize=9)
+    # (c) 押し: 方向ごと
+    col = {"R": "k", "T": "tab:gray", "A": "tab:brown", "T+TO": "tab:blue", "A+TO": "tab:red"}
+    for lab in labs:
+        for k_, dn in enumerate(F31.DIRS):
+            ax[2].plot(np.array(F31.TEST_FS) / 10 + (k_ - 1.5) * 0.6, [t[lab][dn][str(f)] for f in F31.TEST_FS], ["-o", "--s", ":^", "-.v"][k_], color=col[lab], ms=3, lw=1,
+                       label=f"{lab} {dn}")
+    ax[2].set_xlabel("impulse [N s] (0.1 s push)"); ax[2].set_ylabel("success over 5 push times x 2 tolerances"); ax[2].legend(fontsize=4.5, ncol=3)
+    ax[2].set_title("(c) push recovery by direction", fontsize=9)
+    # (d) 対の差（点）
+    rows = [("T - R (toe, no toe-off)", t["R"], t["T"]), ("A - R (Shinkocchou ankle + toe)", t["R"], t["A"]), ("T+TO - T (toe-off)", t["T"], t["T+TO"]),
+            ("A+TO - A (toe-off)", t["A"], t["A+TO"]), ("T+TO - R", t["R"], t["T+TO"]), ("A+TO - T+TO", t["T+TO"], t["A+TO"])]
+    p = OUTD / "sense.json"
+    if p.exists():
+        se = json.load(open(p)); bl = se["best"]
+        rows += [("R: sensor delay 20 ms", t["R"], se["R_ds20"]), (f"{bl}: sensor delay 20 ms", t[bl], se[f"{bl}_ds20"])]
+    p = OUTD / "sys.json"
+    if p.exists():
+        sv = json.load(open(p)); bl = sv["best"]
+        rows += [(f"{bl}: {lab}", t[bl], v) for lab, v in sv.items() if isinstance(v, dict) and "items" in v]
+    p = OUTD / "posthoc.json"
+    if p.exists():
+        ph = json.load(open(p))
+        rows += [("[post hoc] T toe kp x10 - T", t["T"], ph["T_kp×10"]), ("[post hoc] T toe kp x10, limit 250 N m - T", t["T"], ph["T_kp×10_tau250"]),
+                 ("[post hoc] two welded boxes (no hinge) - R", t["R"], ph["R2"]), ("[post hoc] A+TO gated by DCM error - A+TO", t["A+TO"], ph["A+TO_gate"])]
+    yy = np.arange(len(rows))
+    for j, key in enumerate(("dwalk", "dpush")):
+        ds = [paired(a_, b_) for _, a_, b_ in rows]
+        ax[3].barh(yy + (j - 0.5) * 0.38, [d_[key] for d_ in ds], 0.38, xerr=[2 * d_[key + "_se"] for d_ in ds],
+                   color=["tab:green", "tab:purple"][j], label=["walk fraction (48 gaits)", "push fraction (100 pushes)"][j])
+    ax[3].set_yticks(yy); ax[3].set_yticklabels([r_[0] for r_ in rows], fontsize=7); ax[3].invert_yaxis(); ax[3].axvline(0, color="k", lw=0.8)
+    ax[3].set_xlabel("paired difference, error bar 2 SE"); ax[3].legend(fontsize=7); ax[3].set_title("(d) differences", fontsize=9)
+    fig.tight_layout(); fig.savefig(W.OUT / "field32_foot.png", dpi=130)
+    print("図 → figures/field/field32_foot.png")
+
+
 if __name__ == "__main__":
     arg = sys.argv[1] if len(sys.argv) > 1 else "summary"
-    {"tune": tune, "test": test, "sense": sense, "sys": sys_runs, "summary": summary, "check": check}.get(arg, lambda: None)()
-    if arg == "figure":
-        import field32_figure
-        field32_figure.figure()
+    {"tune": tune, "test": test, "sense": sense, "sys": sys_runs, "summary": summary, "check": check, "figure": figure, "posthoc": posthoc}[arg]()
     print(f"[{time.time() - T0:.0f} s]")

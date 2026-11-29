@@ -165,6 +165,7 @@ def execute_mpc(c: W.Cfg, kappa=0.3, est_cfg=None, K_stab=0.0, record=False, t_f
     if toe_off and not rk.toe:
         raise ValueError("toe_off には足指のある足（extra['foot']）が要る")
     h_toe = np.array([fo.get("mtp", 0.08) * s, 0.0, -ah])     # 足首から足指の付け根（足裏の高さ）へ
+    to_sc = 1.0                                                # つま先離れの強さ（gate で 0〜1）
     mujoco.mj_resetData(m, d); d.qpos[:] = q0; d.qpos[2] += 0.0005 * s; mujoco.mj_forward(m, d)
     com0 = rk.com(q0)[:2]
     xm = [np.array([com0[ax], 0.0]) for ax in range(2)]      # 内部の LIPM の状態（前後・左右）
@@ -308,6 +309,9 @@ def execute_mpc(c: W.Cfg, kappa=0.3, est_cfg=None, K_stab=0.0, record=False, t_f
             pitch = None
             if toe_off:      # 段階 32: 後ろの足のかかとを足指の付け根まわりに上げる（両脚支持）→ 振り出しの最初に戻す
                 pitch = {}
+                if toe_off.get("gate"):      # 段階 32 の事後: DCM のずれが gate を超えている間は、つま先離れを 50 ms で弱めて止める（押されたら蹴り出さない）
+                    tgt_ = 0.0 if np.linalg.norm(exi) > toe_off["gate"] * s else 1.0
+                    to_sc += float(np.clip(tgt_ - to_sc, -dtc0 / 0.05, dtc0 / 0.05))
                 for k_, (t0, t1, sw, a_, b_) in enumerate(steps):
                     if k_ == 0:
                         continue
@@ -317,7 +321,7 @@ def execute_mpc(c: W.Cfg, kappa=0.3, est_cfg=None, K_stab=0.0, record=False, t_f
                     o_ = "L" if sw == "R" else "R"
                     if last[sw][0] > last[o_][0] - 0.05 * s:       # 後ろにいる足だけ
                         continue
-                    th_ = np.radians(toe_off.get("th", 20.0))
+                    th_ = np.radians(toe_off.get("th", 20.0)) * to_sc
                     th = th_ * smooth_step((tt - t_s) / max(ta - t_s, 1e-6))[0] if tt < ta else th_ * (1 - smooth_step((tt - ta) / (toe_off.get("fs", 0.3) * (tb - ta)))[0])
                     ct_, st_ = np.cos(th), np.sin(th); Ry = np.array([[ct_, 0, st_], [0, 1, 0], [-st_, 0, ct_]])
                     feet[sw] = feet[sw] + h_toe - Ry @ h_toe; pitch[sw] = th
@@ -335,6 +339,12 @@ def execute_mpc(c: W.Cfg, kappa=0.3, est_cfg=None, K_stab=0.0, record=False, t_f
             if record:
                 rec["t"].append(tt); rec["com"].append(d.subtree_com[1][:2].copy()); rec["zmp"].append(zmp_cmd.copy())
                 rec["ref"].append(com_ref.copy()); rec["feet"].append({k_: fcur[k_].copy() for k_ in fcur})
+                if rk.toe:       # 段階 32: 足指の角（実際・目標）と、足（かかと側）の前への傾き（実際、正 = かかとが上がる）
+                    rec.setdefault("toe", []).append([float(d.qpos[rk.toe[sd]]) for sd in "LR"])
+                    rec.setdefault("toe_cmd", []).append([float((pitch or {}).get(sd, 0.0)) for sd in "LR"])
+                    rec.setdefault("foot_pitch", []).append([float(np.arcsin(np.clip(-d.xmat[rb.foot[sd]].reshape(3, 3)[2, 0], -1, 1))) for sd in "LR"])
+                    rec.setdefault("knee", []).append([float(d.qpos[rk.qa[f"kn{sd}"]]) for sd in "LR"])
+                    rec.setdefault("z", []).append(float(z))
         d.ctrl[act] = u_
         if push:
             d.xfrc_applied[1, :3] = np.r_[push["F"], 0.0] * s**3 if push["t"] <= tt < push["t"] + push.get("dur", 0.1) * np.sqrt(s) else 0.0

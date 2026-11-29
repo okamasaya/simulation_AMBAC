@@ -103,7 +103,7 @@ def build_xml(c: Cfg):
                 <inertial pos="{(fx0+xm_)/2} 0 {sub - ah + fh/2}" mass="{mr}" diaginertia="{ib(mr, lr, fw, fh)}"/>
                 <geom name="sole{sd}" type="box" pos="{(fx0+xm_)/2} 0 {sub - ah + fh/2}" size="{lr/2} {fw/2} {fh/2}" friction="{c.mu} 0.005 0.0001" rgba="0.4 0.4 0.45 1"/>
                 <body name="toe{sd}" pos="{xm_} 0 {sub - ah}">
-                  <joint name="tp{sd}" axis="0 -1 0" {jr('tp')}/>
+                  {"" if fo.get("weld") else f'<joint name="tp{sd}" axis="0 -1 0" {jr("tp")}/>'}
                   <inertial pos="{lt/2} 0 {fh/2}" mass="{mtoe}" diaginertia="{ib(mtoe, lt, fw, fh)}"/>
                   <geom name="toeg{sd}" type="box" pos="{lt/2} 0 {fh/2}" size="{lt/2} {fw/2} {fh/2}" friction="{c.mu} 0.005 0.0001" rgba="0.5 0.45 0.4 1"/>
                 </body>
@@ -112,7 +112,8 @@ def build_xml(c: Cfg):
         for sd in "LR":
             if fo.get("yaw"):
                 foot_acts += f'<position name="ay{sd}" joint="ay{sd}" kp="{kp * fo.get("kp_yaw", 1.0)}" kv="{kv * fo.get("kp_yaw", 1.0)}" forcelimited="true" forcerange="{-tau} {tau}"/>'
-            foot_acts += f'<position name="tp{sd}" joint="tp{sd}" kp="{kpt}" kv="{kvt}" forcelimited="true" forcerange="{-taut} {taut}"/>'
+            if not fo.get("weld"):     # weld: 足裏を 2 枚の箱に分けるが、蝶番にしない（足指の効き目と、接触の点の数の効き目を分けるため）
+                foot_acts += f'<position name="tp{sd}" joint="tp{sd}" kp="{kpt}" kv="{kvt}" forcelimited="true" forcerange="{-taut} {taut}"/>'
     ar_ = c.extra.get("arms")          # 段階 22: 腕（肩の前後の振り）。上体 56 kg の中から腕の分を引く
     acts_arm = ""
     if ar_:
@@ -179,10 +180,10 @@ class Robot:
         jid = lambda j: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, j)
         fo = c.extra.get("foot") or {}
         self.seg = SEG + (("ay",) if fo.get("yaw") else ())          # 逆運動学で解く脚の関節（段階 32: 足首のヨーを足せる）
-        self.joints = [f"{j}{sd}" for sd in "LR" for j in self.seg] + ([f"tp{sd}" for sd in "LR"] if fo else [])   # サーボの並び
+        self.joints = [f"{j}{sd}" for sd in "LR" for j in self.seg] + ([f"tp{sd}" for sd in "LR"] if fo and not fo.get("weld") else [])   # サーボの並び
         self.qa = {j: m.jnt_qposadr[jid(j)] for j in self.joints}
         self.va = {j: m.jnt_dofadr[jid(j)] for j in self.joints}
-        self.toe = {sd: self.qa[f"tp{sd}"] for sd in "LR"} if fo else {}
+        self.toe = {sd: self.qa[f"tp{sd}"] for sd in "LR"} if fo and not fo.get("weld") else {}
         self.site = {sd: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, f"ank{sd}") for sd in "LR"}
         self.foot = {sd: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, f"foot{sd}") for sd in "LR"}
         self.lim = {f"{k}{sd}": np.radians(RANGES[k]) for sd in "LR" for k in self.seg + ("tp",)}
