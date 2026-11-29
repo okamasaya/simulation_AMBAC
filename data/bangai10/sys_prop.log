@@ -1,0 +1,16 @@
+prop sy_lo T_s 0.55 T_h 0.87 MzA 41.1 Mcap 118.3 devR_A 9.56
+prop sy_hi T_s 0.55 T_h 0.87 MzA 41.1 Mcap 118.3 devR_A 9.56
+prop fa_lo T_s 0.66 T_h 1.04 MzA 28.7 Mcap 118.3 devR_A 6.82
+prop fa_hi T_s 0.49 T_h 0.76 MzA 53.8 Mcap 118.3 devR_A 12.21
+prop hill T_s 0.71 T_h 0.98 MzA 32.4 Mcap 118.3 devR_A 7.64
+prop armor T_s 0.55 T_h 0.87 MzA 42.7 Mcap 119.3 devR_A 9.91
+prop grip10 T_s 0.55 T_h 0.89 MzA 39.9 Mcap 118.3 devR_A 9.26
+prop grip20 T_s 0.55 T_h 0.93 MzA 37.8 Mcap 118.3 devR_A 8.8
+prop mu04 T_s 0.55 T_h 0.87 MzA 41.1 Mcap 78.9 devR_A 9.56
+prop mu08 T_s 0.55 T_h 0.87 MzA 41.1 Mcap 157.8 devR_A 9.56
+prop stance30 T_s 0.55 T_h 0.87 MzA 41.1 Mcap 97.2 devR_A 9.56
+prop stance55 T_s 0.55 T_h 0.87 MzA 41.1 Mcap 150.0 devR_A 9.56
+prop K200 T_s 0.55 T_h 0.87 MzA 41.1 Mcap 118.3 devR_A 20.36
+prop K1500 T_s 0.55 T_h 0.87 MzA 41.1 Mcap 118.3 devR_A 3.27
+prop snap0 T_s 0.45 T_h 0.71 MzA 49.0 Mcap 118.3 devR_A 10.25
+prop snap05 T_s 0.5 T_h 0.77 MzA 46.8 Mcap 118.3 devR_A 10.34

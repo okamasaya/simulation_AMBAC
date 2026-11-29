@@ -1,0 +1,122 @@
+{
+ "prop_A_saber_snap1.0": {
+  "T": 0.55,
+  "binding": "wd",
+  "tip": 9.520053987581175
+ },
+ "prop_A_halb_snap1.0": {
+  "T": 0.87,
+  "binding": "wd",
+  "tip": 6.71089639187935
+ },
+ "prop_C_saber_snap1.0": {
+  "T": 0.66,
+  "binding": "wd",
+  "tip": 8.612787023064314
+ },
+ "prop_C_halb_snap1.0": {
+  "T": 0.93,
+  "binding": "wd",
+  "tip": 7.3056934565219835
+ },
+ "prop_A_saber_snap0.5": {
+  "T": 0.5,
+  "binding": "wd",
+  "tip": 8.941969752502635
+ },
+ "prop_A_halb_snap0.5": {
+  "T": 0.77,
+  "binding": "wd",
+  "tip": 6.295783411363641
+ },
+ "prop_C_saber_snap0.5": {
+  "T": 0.6,
+  "binding": "wd",
+  "tip": 8.236771981909685
+ },
+ "prop_C_halb_snap0.5": {
+  "T": 0.85,
+  "binding": "wd",
+  "tip": 6.780189555618629
+ },
+ "prop_A_saber_snap0.0": {
+  "T": 0.45,
+  "binding": "wd",
+  "tip": 8.864866090320604
+ },
+ "prop_A_halb_snap0.0": {
+  "T": 0.71,
+  "binding": "wd",
+  "tip": 5.5442398788819744
+ },
+ "prop_C_saber_snap0.0": {
+  "T": 0.56,
+  "binding": "wd",
+  "tip": 8.059287945834026
+ },
+ "prop_C_halb_snap0.0": {
+  "T": 0.76,
+  "binding": "wd",
+  "tip": 6.2962754531218845
+ },
+ "real_A_saber_snap1.0": {
+  "T": 0.76,
+  "binding": "wd",
+  "tip": 6.889952918823987
+ },
+ "real_A_halb_snap1.0": {
+  "T": 1.35,
+  "binding": "wd",
+  "tip": 4.3249767558878105
+ },
+ "real_C_saber_snap1.0": {
+  "T": 1.04,
+  "binding": "wd",
+  "tip": 5.466075668560617
+ },
+ "real_C_halb_snap1.0": {
+  "T": 1.46,
+  "binding": "wd",
+  "tip": 4.653808920433061
+ },
+ "real_A_saber_snap0.5": {
+  "T": 0.68,
+  "binding": "wd",
+  "tip": 6.575464274053013
+ },
+ "real_A_halb_snap0.5": {
+  "T": 1.18,
+  "binding": "wd",
+  "tip": 4.108384674552969
+ },
+ "real_C_saber_snap0.5": {
+  "T": 0.94,
+  "binding": "wd",
+  "tip": 5.257756560055458
+ },
+ "real_C_halb_snap0.5": {
+  "T": 1.35,
+  "binding": "wd",
+  "tip": 4.269130793635826
+ },
+ "real_A_saber_snap0.0": {
+  "T": 0.61,
+  "binding": "wd",
+  "tip": 6.540081379037882
+ },
+ "real_A_halb_snap0.0": {
+  "T": 1.08,
+  "binding": "wd",
+  "tip": 3.644968205746795
+ },
+ "real_C_saber_snap0.0": {
+  "T": 0.86,
+  "binding": "wd",
+  "tip": 5.2481461171737
+ },
+ "real_C_halb_snap0.0": {
+  "T": 1.22,
+  "binding": "wd",
+  "tip": 3.922372425689272
+ }
+}
