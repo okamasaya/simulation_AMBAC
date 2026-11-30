@@ -431,6 +431,7 @@ def run(p, mode="soft", td=0.05, plan=None, ctrl=None, v_target=None, record=Fal
     # やわらかい側: 位置を低域に通してから中心へ（回る成分を押さえないため）。2 次のバターワース、f_lp
     f_lp = ctrl["f_lp"]; wl = 2 * np.pi * f_lp
     lp = np.zeros((2, 3))                      # [位置, 速さ] の低域の状態（各軸）
+    lp2 = np.zeros((2, 3))
     lim = dict(xh=p["foot"] / 2, yh=p["stance"] / 2 + p["fw"] / 2)
     out = dict(mode=mode, td=td, ok=False, fail=None, t_fail=None, v_lim=None, T_spin=T_spin, R_eff=R_eff, w_target=wt)
     pk = dict(Fs=0.0, Fz_s=0.0, tau_yaw=0.0, tau_tilt=0.0, slide=0.0, zslide=0.0, cop=0.0, fric=0.0, yawr=0.0,
@@ -476,7 +477,14 @@ def run(p, mode="soft", td=0.05, plan=None, ctrl=None, v_target=None, record=Fal
         tau_y = float(np.clip(tau_y, -ctrl["tau_yaw"], ctrl["tau_yaw"]))
         tau_t = float(np.clip(kpT * (b_ref - tilt_m) - kdT * tiltd_m, -ctrl["tau_tilt"], ctrl["tau_tilt"]))
         Fg = np.array([0.0, 0.0, (Mu_n + nom["mh"]) * G])
-        if mode == "soft":
+        if mode == "soft2":
+            # 事後（32.9）: 低域を 4 次（2 次のバターワースを 2 段）にして、回る成分の残り（とくに速さの項）を落とす
+            acc = wl * wl * (cpos_d - lp[0]) - np.sqrt(2) * wl * lp[1]
+            lp[1] += acc * dt; lp[0] += lp[1] * dt
+            acc2 = wl * wl * (lp[0] - lp2[0]) - np.sqrt(2) * wl * lp2[1]
+            lp2[1] += acc2 * dt; lp2[0] += lp2[1] * dt
+            F = Fg + (-kpW * lp2[0] - kdW * lp2[1])
+        elif mode == "soft":
             # 上の側の位置を低域に通し（回る成分を落とす）、その平均だけを弱いばねで脚の上に戻す。
             # 質量の模型を使わない（上の側とハンマーが勝手に共通の重心のまわりを回り合う）。
             # 低域の切れ目 f_lp は回る速さ（1 Hz 以上）より下、戻すばね f_soft はさらにその下（遅れの位相で不安定にしない）
@@ -717,7 +725,192 @@ def upgrade_main():
     save("upgrade", out)
 
 
+def errors_main():
+    """計算: soft・t_d 50 ms の 16 体を刻み 0.25 ms でも。統計: Wilson・ブートストラップ（summary で）。"""
+    ps = indiv(SEED)
+    jobs = [({**p, "dt": 2.5e-4}, dict(mode="soft", td=0.05)) for p in ps]
+    rs = pool_map(jobs)
+    base = load("main")["runs"]["soft@0.05"]["runs"]
+    flips = sum(int(a["ok"] != b["ok"]) for a, b in zip(base, rs))
+    dd = [b["dist"] - a["dist"] for a, b in zip(base, rs) if a.get("released") and b.get("released")]
+    dc = [b["peak"]["cop"] - a["peak"]["cop"] for a, b in zip(base, rs)]
+    out = dict(summary=summarize(rs), flips=flips, d_dist=dd, d_cop=dc,
+               d_dist_med=float(np.median(np.abs(dd))), d_cop_max=float(np.max(np.abs(dc))))
+    print(f"[errors] dt 0.25 ms: {out['summary']['k']}/16, flips {flips}, |Δdist| med {out['d_dist_med']:.2f} m, |Δcop| max {out['d_cop_max']:.3f}")
+    save("errors", out)
+
+
+SYS = {
+    "c_grip5": ("p", dict(c_grip=5.0)), "c_grip60": ("p", dict(c_grip=60.0)),
+    "f_soft0.08": ("ctrl", dict(f_soft=0.08)), "f_soft0.3": ("ctrl", dict(f_soft=0.3)),
+    "f_lp0.4": ("ctrl", dict(f_lp=0.4)), "f_lp1.0": ("ctrl", dict(f_lp=1.0)),
+    "tau110": ("plan", dict(tau_plan=110.0)),
+    "beta35": ("plan", dict(beta1=Rd(35))), "beta45": ("plan", dict(beta1=Rd(45))),
+    "v0_12": ("plan", dict(v0=12.0)), "v0_16": ("plan", dict(v0=16.0)),
+}
+
+
+def sys_main():
+    ps = indiv(SEED)
+    jobs, keys = [], []
+    for name, (kind, mod) in SYS.items():
+        for i, p in enumerate(ps):
+            if kind == "p":
+                jobs.append(({**p, **mod}, dict(mode="soft", td=0.05)))
+            else:
+                jobs.append((p, {"mode": "soft", "td": 0.05, kind: mod}))
+            keys.append((name, i))
+    for td in (0.0, 0.05):
+        for i, p in enumerate(ps):
+            jobs.append((p, dict(mode="stiff_fb", td=td, ctrl=dict(f_stiff=3.0)))); keys.append((f"stiff3Hz@{td}", i))
+    rs = pool_map(jobs)
+    out = {}
+    names = list(SYS) + ["stiff3Hz@0.0", "stiff3Hz@0.05"]
+    for name in names:
+        sel = [r for (n_, i), r in zip(keys, rs) if n_ == name]
+        sm = summarize(sel); out[name] = sm
+        print(f"[sys] {name:13s}: {sm['k']:2d}/16 fails {sm['fails']} cop med {sm['cop_med']:.2f} max {sm['cop_max']:.2f} yaw {sm['yawr_med']:.2f} dist {sm['dist_med']}")
+    # ヨーの摩擦の上限の見積もり × 0.7（後から: 比の最大を 1/0.7 倍して判定し直す）
+    base = load("main")["runs"]["soft@0.05"]["runs"]
+    out["Mcap0.7"] = dict(k_spin=int(sum(r["peak"]["yawr"] / 0.7 > 1.0 for r in base)), yawr_max=float(max(r["peak"]["yawr"] for r in base)))
+    print(f"[sys] Mcap×0.7: {out['Mcap0.7']['k_spin']}/16 would spin (yaw ratio max {out['Mcap0.7']['yawr_max']:.2f})")
+    save("sys", out)
+
+
+def posthoc_main():
+    """事後（32.9）: soft の遅れへの依存は、低域の残りの回る力の位相のせいか。soft2（4 次の低域）で確かめる。"""
+    ps = indiv(SEED)
+    jobs, keys = [], []
+    for td in TDS:
+        for i, p in enumerate(ps):
+            jobs.append((p, dict(mode="soft2", td=td))); keys.append((f"soft2@{td}", i))
+    for name, kw in (("soft2_tau110", dict(plan=dict(tau_plan=110.0))), ("soft2_v0_12", dict(plan=dict(v0=12.0))),
+                     ("soft2_flp1.0", dict(ctrl=dict(f_lp=1.0)))):
+        for i, p in enumerate(ps):
+            jobs.append((p, dict(mode="soft2", td=0.05, **kw))); keys.append((name, i))
+    for i, p in enumerate(ps):
+        jobs.append(({**p, "foot": 0.30, "Mb": 60.0}, dict(mode="soft2", td=0.10, plan=dict(tau_plan=110.0)))); keys.append(("soft2_foot30_ballast30_tau110@0.1", i))
+    rs = pool_map(jobs)
+    out = {}
+    for name in dict.fromkeys(k for k, _ in keys):
+        sel = [r for (n_, i), r in zip(keys, rs) if n_ == name]
+        sm = summarize(sel); out[name] = sm
+        print(f"[posthoc] {name:34s}: {sm['k']:2d}/16 fails {sm['fails']} cop med {sm['cop_med']:.2f} max {sm['cop_max']:.2f} Fs {sm['Fs_med']:.0f} yaw {sm['yawr_med']:.2f} dist {sm['dist_med']}")
+    save("posthoc", out)
+
+
+def wilson(k, n, z=1.96):
+    ph = k / n; den = 1 + z * z / n
+    c = (ph + z * z / (2 * n)) / den; h = z * np.sqrt(ph * (1 - ph) / n + z * z / (4 * n * n)) / den
+    return [float(c - h), float(c + h)]
+
+
+def boot_med(x, B=2000, seed=0):
+    x = np.asarray([v for v in x if v is not None and np.isfinite(v)], float)
+    if len(x) == 0:
+        return None
+    rng = np.random.default_rng(seed)
+    meds = np.median(rng.choice(x, (B, len(x))), axis=1)
+    return [float(np.median(x)), float(np.percentile(meds, 2.5)), float(np.percentile(meds, 97.5))]
+
+
+def summary_main():
+    mn = load("main"); ph = load("posthoc")
+    out = {"main": {}, "posthoc": {}}
+    for key, r in mn["runs"].items():
+        sm = r["summary"]
+        out["main"][key] = dict(k=sm["k"], ci=wilson(sm["k"], 16), fails=sm["fails"], cop=boot_med(sm["peaks"]["cop"]),
+                                v_lim=boot_med(sm["v_lim"]), dist=boot_med(sm["dist"]), fric=boot_med(sm["peaks"]["fric"]),
+                                Fs=boot_med(sm["peaks"]["Fs"]), tau_yaw=boot_med(sm["peaks"]["tau_yaw"]), Nmin=float(sm["Nmin"]))
+        o = out["main"][key]
+        print(f"{key:16s} {o['k']:2d}/16 CI [{o['ci'][0]:.2f},{o['ci'][1]:.2f}] cop {o['cop'][0]:.3g} [{o['cop'][1]:.3g},{o['cop'][2]:.3g}] "
+              f"v_lim {o['v_lim'][0]:.1f} dist {o['dist'][0] if o['dist'] else None} Fs {o['Fs'][0]:.0f} tau {o['tau_yaw'][0]:.0f}")
+    for key, sm in ph.items():
+        out["posthoc"][key] = dict(k=sm["k"], ci=wilson(sm["k"], 16), cop=boot_med(sm["peaks"]["cop"]))
+    save("summary", out)
+
+
+def figure_main():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams["font.family"] = ["Noto Sans CJK JP", "IPAGothic", "DejaVu Sans"]
+    SER = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#6a4ce2"]
+    fl, mn, sp, up, sy, ph = (load(k) for k in ("flight", "main", "speed", "upgrade", "sys", "posthoc"))
+    r = run(dict(NOM), mode="soft", td=0.05, record=True)
+    R = np.array(r["rec"])
+    fig, ax = plt.subplots(2, 3, figsize=(15, 8.8))
+    # (a) 記録と放つ速さ
+    a = ax[0, 0]; c = fl["curve"]
+    a.plot(c["v"], c["d_best"], color=SER[0], lw=2, marker="o", ms=4, label="空気の抵抗あり（人：サークルの前で放つ）")
+    a.plot(c["v"], c["d_robot"], color=SER[1], lw=2, ls="--", label="空気の抵抗あり（その場で回るロボット）")
+    a.plot(c["v"], c["d_noair"], color=SER[2], lw=2, ls=":", label="空気の抵抗なし")
+    a.axhline(TARGET, color="#666666", lw=1); a.text(24.2, TARGET + 1.5, "85 m", fontsize=8, color="#444444")
+    a.axvline(fl["robot"]["v85"], color="#666666", lw=1, ls="--")
+    a.text(fl["robot"]["v85"] + 0.15, 55, f"v85 = {fl['robot']['v85']:.2f} m/s", fontsize=8, color="#444444")
+    a.set_xlabel("放つ速さ [m/s]"); a.set_ylabel("記録 [m]（一番遠くへ飛ぶ角）"); a.legend(fontsize=7.5)
+    a.set_title("(a) 85 m に要る速さ", fontsize=10)
+    # (b) 名目の 1 体（soft、t_d 50 ms）の速さ
+    a = ax[0, 1]
+    a.plot(R[:, 0], R[:, 2], color=SER[0], lw=1.5, label="ハンマーの頭の速さ [m/s]")
+    a.axhline(fl["robot"]["v85"], color="#666666", lw=1, ls="--"); a.text(0.1, fl["robot"]["v85"] + 0.6, "v85", fontsize=8, color="#444444")
+    a.axvspan(0, PLAN["t_settle"], color="#dddddd", alpha=0.5); a.text(0.05, 16.5, "揺れが\n収まるのを\n待つ（判定\nしない）", fontsize=7)
+    a.set_xlabel("時間 [s]"); a.set_ylabel("速さ [m/s]"); a.legend(fontsize=7.5, loc="lower right")
+    a.set_title(f"(b) 回転台のロボット（soft、遅れ 50 ms）：{r['v']:.1f} m/s・{r['dist']:.1f} m", fontsize=10)
+    # (c) CoP の軌跡と足の外形
+    a = ax[0, 2]
+    hx, hy = NOM["foot"] / 2, NOM["stance"] / 2 + NOM["fw"] / 2
+    for sgn in (1, -1):
+        y0 = sgn * NOM["stance"] / 2
+        a.add_patch(plt.Rectangle((-hx, y0 - NOM["fw"] / 2), NOM["foot"], NOM["fw"], fc="#eeeeee", ec="#888888"))
+    a.plot([-hx, hx, hx, -hx, -hx], [-hy, -hy, hy, hy, -hy], color="#888888", lw=1, ls="--")
+    sel = R[:, 0] >= PLAN["t_settle"]
+    a.plot(R[sel, 6] * 100 / 100, R[sel, 7], color=SER[5], lw=0.6, label="CoP（判定の間）")
+    a.set_aspect("equal"); a.set_xlim(-0.35, 0.35); a.set_ylim(-0.35, 0.35)
+    a.set_xlabel("前後 x [m]"); a.set_ylabel("横 y [m]"); a.legend(fontsize=7.5, loc="upper right")
+    a.set_title(f"(c) 足裏の圧力の中心（CoP の比の最大 {r['peak']['cop']:.2f}）", fontsize=10)
+    # (d) 方式 × 遅れ
+    a = ax[1, 0]; tds = [0, 20, 50, 100]
+    labs = {"lock": "lock（逆回りなし）", "stiff_ff": "stiff_ff（計画で位置）", "stiff_fb": "stiff_fb（測りで位置）",
+            "stiff_pred": "stiff_pred（予測で位置）", "soft": "soft（やわらかく任せる）"}
+    for i, (mode, lab) in enumerate(labs.items()):
+        ks = [mn["runs"][f"{mode}@{td}"]["summary"]["k"] for td in TDS]
+        a.plot(tds, ks, marker="os^vD"[i], ms=7, lw=2, color=SER[i], label=lab)
+    ks = [ph[f"soft2@{td}"]["k"] for td in TDS]
+    a.plot(tds, ks, marker="P", ms=7, lw=1.5, ls="--", color=SER[5], label="soft2（事後：4 次の低域）")
+    a.set_xlabel("遅れ t_d [ms]"); a.set_ylabel("成功の数 / 16"); a.set_ylim(-0.8, 16.8); a.legend(fontsize=7)
+    a.set_title("(d) 逆回りの作り方と遅れ（硬い方式はすべて 0/16）", fontsize=10)
+    # (e) 速さを上げる
+    a = ax[1, 1]
+    vs = sorted(sp, key=float)
+    a.plot([float(v) for v in vs], [sp[v]["cop_med"] for v in vs], marker="o", ms=7, lw=2, color=SER[0], label="CoP の比の最大（中央値、16 体）")
+    a.axhline(1.0, color="#666666", lw=1); a.text(30.0, 1.01, "倒れる", fontsize=8, color="#444444")
+    for v in vs:
+        a.text(float(v), sp[v]["cop_med"] - 0.06, f"{sp[v]['k']}/16\n{sp[v]['T_est']/1000:.1f} kN", fontsize=7, ha="center", va="top")
+    a.set_ylim(0.5, 1.1); a.set_xlabel("放つ速さ [m/s]（36 m/s ≈ 126 m）"); a.set_ylabel("CoP の比"); a.legend(fontsize=7.5, loc="lower right")
+    a.set_title("(e) 速くしても、つり合いは変わらない（引く力が増える）", fontsize=10)
+    # (f) 改良と系統
+    a = ax[1, 2]
+    items = [("名目", up["base"]), ("足 30 cm", up["foot30"]), ("脚に +30 kg", up["ballast30"]), ("握り +3 cm", up["hand3"]),
+             ("トルク 60", up["tau60"]), ("トルク 110", sy["tau110"]), ("v0 12 m/s", sy["v0_12"]), ("低域 1.0 Hz", sy["f_lp1.0"]),
+             ("握りの粘り 5", sy["c_grip5"])]
+    ys = np.arange(len(items))[::-1]
+    for y, (nm, smr) in zip(ys, items):
+        v = min(smr["cop_med"], 1.6)
+        a.barh(y, v, height=0.6, color=SER[0] if smr["k"] >= 12 else SER[1])
+        a.text(v + 0.02, y, f"{smr['k']}/16", va="center", fontsize=8)
+    a.axvline(1.0, color="#666666", lw=1)
+    a.set_yticks(ys); a.set_yticklabels([n for n, _ in items], fontsize=8); a.set_xlim(0, 1.8)
+    a.set_xlabel("CoP の比の最大（中央値）。青：12/16 以上の成功、橙：それ未満")
+    a.set_title("(f) soft・遅れ 50 ms：直し方と系統の振り", fontsize=10)
+    fig.suptitle("番外編 12：ロボットがハンマー投げで 85 m を超えるには（回転台のロボット、97 kg）", fontsize=12)
+    fig.tight_layout()
+    out = FIG / "bangai"; out.mkdir(exist_ok=True)
+    fig.savefig(out / "bangai12_hammer.png", dpi=130)
+    print("saved", out / "bangai12_hammer.png")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "flight"
-    {"flight": flight_main, "need": need_main, "check": check_main, "main": main_main, "speed": speed_main, "upgrade": upgrade_main}[cmd]()
+    {"flight": flight_main, "need": need_main, "check": check_main, "main": main_main, "speed": speed_main, "upgrade": upgrade_main, "errors": errors_main, "sys": sys_main, "posthoc": posthoc_main, "summary": summary_main, "figure": figure_main}[cmd]()
     print(f"done {time.time() - T0:.1f} s")
