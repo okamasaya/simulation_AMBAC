@@ -75,6 +75,8 @@ def params(draw=None, **over):
 
 
 def train_brake(p, v, M):
+    if p.get("brake_adhesion"):               # 30 の 4：回生 + 機械のブレーキ、架線の上限なし
+        return p.get("k_b", 1.0) * p["dec"] * M   # k_b：止める力の見積もり違い（30 の 5）
     return min(p["dec"] * M, p["P_regen"] / max(v, 0.5))
 
 
@@ -94,10 +96,12 @@ def simulate(p, strategy="S1", dt=1e-3, reverser=True, rev_after_match=True):
     v_match = None
     hist = []
     while True:
-        lift = 0.5 * RHO * CRJ["S"] * p["CL_g"] * vp * vp
-        drag = 0.5 * RHO * CRJ["S"] * p["CD_g"] * vp * vp
+        va = vp + p.get("wind", 0.0)          # 向かい風（30 の 4）。30 の 2・3 は 0
+        lift = 0.5 * RHO * CRJ["S"] * p["CL_g"] * va * va
+        drag = 0.5 * RHO * CRJ["S"] * p["CD_g"] * va * va
         N = max(Mp * G - lift, 0.0)
-        Rv = p["R"] if (reverser and vp > 3.0 and (rev_after_match or not matched)) else 0.0
+        use_rev = (matched and rev_after_match) or (not matched and p.get("rev_before", True))
+        Rv = p["R"] if (reverser and vp > 3.0 and use_rev) else 0.0
         if not matched:
             Fc = p["mu_c"] * N
             Bt = train_brake(p, vt, Mt) if strategy == "S2" else 0.0
@@ -522,12 +526,385 @@ def cmd_story_figure():
     print("saved")
 
 
+# ---------------------------------------------------------------- 30 の 4 原作の条件（10 巻、ユーザーの確認 2026-11-30）
+CANON = dict(v_t_kmh=100.0, v_g_kmh=150.0, wind=8.0, gamma_deg=10.0, dist0=1700.0)
+CANON_R = dict(
+    CD0=(0.08, 0.06, 0.10),       # フラップ下げ・脚なしの有害抗力係数（仮定）
+    e=(0.75, 0.70, 0.80),         # 翼の効率
+    w_lim=(1.5, 1.0, 3.0),        # 屋根の角に胴体で載ってよい沈む速さ [m/s]
+    h_m=(1.0, 0.5, 1.5),          # 列車の後ろの端を越えるときの高さの余裕 [m]
+)
+H_FLARE = 50.0
+ALPHA = np.radians(12.0)
+AR = CRJ["span"] ** 2 / CRJ["S"]
+
+
+def canon_params(draw=None, sdraw=None, cdraw=None, read="A", **over):
+    d = dict(draw or {})
+    d.update(v_t_kmh=CANON["v_t_kmh"])
+    p = params(d)
+    vg = CANON["v_g_kmh"] / 3.6
+    if read == "B":                                   # 着陸速度 150 km/h を空気に対する速さと読む
+        vg = vg - CANON["wind"]
+    p.update(v_p_override=vg, v_p=vg, wind=CANON["wind"], rev_before=False, brake_adhesion=True)
+    p.update(over)
+    p["v_p"] = p["v_p_override"]
+    sp = story_params(sdraw)
+    cp = {k: v[0] for k, v in CANON_R.items()}
+    cp.update(cdraw or {})
+    cp.update({k: over[k] for k in CANON_R if k in over})
+    return p, sp, cp
+
+
+def approach(p, sp, cp, flap, gamma_deg=None, wind=None):
+    gam = np.radians(CANON["gamma_deg"] if gamma_deg is None else gamma_deg)
+    wind = CANON["wind"] if wind is None else wind
+    vg = p["v_p"]
+    va = vg + wind
+    w0 = vg * np.tan(gam)
+    gam_a = np.arctan(w0 / va)
+    W = p["m_p"] * G
+    cl = FLAPS[flap] * sp["cl_scale"] * p.get("k_ge", 1.0)
+    qS = 0.5 * RHO * va * va * CRJ["S"]
+    v_s = np.sqrt(2 * W / (RHO * CRJ["S"] * cl))
+    CLmax_drag = cl
+    D = qS * (cp["CD0"] + CLmax_drag**2 / (np.pi * AR * cp["e"]))
+    n = (va / v_s) ** 2 + D * np.tan(ALPHA) / W
+    need_flare = (w0**2 - cp["w_lim"] ** 2) / (2 * G * H_FLARE)
+    h_f = (w0**2 - cp["w_lim"] ** 2) / (2 * G * (n - 1)) if n > 1 else np.inf
+    # 10° の進入（1 g）での L/D
+    CL1 = W * np.cos(gam_a) / qS
+    LD = CL1 / (cp["CD0"] + CL1**2 / (np.pi * AR * cp["e"]))
+    return dict(va=va, w0=w0, gam_a_deg=float(np.degrees(gam_a)), v_s=v_s, n=n, h_flare=h_f,
+                fly=bool(n >= np.cos(gam_a)), flare=bool(n - 1 >= need_flare), CL_1g=CL1,
+                LD=LD, LD_need=1 / np.tan(gam_a), alt0=CANON["dist0"] * np.tan(gam),
+                t_app=CANON["dist0"] / vg)
+
+
+def canon_case(p, sp, cp, slide_only=False):
+    r = simulate(p, "S1")
+    x_td = (p["v_p"] - p["v_t"]) * cp["h_m"] / cp["w_lim"]
+    out = dict(slide=r["slide"], x_td=x_td, rel=r["slide"] + x_td, dist=r["dist"], t_match=r["t_match"],
+               t_stop=r["t_stop"], a_p_max_g=r["a_p_max_g"], rev_share=r["rev_share"], v_match=r["v_match"])
+    out["ok_capture"] = bool(out["rel"] <= SLIDE_OK)
+    out["ok_capture_loose"] = bool(out["rel"] <= SLIDE_MAX)
+    out["ok_stop"] = bool(r["dist"] <= STRAIGHT)
+    fl = {}
+    for f in FLAPS:
+        a = approach(p, sp, cp, f)
+        g = story_geometry(sp, f)
+        fl[f] = dict(**a, clear=g["clear"], ok_clear=bool(g["clear"] >= 0))
+    out["flaps"] = fl
+    out["fly45"] = fl[45]["fly"]
+    out["flare45"] = fl[45]["flare"]
+    ff = [f for f in FLAPS if fl[f]["fly"] and fl[f]["flare"]]
+    out["flyable_flaps"] = ff
+    out["fly_and_clear"] = bool(any(fl[f]["ok_clear"] for f in ff))
+    out["all_ok"] = bool(out["fly_and_clear"] and out["ok_capture"] and out["ok_stop"])
+    out["all_ok_loose"] = bool(out["fly_and_clear"] and out["ok_capture_loose"] and out["ok_stop"])
+    out["yaw"] = yaw(p, r["t_match"] or 5.0)
+    return out
+
+
+def _j(o):
+    return json.dumps(o, ensure_ascii=False, indent=1, default=float)
+
+
+def cmd_canon():
+    p, sp, cp = canon_params()
+    out = canon_case(p, sp, cp)
+    pw = canon_case(*canon_params(brake_adhesion=False))          # 回生の動力で決まる変種
+    out["variant_power_limited"] = dict(dist=pw["dist"], t_stop=pw["t_stop"])
+    pr = canon_case(*canon_params(rev_before=True))               # 受け止めの間も逆噴射
+    out["variant_rev_during"] = dict(slide=pr["slide"], dist=pr["dist"])
+    b = canon_params(read="B")
+    rb = canon_case(*b)
+    out["read_B"] = dict(v_p_kmh=b[0]["v_p"] * 3.6, slide=rb["slide"], n45=rb["flaps"][45]["n"],
+                         va=rb["flaps"][45]["va"], v_s45=rb["flaps"][45]["v_s"])
+    # 30 の 3 の形で翼が通るための軌道の中心の間隔（フラップ 45°、機器あり）
+    for hq in (0.25, 0.0):
+        ss = np.linspace(3.1, 5.5, 2401)
+        ok = [s for s in ss if story_geometry(story_params(dict(s_track=s, h_eq=hq)), 45)["clear"] >= 0]
+        out[f"s_track_for_flap45_heq{hq}"] = (min(ok), max(ok)) if ok else None
+    # 名目で 45° が飛べる重さ
+    W45 = 0.5 * RHO * CRJ["S"] * FLAPS[45] * (p["v_p"] + CANON["wind"]) ** 2 * np.cos(np.radians(out["flaps"][45]["gam_a_deg"]))
+    out["m_max_fly45_t"] = W45 / G / 1e3
+    print(_j(out))
+    (DD / "dlive_canon.json").write_text(_j(out))
+
+
+def cmd_canon_check():
+    """原作と違う形（向かい風なし、角 3°、フラップ 45°）で、進入の式を手で確かめる."""
+    p, sp, cp = canon_params()
+    a = approach(p, sp, cp, 45, gamma_deg=3.0, wind=0.0)
+    va = p["v_p"]
+    W = p["m_p"] * G
+    v_s = np.sqrt(2 * W / (RHO * CRJ["S"] * 2.3))
+    qS = 0.5 * RHO * va**2 * CRJ["S"]
+    D = qS * (0.08 + 2.3**2 / (np.pi * AR * 0.75))
+    hand_n = (va / v_s) ** 2 + D * np.tan(ALPHA) / W
+    # 受け止め: 逆噴射なし・揚力抗力なしなら滑り = dv^2 / (2 mu g)
+    pp, _, _ = canon_params(CL_g=0.0, CD_g=0.0, wind=0.0)
+    r = simulate(pp, "S1")
+    dv = pp["v_p"] - pp["v_t"]
+    res = dict(n=a["n"], hand_n=hand_n, w0=a["w0"], hand_w0=va * np.tan(np.radians(3.0)),
+               slide=r["slide"], hand_slide=dv**2 / (2 * pp["mu_c"] * G))
+    print(_j(res))
+    (DD / "dlive_canon_check.json").write_text(_j(res))
+
+
+def cmd_canon_errors(n=200):
+    rng = np.random.default_rng(11)
+    rows = []
+    for _ in range(n):
+        d = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in NOM.items() if k not in ("CLmax", "v_t_kmh", "k_touch")}
+        ds = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in STORY.items()}
+        dc = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in CANON_R.items()}
+        o = canon_case(*canon_params(d, ds, dc))
+        f45 = o["flaps"][45]
+        rows.append(dict(slide=o["slide"], rel=o["rel"], dist=o["dist"], t_stop=o["t_stop"],
+                         n45=f45["n"], h45=min(f45["h_flare"], 1e4), LD45=f45["LD"], clear45=f45["clear"],
+                         a_g=o["a_p_max_g"], guide=o["yaw"]["both"]["guide_over_W"],
+                         cap=o["ok_capture"], cap_l=o["ok_capture_loose"], stop=o["ok_stop"],
+                         fly45=o["fly45"], flare45=o["fly45"] and o["flare45"], fc=o["fly_and_clear"],
+                         ok=o["all_ok"], ok_l=o["all_ok_loose"], nfly=len(o["flyable_flaps"]),
+                         ld_short=f45["LD"] > f45["LD_need"]))
+    out = {k: q([r[k] for r in rows]) for k in ("slide", "rel", "dist", "t_stop", "n45", "h45", "LD45",
+                                                   "clear45", "a_g", "guide")}
+    for k in ("cap", "cap_l", "stop", "fly45", "flare45", "fc", "ok", "ok_l", "ld_short"):
+        out["frac_" + k] = float(np.mean([r[k] for r in rows]))
+    out["n_flyable_flaps_counts"] = {str(i): int(sum(r["nfly"] == i for r in rows)) for i in range(6)}
+    out["n"] = n
+    print(_j(out))
+    (DD / "dlive_canon_errors.json").write_text(_j(out))
+
+
+def cmd_canon_sys():
+    """原作の値（向かい風・角・速さ）を少しずらす、地面効果、読み B."""
+    base = canon_params()
+    rows = {}
+    for name, kw in (("nominal", {}), ("k_ge1.05", dict(k_ge=1.05)), ("m16t", dict(m_p=16000.0)),
+                     ("m21.3t", dict(m_p=21300.0)), ("mu0.2", dict(mu_c=0.2)), ("mu0.5", dict(mu_c=0.5)),
+                     ("power_limited", dict(brake_adhesion=False))):
+        p, sp, cp = canon_params(**kw)
+        o = canon_case(p, sp, cp)
+        rows[name] = dict(slide=o["slide"], dist=o["dist"], n45=o["flaps"][45]["n"], fly45=o["fly45"],
+                          flare45=o["flare45"])
+    for wind in (6.0, 8.0, 10.0):
+        for gam in (8.0, 10.0, 12.0):
+            p, sp, cp = base
+            a = approach(p, sp, cp, 45, gamma_deg=gam, wind=wind)
+            pp = dict(p, wind=wind)
+            r = simulate(pp, "S1")
+            rows[f"wind{wind}_gam{gam}"] = dict(n45=a["n"], w0=a["w0"], fly=a["fly"], flare=a["flare"],
+                                                 h_flare=min(a["h_flare"], 1e4), slide=r["slide"])
+    for dvk in (40.0, 50.0, 60.0):
+        p, sp, cp = canon_params(v_p_override=(100.0 + dvk) / 3.6)
+        o = canon_case(p, sp, cp)
+        rows[f"dv{dvk}"] = dict(slide=o["slide"], dist=o["dist"], n45=o["flaps"][45]["n"])
+    print(_j(rows))
+    (DD / "dlive_canon_sys.json").write_text(_j(rows))
+
+
+def cmd_canon_dv(n=200):
+    """事後: 相対速度を 20〜100 km/h に振る（列車 100 km/h のまま）。翼のすき間を入れる場合と、
+    入れない場合（屋根の形は原作では分からないので、翼が通ったと仮定）の成功の割合."""
+    rng = np.random.default_rng(11)
+    draws = []
+    for _ in range(n):
+        d = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in NOM.items() if k not in ("CLmax", "v_t_kmh", "k_touch")}
+        ds = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in STORY.items()}
+        dc = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in CANON_R.items()}
+        draws.append((d, ds, dc))
+    rows = {}
+    for dvk in (20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0):
+        ok_c = ok_nc = fly = cap = 0
+        rels = []
+        for d, ds, dc in draws:
+            p, sp, cp = canon_params(d, ds, dc, v_p_override=(100.0 + dvk) / 3.6)
+            o = canon_case(p, sp, cp)
+            ff = bool(o["flyable_flaps"])
+            fly += ff
+            cap += o["ok_capture"]
+            rels.append(o["rel"])
+            ok_nc += ff and o["ok_capture"] and o["ok_stop"]
+            ok_c += o["all_ok"]
+        rows[str(dvk)] = dict(frac_fly_flare=fly / n, frac_capture=cap / n, frac_ok_no_clear=ok_nc / n,
+                              frac_ok_with_clear=ok_c / n, rel=q(rels))
+    print(_j(rows))
+    (DD / "dlive_canon_dv.json").write_text(_j(rows))
+
+
+# ---------------------------------------------------------------- 30 の 5 事後：フラップの角度・止める力の見積もり違い
+def _canon_draws(n=200):
+    rng = np.random.default_rng(11)
+    out = []
+    for _ in range(n):
+        d = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in NOM.items() if k not in ("CLmax", "v_t_kmh", "k_touch")}
+        ds = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in STORY.items()}
+        dc = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in CANON_R.items()}
+        out.append((d, ds, dc))
+    return out
+
+
+def cmd_post5_flap(n=200):
+    draws = _canon_draws(n)
+    dvs = np.arange(40.0, 90.1, 5.0)
+    res = {}
+    for f in (20, 30, 45):
+        res[str(f)] = {}
+    for dvk in dvs:
+        cap = []
+        for d, ds, dc in draws:
+            p, sp, cp = canon_params(d, ds, dc, v_p_override=(100.0 + dvk) / 3.6)
+            r = simulate(p, "S1")
+            x_td = (p["v_p"] - p["v_t"]) * cp["h_m"] / cp["w_lim"]
+            ok_cs = (r["slide"] + x_td <= SLIDE_OK) and (r["dist"] <= STRAIGHT)
+            fl = {f: approach(p, sp, cp, f) for f in (20, 30, 45)}
+            cap.append((ok_cs, fl))
+        for f in (20, 30, 45):
+            ff = [c[1][f]["fly"] and c[1][f]["flare"] for c in cap]
+            res[str(f)][str(dvk)] = dict(fly_flare=float(np.mean(ff)), capture_stop=float(np.mean([c[0] for c in cap])),
+                                         ok=float(np.mean([a and c[0] for a, c in zip(ff, cap)])))
+    best = {f: max(res[f].items(), key=lambda kv: kv[1]["ok"]) for f in res}
+    out = dict(table=res, best={f: dict(dv=float(k), **v) for f, (k, v) in best.items()},
+               overhang_m=CRJ["span"] / 2 - (story_params()["s_track"] - TMR["width"]) / 2 - TMR["width"])
+    print(_j(out))
+    (DD / "dlive_post5_flap.json").write_text(_j(out))
+
+
+def cmd_post5_brake(n=200):
+    def stop(kb, rev, **kw):
+        p, sp, cp = canon_params(k_b=kb, **kw)
+        return simulate(p, "S1", reverser=rev)["dist"]
+
+    def kb_min(rev, **kw):
+        lo, hi = 0.05, 1.0
+        for _ in range(30):
+            mid = 0.5 * (lo + hi)
+            if stop(mid, rev, **kw) > STRAIGHT:
+                lo = mid
+            else:
+                hi = mid
+        return hi
+    out = dict(kb_min_rev=kb_min(True), kb_min_norev=kb_min(False))
+    out["curve"] = {f"{kb:.1f}": dict(rev=stop(kb, True), norev=stop(kb, False)) for kb in np.arange(0.2, 1.01, 0.1)}
+    out["mass"] = {f"{m/1e3:.0f}t": dict(dist=stop(1.0, True, m_p=m), dist_kb05=stop(0.5, True, m_p=m),
+                                         n45=approach(canon_params(m_p=m)[0], *canon_params()[1:], 45)["n"])
+                   for m in (16000.0, 19000.0, 21300.0, 24000.0)}
+    rng = np.random.default_rng(7)
+    draws = _canon_draws(n)
+    rows = []
+    for d, ds, dc in draws:
+        kb = float(rng.uniform(0.3, 1.0))
+        p, sp, cp = canon_params(d, ds, dc, k_b=kb)
+        rows.append(dict(rev=simulate(p, "S1", reverser=True)["dist"] <= STRAIGHT,
+                         norev=simulate(p, "S1", reverser=False)["dist"] <= STRAIGHT))
+    out["mc_kb_0.3_1.0"] = dict(frac_rev=float(np.mean([r["rev"] for r in rows])),
+                                frac_norev=float(np.mean([r["norev"] for r in rows])),
+                                frac_saved_by_rev=float(np.mean([r["rev"] and not r["norev"] for r in rows])))
+    print(_j(out))
+    (DD / "dlive_post5_brake.json").write_text(_j(out))
+
+
+def cmd_post5_figure():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams["font.family"] = ["IPAGothic", "DejaVu Sans"]
+    F = json.loads((DD / "dlive_post5_flap.json").read_text())
+    B = json.loads((DD / "dlive_post5_brake.json").read_text())
+    fig, ax = plt.subplots(1, 2, figsize=(12, 4.6))
+    a = ax[0]
+    for f, c in (("45", "C3"), ("30", "C1"), ("20", "C2")):
+        t = F["table"][f]
+        a.plot([float(k) for k in t], [v["ok"] * 100 for v in t.values()], "o-", color=c, label=f"フラップ {f}°")
+    a.axvline(50, color="0.5", ls="--", lw=0.8)
+    a.text(51, 36, "原作 50 km/h", fontsize=8)
+    a.set_xlabel("着いた瞬間の相対速度 [km/h]")
+    a.set_ylabel("成功の割合 [%]（200 回、翼は通る・街灯は翼端の外）")
+    a.set_title("(a) フラップの角度と相対速度")
+    a.legend(fontsize=8)
+    a.grid(alpha=0.3)
+    a = ax[1]
+    kb = [float(k) for k in B["curve"]]
+    a.plot(kb, [v["rev"] for v in B["curve"].values()], "o-C3", label="逆噴射あり（揃ってから）")
+    a.plot(kb, [v["norev"] for v in B["curve"].values()], "s--C0", label="逆噴射なし")
+    a.axhline(STRAIGHT, color="k", lw=0.8)
+    a.text(0.75, 1020, "1 km の直線", fontsize=8)
+    a.set_xlabel("列車の止める力 ÷ 見込み k_b")
+    a.set_ylabel("着いてから止まるまで [m]（名目）")
+    a.set_title(f"(b) 止める力が見込みの {B['kb_min_norev']:.2f} 倍を切ると、逆噴射なしでは止まれない")
+    a.legend(fontsize=8)
+    a.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(OUT / "bangai11_dlive_post5.png", dpi=130)
+    print("saved")
+
+
+def cmd_canon_figure():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams["font.family"] = ["IPAGothic", "DejaVu Sans"]
+    D = json.loads((DD / "dlive_canon_dv.json").read_text())
+    p, sp, cp = canon_params()
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4.8))
+    a = ax[0]
+    r = simulate(p, "S1")
+    h = r["hist"]
+    a.plot(h[:, 0], h[:, 2] * 3.6, "C3", label="飛行機")
+    a.plot(h[:, 0], h[:, 3] * 3.6, "C0--", label="列車（2 本）")
+    a.axvline(r["t_match"], color="k", lw=0.8, ls=":")
+    a.text(r["t_match"] + 0.5, 140, f"{r['t_match']:.1f} s で揃う\n滑り {r['slide']:.0f} m", fontsize=8)
+    a.text(12, 60, f"止まるまで {r['dist']:.0f} m（1 km の直線）", fontsize=8)
+    a.set_xlabel("着いてからの時間 [s]")
+    a.set_ylabel("地面に対する速さ [km/h]")
+    a.set_title("(a) 受け止めと止める（相対 50 km/h、名目）")
+    a.legend(fontsize=8)
+    a.grid(alpha=0.3)
+    a = ax[1]
+    ms = np.linspace(14000, 22000, 81)
+    for f, c in ((45, "C3"), (30, "C1"), (20, "C2")):
+        a.plot(ms / 1e3, [approach(dict(p, m_p=m), sp, cp, f)["n"] for m in ms], color=c, label=f"フラップ {f}°")
+    w0 = p["v_p"] * np.tan(np.radians(10))
+    a.axhline(1.0, color="k", lw=0.8)
+    a.axhline(1 + (w0**2 - cp["w_lim"] ** 2) / (2 * G * H_FLARE), color="k", ls="--", lw=0.8,
+              label="50 m の中で 7.35 → 1.5 m/s に引き起こせる線")
+    a.axvspan(16.0, 21.3, color="0.85", zorder=0)
+    a.axvline(CRJ["OEW"] / 1e3, color="0.4", ls=":", lw=0.8)
+    a.text(CRJ["OEW"] / 1e3 + 0.1, 0.72, "空の重さ", fontsize=8)
+    a.set_xlabel("機体の重さ [t]（灰色 = モンテカルロの幅）")
+    a.set_ylabel("出せる荷重倍数 n（空気に対して 179 km/h）")
+    a.set_title("(b) 原作の速さは失速の境目（名目 19 t では n < 1）")
+    a.legend(fontsize=7.5)
+    a.grid(alpha=0.3)
+    a = ax[2]
+    dv = [float(k) for k in D]
+    a.plot(dv, [D[k]["frac_fly_flare"] * 100 for k in D], "o-C0", label="飛べて引き起こせる")
+    a.plot(dv, [D[k]["frac_capture"] * 100 for k in D], "s-C1", label="機体が列車の間で受け止められる")
+    a.plot(dv, [D[k]["frac_ok_no_clear"] * 100 for k in D], "^-C3", lw=2, label="両方（翼が通ったと仮定）")
+    a.plot(dv, [D[k]["frac_ok_with_clear"] * 100 for k in D], "v:k", label="両方 + 翼のすき間（30 の 3 の形）")
+    a.axvline(50, color="0.5", lw=0.8, ls="--")
+    a.text(51, 92, "原作 50 km/h", fontsize=8)
+    a.set_xlabel("着いた瞬間の相対速度 [km/h]（列車 100 km/h）")
+    a.set_ylabel("割合 [%]（200 回）")
+    a.set_title("(c) 遅すぎると失速、速すぎると滑りすぎ")
+    a.legend(fontsize=7.5)
+    a.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(OUT / "bangai11_dlive_canon.png", dpi=130)
+    print("saved")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", nargs="?", default="all")
     a = ap.parse_args()
     cmds = dict(specs=cmd_specs, check=cmd_check, run=cmd_run, errors=cmd_errors, sys=cmd_sys, figure=cmd_figure,
-                story=cmd_story, story_errors=cmd_story_errors, story_check=cmd_story_check, cars=cmd_cars, story_figure=cmd_story_figure)
+                story=cmd_story, story_errors=cmd_story_errors, story_check=cmd_story_check, cars=cmd_cars, story_figure=cmd_story_figure,
+                canon=cmd_canon, canon_check=cmd_canon_check, canon_errors=cmd_canon_errors, canon_sys=cmd_canon_sys, canon_dv=cmd_canon_dv, canon_figure=cmd_canon_figure,
+                post5_flap=cmd_post5_flap, post5_brake=cmd_post5_brake, post5_figure=cmd_post5_figure)
     if a.cmd == "all":
         for k in ("specs", "check", "run", "errors", "sys", "figure"):
             cmds[k]()
