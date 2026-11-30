@@ -706,13 +706,97 @@ def cmd_canon_sys():
     (DD / "dlive_canon_sys.json").write_text(_j(rows))
 
 
+def cmd_canon_dv(n=200):
+    """事後: 相対速度を 20〜100 km/h に振る（列車 100 km/h のまま）。翼のすき間を入れる場合と、
+    入れない場合（屋根の形は原作では分からないので、翼が通ったと仮定）の成功の割合."""
+    rng = np.random.default_rng(11)
+    draws = []
+    for _ in range(n):
+        d = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in NOM.items() if k not in ("CLmax", "v_t_kmh", "k_touch")}
+        ds = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in STORY.items()}
+        dc = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in CANON_R.items()}
+        draws.append((d, ds, dc))
+    rows = {}
+    for dvk in (20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0):
+        ok_c = ok_nc = fly = cap = 0
+        rels = []
+        for d, ds, dc in draws:
+            p, sp, cp = canon_params(d, ds, dc, v_p_override=(100.0 + dvk) / 3.6)
+            o = canon_case(p, sp, cp)
+            ff = bool(o["flyable_flaps"])
+            fly += ff
+            cap += o["ok_capture"]
+            rels.append(o["rel"])
+            ok_nc += ff and o["ok_capture"] and o["ok_stop"]
+            ok_c += o["all_ok"]
+        rows[str(dvk)] = dict(frac_fly_flare=fly / n, frac_capture=cap / n, frac_ok_no_clear=ok_nc / n,
+                              frac_ok_with_clear=ok_c / n, rel=q(rels))
+    print(_j(rows))
+    (DD / "dlive_canon_dv.json").write_text(_j(rows))
+
+
+def cmd_canon_figure():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams["font.family"] = ["IPAGothic", "DejaVu Sans"]
+    D = json.loads((DD / "dlive_canon_dv.json").read_text())
+    p, sp, cp = canon_params()
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4.8))
+    a = ax[0]
+    r = simulate(p, "S1")
+    h = r["hist"]
+    a.plot(h[:, 0], h[:, 2] * 3.6, "C3", label="飛行機")
+    a.plot(h[:, 0], h[:, 3] * 3.6, "C0--", label="列車（2 本）")
+    a.axvline(r["t_match"], color="k", lw=0.8, ls=":")
+    a.text(r["t_match"] + 0.5, 140, f"{r['t_match']:.1f} s で揃う\n滑り {r['slide']:.0f} m", fontsize=8)
+    a.text(12, 60, f"止まるまで {r['dist']:.0f} m（1 km の直線）", fontsize=8)
+    a.set_xlabel("着いてからの時間 [s]")
+    a.set_ylabel("地面に対する速さ [km/h]")
+    a.set_title("(a) 受け止めと止める（相対 50 km/h、名目）")
+    a.legend(fontsize=8)
+    a.grid(alpha=0.3)
+    a = ax[1]
+    ms = np.linspace(14000, 22000, 81)
+    for f, c in ((45, "C3"), (30, "C1"), (20, "C2")):
+        a.plot(ms / 1e3, [approach(dict(p, m_p=m), sp, cp, f)["n"] for m in ms], color=c, label=f"フラップ {f}°")
+    w0 = p["v_p"] * np.tan(np.radians(10))
+    a.axhline(1.0, color="k", lw=0.8)
+    a.axhline(1 + (w0**2 - cp["w_lim"] ** 2) / (2 * G * H_FLARE), color="k", ls="--", lw=0.8,
+              label="50 m の中で 7.35 → 1.5 m/s に引き起こせる線")
+    a.axvspan(16.0, 21.3, color="0.85", zorder=0)
+    a.axvline(CRJ["OEW"] / 1e3, color="0.4", ls=":", lw=0.8)
+    a.text(CRJ["OEW"] / 1e3 + 0.1, 0.72, "空の重さ", fontsize=8)
+    a.set_xlabel("機体の重さ [t]（灰色 = モンテカルロの幅）")
+    a.set_ylabel("出せる荷重倍数 n（空気に対して 179 km/h）")
+    a.set_title("(b) 原作の速さは失速の境目（名目 19 t では n < 1）")
+    a.legend(fontsize=7.5)
+    a.grid(alpha=0.3)
+    a = ax[2]
+    dv = [float(k) for k in D]
+    a.plot(dv, [D[k]["frac_fly_flare"] * 100 for k in D], "o-C0", label="飛べて引き起こせる")
+    a.plot(dv, [D[k]["frac_capture"] * 100 for k in D], "s-C1", label="機体が列車の間で受け止められる")
+    a.plot(dv, [D[k]["frac_ok_no_clear"] * 100 for k in D], "^-C3", lw=2, label="両方（翼が通ったと仮定）")
+    a.plot(dv, [D[k]["frac_ok_with_clear"] * 100 for k in D], "v:k", label="両方 + 翼のすき間（30 の 3 の形）")
+    a.axvline(50, color="0.5", lw=0.8, ls="--")
+    a.text(51, 92, "原作 50 km/h", fontsize=8)
+    a.set_xlabel("着いた瞬間の相対速度 [km/h]（列車 100 km/h）")
+    a.set_ylabel("割合 [%]（200 回）")
+    a.set_title("(c) 遅すぎると失速、速すぎると滑りすぎ")
+    a.legend(fontsize=7.5)
+    a.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(OUT / "bangai11_dlive_canon.png", dpi=130)
+    print("saved")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", nargs="?", default="all")
     a = ap.parse_args()
     cmds = dict(specs=cmd_specs, check=cmd_check, run=cmd_run, errors=cmd_errors, sys=cmd_sys, figure=cmd_figure,
                 story=cmd_story, story_errors=cmd_story_errors, story_check=cmd_story_check, cars=cmd_cars, story_figure=cmd_story_figure,
-                canon=cmd_canon, canon_check=cmd_canon_check, canon_errors=cmd_canon_errors, canon_sys=cmd_canon_sys)
+                canon=cmd_canon, canon_check=cmd_canon_check, canon_errors=cmd_canon_errors, canon_sys=cmd_canon_sys, canon_dv=cmd_canon_dv, canon_figure=cmd_canon_figure)
     if a.cmd == "all":
         for k in ("specs", "check", "run", "errors", "sys", "figure"):
             cmds[k]()
