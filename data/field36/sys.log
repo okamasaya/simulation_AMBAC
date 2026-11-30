@@ -1,0 +1,5 @@
+  sys jsolref0.005: drop 0.2: 1.00 G 12.1  drop 0.8: 0.00 G 16.0  drop 1.2: 0.00 G 16.4 | fast 0.2: 0.00  fast 0.3: 0.00  fast 0.4: 0.75
+  sys kp0.5: drop 0.2: 1.00 G 11.8  drop 0.8: 0.00 G 14.8  drop 1.2: 0.00 G 16.8 | fast 0.2: 0.00  fast 0.3: 0.00  fast 0.4: 0.75
+  sys solref0.01: drop 0.2: 1.00 G 11.4  drop 0.8: 0.00 G 14.9  drop 1.2: 0.00 G 16.3 | fast 0.2: 0.00  fast 0.3: 0.00  fast 0.4: 0.75
+  sys toe250: drop 0.2: 1.00 G 12.1  drop 0.8: 0.00 G 16.0  drop 1.2: 0.00 G 16.4 | fast 0.2: 0.00  fast 0.3: 0.00  fast 0.4: 0.75
+[94 s]

@@ -225,8 +225,9 @@ def servo_names(rb):
     return W.JOINTS + [f"kj{sd}" for sd in rb.kj]
 
 
-def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt_c=0.01, d_s=0.0, pert=None, push=None, z_off=0.0, lig=None, slip_sides="LR"):
-    """pert: 実行するロボットだけに入れる個体差（計画は名目のロボット）。
+def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt_c=0.01, d_s=0.0, pert=None, push=None, z_off=0.0, lig=None, slip_sides="LR", probe=None):
+    """probe: 段階 36。True なら、関節ごとの範囲の端（joint limit）の力・速さの最大・最初に端に当たった時刻、上体の加速度（G）を返す。
+    pert: 実行するロボットだけに入れる個体差（計画は名目のロボット）。
     dict(dcx, dcy: 上体の重心のずれ [m], mt: 上体の質量の倍率, mu: 摩擦)"""
     if P is None:
         P = plan_squat(c, sq)
@@ -238,6 +239,8 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
         m.body_mass[tr] *= pert["mt"]; m.body_inertia[tr] *= pert["mt"]
     if "mu" in pert:
         m.geom_friction[:, 0] = pert["mu"]
+    if "jsolref" in pert:          # 段階 36: 範囲の端（関節の制限）の硬さ（MuJoCo の solref の時定数）
+        m.jnt_solref[:, 0] = pert["jsolref"]
     mujoco.mj_setConst(m, d)
     jn = servo_names(rb)
     act = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, j) for j in jn]
@@ -291,6 +294,13 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
     hw = (P["t_bot"][0] + 0.05, P["t_bot"][0] + 0.45)    # 段階 34: 底で止めた最初の 0.4 s（押す前）の足圧中心の振れ（F108）
     cop_hold = []; flesh_f = 0.0
     fl_ids = {g for pr in rb.flesh.values() for g in pr}
+    if probe:                      # 段階 36
+        jids = {j: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, j) for j in rb.joints}
+        jid2n = {v: k for k, v in jids.items()}
+        pr_lim = {j: 0.0 for j in rb.joints}; pr_hit = {}; pr_w = {j: 0.0 for j in rb.joints}
+        pr_srv = {j: 0.0 for j in jn}
+        n10 = max(1, int(round(0.01 / m.opt.timestep))); v_hist = [d.qvel[0:3].copy()]; g_max = 0.0; g_t = np.nan
+        LIM = mujoco.mjtConstraint.mjCNSTR_LIMIT_JOINT
     for k in range(n):
         tt = d.time
         i = min(int(tt / dtp), len(P["t"]) - 2); w = (tt - P["t"][i]) / dtp
@@ -316,6 +326,29 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
                 tl = -(lig["k"] * ex_ * ex_ + lig.get("c", 0.0) * max(d.qvel[v_], 0.0)) if ex_ > 0 else 0.0
                 d.qfrc_applied[v_] = tl; lig_peak = max(lig_peak, -tl)
         mujoco.mj_step(m, d)
+        if probe:
+            ne = d.nefc
+            if ne:
+                sel = np.nonzero(d.efc_type[:ne] == LIM)[0]
+                for e_ in sel:
+                    j_ = jid2n.get(int(d.efc_id[e_]))
+                    if j_ is not None:
+                        fv = abs(float(d.efc_force[e_])); pr_lim[j_] = max(pr_lim[j_], fv)
+                        if fv > 1.0 and j_ not in pr_hit:
+                            pr_hit[j_] = float(d.time)
+            for j in rb.joints:
+                pr_w[j] = max(pr_w[j], abs(float(d.qvel[rb.va[j]])))
+            fa_ = d.actuator_force
+            for ii, j in enumerate(jn):
+                pr_srv[j] = max(pr_srv[j], abs(float(fa_[act[ii]])))
+            v_hist.append(d.qvel[0:3].copy())
+            if len(v_hist) > n10:
+                a10 = (v_hist[-1] - v_hist[-1 - n10]) / (n10 * m.opt.timestep) + np.array([0, 0, G])
+                gg = float(np.linalg.norm(a10)) / G
+                if gg > g_max:
+                    g_max, g_t = gg, float(d.time)
+                if len(v_hist) > 4 * n10:
+                    v_hist = v_hist[-n10 - 1:]
         if k % 10 == 0:
             for j in rb.joints:
                 lo_, hi_ = rb.lim.get(j, (-np.inf, np.inf)) if j in rb.lim else np.radians(W.RANGES[j[:2]])
@@ -384,6 +417,8 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
                knee_max=P.get("knee_max", np.nan), flesh_min=P.get("flesh_min", np.inf),
                lig_peak=lig_peak, knee_run_max=float(D(kmax_run)), jmargin={j: float(D(v)) for j, v in jmar.items()})
     out["ok"] = bool(P["ok"] and not fell and tilt_max < 15 and com_err < 0.05 and depth_ok and slip < 0.02)
+    if probe:
+        out["probe"] = dict(lim=pr_lim, hit=pr_hit, w=pr_w, srv=pr_srv, g_max=g_max, g_t=g_t, t_end=float(d.time))
     if record:
         out["rec"] = {k: np.array(v) for k, v in rec.items() if k in ("t", "root", "com", "cop", "tilt", "heel", "toe_tau", "knee", "ap", "corr")}
     return out
