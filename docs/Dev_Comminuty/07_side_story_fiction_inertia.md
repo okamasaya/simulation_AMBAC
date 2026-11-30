@@ -145,6 +145,16 @@ My assumptions in sections 2 and 3 had a speed difference of 137 km/h or more. T
 - Sweeping the relative speed: too slow and it stalls, too fast and it slides too far. The window where both work is **60–70 km/h** (40% if the wings are assumed to clear). The story's 50 km/h **keeps a safe margin for the catch and pushes the flying side to the edge.** For a one-shot attempt where a missed catch is fatal, that is a sensible choice.
 - About the wing and flap clearance over the roofs (section 3): the dialogue never mentions flaps, but **the artwork shows the flaps lowered while the aircraft is being stopped**. Minagawa draws this kind of detail carefully, so I take the artwork as correct and read it as "the wings clear" (the roof geometry in section 3 was my assumption). Then the chance of success with the story's numbers is **14%** at 50 km/h, and the only remaining difficulty is **flaring a light aircraft out of a 10° approach at the edge of stall**.
 
+#### Flap angle, and a misjudged braking force
+
+The story never states the flap angle, so I swept it together with the relative speed (assuming streetlights and poles stand outside the wingtips; the wingtips overhang the outer edge of the trains by about 7 m, and a pole there would break the scene from the start).
+
+![Flap angle and braking force](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_dlive_post5.png)
+
+- The best combination is **full flaps (45°) at about 65 km/h relative, with roughly 40% success**. At 30° it is 28%, at 20° it is 12%. Shallower flaps raise the stall speed, so the aircraft must arrive faster and the catch gets harder.
+- The story hints that the masses may have been misjudged, and ends with the reversers. The aircraft (about 19 t) is only 6% of the two trains (about 300 t), so **misjudging the aircraft's mass changes the stopping distance by only 0.5%**. Mass matters for whether it can fly, not for stopping.
+- On the other hand, **if the trains' braking force falls below 0.36 of what was expected, they cannot stop within 1 km without the reversers** (with reversers they hold out to 0.29). Sweeping the braking force between 0.3 and 1.0 of the estimate, the reversers save 8.5% of cases. "Something unexpected happened, and the reversers finished the job" is a physically sound piece of staging.
+
 ## Where we are: three things you can do against inertia
 
 Putting this round's three scenes together with the earlier work on stopping gives this picture.
