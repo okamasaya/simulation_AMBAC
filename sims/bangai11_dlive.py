@@ -76,7 +76,7 @@ def params(draw=None, **over):
 
 def train_brake(p, v, M):
     if p.get("brake_adhesion"):               # 30 の 4：回生 + 機械のブレーキ、架線の上限なし
-        return p["dec"] * M
+        return p.get("k_b", 1.0) * p["dec"] * M   # k_b：止める力の見積もり違い（30 の 5）
     return min(p["dec"] * M, p["P_regen"] / max(v, 0.5))
 
 
@@ -735,6 +735,113 @@ def cmd_canon_dv(n=200):
     (DD / "dlive_canon_dv.json").write_text(_j(rows))
 
 
+# ---------------------------------------------------------------- 30 の 5 事後：フラップの角度・止める力の見積もり違い
+def _canon_draws(n=200):
+    rng = np.random.default_rng(11)
+    out = []
+    for _ in range(n):
+        d = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in NOM.items() if k not in ("CLmax", "v_t_kmh", "k_touch")}
+        ds = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in STORY.items()}
+        dc = {k: float(rng.uniform(lo, hi)) for k, (nom, lo, hi) in CANON_R.items()}
+        out.append((d, ds, dc))
+    return out
+
+
+def cmd_post5_flap(n=200):
+    draws = _canon_draws(n)
+    dvs = np.arange(40.0, 90.1, 5.0)
+    res = {}
+    for f in (20, 30, 45):
+        res[str(f)] = {}
+    for dvk in dvs:
+        cap = []
+        for d, ds, dc in draws:
+            p, sp, cp = canon_params(d, ds, dc, v_p_override=(100.0 + dvk) / 3.6)
+            r = simulate(p, "S1")
+            x_td = (p["v_p"] - p["v_t"]) * cp["h_m"] / cp["w_lim"]
+            ok_cs = (r["slide"] + x_td <= SLIDE_OK) and (r["dist"] <= STRAIGHT)
+            fl = {f: approach(p, sp, cp, f) for f in (20, 30, 45)}
+            cap.append((ok_cs, fl))
+        for f in (20, 30, 45):
+            ff = [c[1][f]["fly"] and c[1][f]["flare"] for c in cap]
+            res[str(f)][str(dvk)] = dict(fly_flare=float(np.mean(ff)), capture_stop=float(np.mean([c[0] for c in cap])),
+                                         ok=float(np.mean([a and c[0] for a, c in zip(ff, cap)])))
+    best = {f: max(res[f].items(), key=lambda kv: kv[1]["ok"]) for f in res}
+    out = dict(table=res, best={f: dict(dv=float(k), **v) for f, (k, v) in best.items()},
+               overhang_m=CRJ["span"] / 2 - (story_params()["s_track"] - TMR["width"]) / 2 - TMR["width"])
+    print(_j(out))
+    (DD / "dlive_post5_flap.json").write_text(_j(out))
+
+
+def cmd_post5_brake(n=200):
+    def stop(kb, rev, **kw):
+        p, sp, cp = canon_params(k_b=kb, **kw)
+        return simulate(p, "S1", reverser=rev)["dist"]
+
+    def kb_min(rev, **kw):
+        lo, hi = 0.05, 1.0
+        for _ in range(30):
+            mid = 0.5 * (lo + hi)
+            if stop(mid, rev, **kw) > STRAIGHT:
+                lo = mid
+            else:
+                hi = mid
+        return hi
+    out = dict(kb_min_rev=kb_min(True), kb_min_norev=kb_min(False))
+    out["curve"] = {f"{kb:.1f}": dict(rev=stop(kb, True), norev=stop(kb, False)) for kb in np.arange(0.2, 1.01, 0.1)}
+    out["mass"] = {f"{m/1e3:.0f}t": dict(dist=stop(1.0, True, m_p=m), dist_kb05=stop(0.5, True, m_p=m),
+                                         n45=approach(canon_params(m_p=m)[0], *canon_params()[1:], 45)["n"])
+                   for m in (16000.0, 19000.0, 21300.0, 24000.0)}
+    rng = np.random.default_rng(7)
+    draws = _canon_draws(n)
+    rows = []
+    for d, ds, dc in draws:
+        kb = float(rng.uniform(0.3, 1.0))
+        p, sp, cp = canon_params(d, ds, dc, k_b=kb)
+        rows.append(dict(rev=simulate(p, "S1", reverser=True)["dist"] <= STRAIGHT,
+                         norev=simulate(p, "S1", reverser=False)["dist"] <= STRAIGHT))
+    out["mc_kb_0.3_1.0"] = dict(frac_rev=float(np.mean([r["rev"] for r in rows])),
+                                frac_norev=float(np.mean([r["norev"] for r in rows])),
+                                frac_saved_by_rev=float(np.mean([r["rev"] and not r["norev"] for r in rows])))
+    print(_j(out))
+    (DD / "dlive_post5_brake.json").write_text(_j(out))
+
+
+def cmd_post5_figure():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams["font.family"] = ["IPAGothic", "DejaVu Sans"]
+    F = json.loads((DD / "dlive_post5_flap.json").read_text())
+    B = json.loads((DD / "dlive_post5_brake.json").read_text())
+    fig, ax = plt.subplots(1, 2, figsize=(12, 4.6))
+    a = ax[0]
+    for f, c in (("45", "C3"), ("30", "C1"), ("20", "C2")):
+        t = F["table"][f]
+        a.plot([float(k) for k in t], [v["ok"] * 100 for v in t.values()], "o-", color=c, label=f"フラップ {f}°")
+    a.axvline(50, color="0.5", ls="--", lw=0.8)
+    a.text(51, 36, "原作 50 km/h", fontsize=8)
+    a.set_xlabel("着いた瞬間の相対速度 [km/h]")
+    a.set_ylabel("成功の割合 [%]（200 回、翼は通る・街灯は翼端の外）")
+    a.set_title("(a) フラップの角度と相対速度")
+    a.legend(fontsize=8)
+    a.grid(alpha=0.3)
+    a = ax[1]
+    kb = [float(k) for k in B["curve"]]
+    a.plot(kb, [v["rev"] for v in B["curve"].values()], "o-C3", label="逆噴射あり（揃ってから）")
+    a.plot(kb, [v["norev"] for v in B["curve"].values()], "s--C0", label="逆噴射なし")
+    a.axhline(STRAIGHT, color="k", lw=0.8)
+    a.text(0.75, 1020, "1 km の直線", fontsize=8)
+    a.set_xlabel("列車の止める力 ÷ 見込み k_b")
+    a.set_ylabel("着いてから止まるまで [m]（名目）")
+    a.set_title(f"(b) 止める力が見込みの {B['kb_min_norev']:.2f} 倍を切ると、逆噴射なしでは止まれない")
+    a.legend(fontsize=8)
+    a.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(OUT / "bangai11_dlive_post5.png", dpi=130)
+    print("saved")
+
+
 def cmd_canon_figure():
     import matplotlib
     matplotlib.use("Agg")
@@ -796,7 +903,8 @@ def main():
     a = ap.parse_args()
     cmds = dict(specs=cmd_specs, check=cmd_check, run=cmd_run, errors=cmd_errors, sys=cmd_sys, figure=cmd_figure,
                 story=cmd_story, story_errors=cmd_story_errors, story_check=cmd_story_check, cars=cmd_cars, story_figure=cmd_story_figure,
-                canon=cmd_canon, canon_check=cmd_canon_check, canon_errors=cmd_canon_errors, canon_sys=cmd_canon_sys, canon_dv=cmd_canon_dv, canon_figure=cmd_canon_figure)
+                canon=cmd_canon, canon_check=cmd_canon_check, canon_errors=cmd_canon_errors, canon_sys=cmd_canon_sys, canon_dv=cmd_canon_dv, canon_figure=cmd_canon_figure,
+                post5_flap=cmd_post5_flap, post5_brake=cmd_post5_brake, post5_figure=cmd_post5_figure)
     if a.cmd == "all":
         for k in ("specs", "check", "run", "errors", "sys", "figure"):
             cmds[k]()
