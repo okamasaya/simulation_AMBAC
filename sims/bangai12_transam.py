@@ -98,10 +98,11 @@ SC = [("通常", 1.0, (0.6,), (0.2,)),
 LAB = ("D10", 1.0)
 
 
-def body():
+def body(kp_fixed=False):
+    """kp_fixed（事後、32.6）: トルクの上限だけ tk 倍にし、脚のサーボの硬さ kp は通常のまま（F149）"""
     jobs = []
     for nm, tk, tds, hs in SC:
-        ov = {"tk": tk}
+        ov = {"tk": tk, "kp": 1.0 / tk} if kp_fixed else {"tk": tk}
         jobs += F.b_jobs("fast", tds, labs=(LAB,), ov=ov, sfx=f"|{nm}|fast")
         jobs += F.b_jobs("drop2", hs, labs=(LAB,), ov=ov, sfx=f"|{nm}|drop2")
     res = F.b_pool(jobs); out = {}
@@ -112,7 +113,20 @@ def body():
                 print(f"  {nm:4s} {k:5s} {v:>6s}: 成功 {o['ok']:.2f} [{o['ok_ci'][0]:.2f}, {o['ok_ci'][1]:.2f}]  上体 G {o['g_mean']:.1f}  "
                       f"沈み {o['over'] * 100 if np.isfinite(o['over']) else float('nan'):.1f} cm  靭帯 {o['lig_peak']:.0f}  端 {o['lim_mean']}  "
                       f"膝の速さ {o['w_mean'].get('kn', 0):.1f}  飽和 {o['sat_s']:.2f} s", flush=True)
-    json.dump(out, open(OUTD / "body.json", "w"), indent=1, ensure_ascii=False)
+    json.dump(out, open(OUTD / ("body_kpfix.json" if kp_fixed else "body.json"), "w"), indent=1, ensure_ascii=False)
+
+
+def gravity():
+    """事後（32.6）: 速いしゃがみの計画の、重心の下向きの加速度の最大（g の何倍）。1 を超えると、自由落下より速く下りる計画"""
+    import field35_poses as P
+    import field33_squat as S
+    c = P.cfg("D10"); out = {}
+    for Td in (1.0, 0.6, 0.4, 0.346, 0.3, 0.25, 0.2, 0.15):
+        Pq = S.plan_squat(c, S.sq_def(**F.FAST_SQ, T_d=Td)); z = Pq["com"][:, 2]; t = Pq["t"]
+        a = np.gradient(np.gradient(z, t), t)
+        out[str(Td)] = dict(drop=float(z.max() - z.min()), down_g=float(-a.min() / 9.80665), up_g=float(a.max() / 9.80665))
+        print(f"  T_d {Td}: 重心の下がり {out[str(Td)]['drop']:.3f} m、下向きの加速度の最大 {out[str(Td)]['down_g']:.2f} g", flush=True)
+    json.dump(out, open(OUTD / "gravity.json", "w"), indent=1)
 
 
 def summary():
@@ -133,44 +147,56 @@ def summary():
 
 def figure():
     import matplotlib.pyplot as plt
-    tb, bd = (json.load(open(OUTD / f"{n}.json")) for n in ("table", "body"))
+    tb, bd0, bd, gr = (json.load(open(OUTD / f"{n}.json")) for n in ("table", "body", "body_kpfix", "gravity"))
+    fa36 = json.load(open(F.OUTD / "fast.json"))["D10+lig"]
     SER = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]
-    fig, ax = plt.subplots(1, 3, figsize=(15, 4.6))
+    EN = {"通常": "normal", "τ3": "τ3", "v3": "v3", "解除後": "after"}
+    fig, ax = plt.subplots(2, 2, figsize=(13, 9))
     # (a) 余力（遅れ・止める力）を 3 通りの読みで
-    a = ax[0]; keys = ["knee", "hip", "sh_S", "wd_S"]; names = ["landing knee", "landing hip", "shoulder+weapon", "wrist+weapon"]
+    a = ax[0, 0]; keys = ["knee", "hip", "sh_S", "wd_S"]; names = ["landing knee", "landing hip", "shoulder+weapon", "wrist+weapon"]
     x = np.arange(len(keys)); wdt = 0.2
     for i, (rd, lab) in enumerate([("base", "normal"), ("τ3", "torque x3"), ("P3", "power x3"), ("v3", "speed x3 (torque x9)")]):
-        if rd == "base":
-            dl = [tb["τ3"]["rows"][k]["base"][0] for k in keys]; br = [tb["τ3"]["rows"][k]["base"][1] for k in keys]
-        else:
-            dl = [tb[rd]["rows"][k]["ta"][0] for k in keys]; br = [tb[rd]["rows"][k]["ta"][1] for k in keys]
-        a.bar(x + (i - 1.5) * wdt, dl, wdt * 0.9, color=SER[i], label=f"{lab}: delay part")
-        a.bar(x + (i - 1.5) * wdt, br, wdt * 0.9, bottom=dl, color=SER[i], alpha=0.45, hatch="//", edgecolor="white")
-    a.set_xticks(x); a.set_xticklabels(names, fontsize=8); a.set_ylabel("margin to keep [deg] (solid: delay 50 ms, hatched: braking)")
-    a.set_title("(a) margin per Trans-Am reading", fontsize=9); a.legend(fontsize=6.5)
-    # (b) 体全体の成功
-    a = ax[1]; labs = []; vals = []; cols = []
-    for i, nm in enumerate(bd):
+        src = "base" if rd == "base" else "ta"; t_ = tb["τ3" if rd == "base" else rd]["rows"]
+        dl = [t_[k][src][0] for k in keys]; br = [t_[k][src][1] for k in keys]
+        a.bar(x + (i - 1.5) * wdt, dl, wdt * 0.9, color=SER[i], label=lab)
+        a.bar(x + (i - 1.5) * wdt, br, wdt * 0.9, bottom=dl, color=SER[i], alpha=0.4, hatch="//", edgecolor="white")
+    a.set_xticks(x); a.set_xticklabels(names, fontsize=8); a.set_ylabel("margin to keep [deg]  (solid: delay 50 ms, hatched: braking)")
+    a.set_title("(a) margin per reading of 'x3' (only the delay part grows)", fontsize=9); a.legend(fontsize=7)
+    # (b) 体全体の成功（事前登録 = kp も tk 倍、事後 = kp は通常）
+    a = ax[0, 1]; labs = []; v0 = []; v1 = []
+    for nm in bd:
         for k in ("fast", "drop2"):
-            for v, o in bd[nm][k].items():
-                labs.append(f"{nm}\n{'squat T_d' if k == 'fast' else 'drop h'} {float(v):.2f}"); vals.append(o["ok"]); cols.append(SER[i])
-    a.bar(range(len(vals)), vals, color=cols); a.set_xticks(range(len(vals))); a.set_xticklabels(labs, fontsize=6, rotation=60)
-    a.set_ylim(0, 1.05); a.set_ylabel("success (16 individuals x 2 dt)"); a.set_title("(b) whole body with servo torque x tk (1, 3, 9, after 0.5)", fontsize=9)
-    # (c) 上体の G
-    a = ax[2]; gl = []; gv = []; gc = []
-    for i, nm in enumerate(bd):
+            for v in bd[nm][k]:
+                labs.append(f"{EN[nm]} tk{bd[nm]['tk']:g}\n{'squat T_d' if k == 'fast' else 'drop h'} {float(v):.2f}")
+                v0.append(bd0[nm][k][v]["ok"]); v1.append(bd[nm][k][v]["ok"])
+    xx = np.arange(len(labs))
+    a.bar(xx - 0.2, v0, 0.4, color=SER[0], label="pre-registered: kp also x tk")
+    a.bar(xx + 0.2, v1, 0.4, color=SER[1], label="post hoc: kp normal (F149)")
+    a.set_xticks(xx); a.set_xticklabels(labs, fontsize=6, rotation=60); a.set_ylim(0, 1.05)
+    a.set_ylabel("success (16 individuals x 2 dt)"); a.set_title("(b) whole body with servo torque limit x tk", fontsize=9); a.legend(fontsize=7)
+    # (c) 上体（コックピット）の G
+    a = ax[1, 0]; gv = []; gl = []
+    for nm in bd:
         for k in ("fast", "drop2"):
-            for v, o in bd[nm][k].items():
-                gl.append(f"{nm}\n{'squat' if k == 'fast' else 'drop'} {float(v):.2f}"); gv.append(o["g_mean"]); gc.append(SER[i])
-    a.bar(range(len(gv)), gv, color=gc); a.set_xticks(range(len(gv))); a.set_xticklabels(gl, fontsize=6, rotation=60)
-    a.axhline(9, color="#666666", ls="--", lw=1); a.text(0, 9.3, "~9 g: sustained limit with g-suit", fontsize=7, color="#666666")
-    a.set_ylabel("peak trunk (cockpit) acceleration [g]"); a.set_title("(c) G on the cockpit (trunk), 10 ms mean", fontsize=9)
-    for a in ax:
-        a.grid(alpha=0.25, lw=0.5, axis="y")
+            for v in bd[nm][k]:
+                gl.append(f"{EN[nm]}\n{'squat' if k == 'fast' else 'drop'} {float(v):.2f}"); gv.append(bd[nm][k][v]["g_mean"])
+    a.bar(range(len(gv)), gv, color=SER[1]); a.set_xticks(range(len(gv))); a.set_xticklabels(gl, fontsize=6, rotation=60)
+    a.axhline(9, color="#666666", ls="--", lw=1); a.text(0, 10, "~9 g: sustained limit with g-suit", fontsize=7, color="#666666")
+    a.set_ylabel("peak trunk (cockpit) acceleration, 10 ms mean [g]"); a.set_title("(c) G on the cockpit (post hoc runs)", fontsize=9)
+    # (d) 重力の壁
+    a = ax[1, 1]; td = [float(t) for t in gr]
+    a.plot(td, [gr[t]["down_g"] for t in gr], "-o", color=SER[2], lw=2, ms=4, label="planned downward CoM accel [g]")
+    a.axhline(1.0, color="#666666", ls="--", lw=1); a.text(0.7, 1.1, "1 g: free fall", fontsize=7, color="#666666")
+    a.plot([float(t) for t in fa36], [fa36[t]["ok"] for t in fa36], "-s", color=SER[3], lw=2, ms=4, label="stage 36 success, normal torque")
+    a.set_xlabel("descent time T_d [s]"); a.set_ylabel("[g] / success"); a.set_ylim(0, 3.6)
+    a.set_title("(d) a squat faster than free fall cannot be done by legs alone", fontsize=9); a.legend(fontsize=7)
+    for a in ax.flat:
+        a.grid(alpha=0.25, lw=0.5)
     fig.tight_layout(); out = FIG / "field" / "bangai12_transam.png"; fig.savefig(out, dpi=130); print("図:", out)
 
 
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "table"
-    {"scale": scale, "table": table, "body": body, "summary": summary, "figure": figure}[what]()
+    {"scale": scale, "table": table, "body": body, "body_kpfix": lambda: body(True), "gravity": gravity,
+     "summary": summary, "figure": figure}[what]()
     print(f"[{time.time() - T0:.0f} s]")
