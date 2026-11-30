@@ -40,6 +40,9 @@ MODES = ("strong", "fixed", "estop", "ebrake", "ebrakeF")
 TDS = (0.0, 0.02, 0.05)
 COCK = 0.45          # コックピットの位置（骨盤から上へ）[m]
 TRACE = None
+TAG = ""
+FB = "diag"       # 事前登録の本計算は diag。full は事後の直し（F168）
+SATJ = None
 BR = 0.5           # 計画した制動で使う τ_max の割合
 LIG = dict(on=120.0, k=8000.0, c=20.0)    # 段階 35 の H の膝の靭帯
 
@@ -136,11 +139,20 @@ def run(k, td, mode="strong", dt=2e-4, pert=None, jsolref=None):
         aJ = ar
         aB = -np.linalg.solve(M[:6, :6], M[:6, VJ] @ aJ + bias[:6])
         ffv = M[np.ix_(VJ, range(6))] @ aB + M[np.ix_(VJ, VJ)] @ aJ + bias[VJ]
+        if FB == "full":
+            # 事後の直し（F168）: 対角の I_j だけで利きを決めると、股関節と膝のつながった揺れの帯域が上がり、遅れ 5〜30 ms で暴れた。
+            # 浮いた体の実効の慣性の行列（Schur の補行列）をそのまま掛けて、すべての揺れを同じ帯域にする
+            Mrn = M[np.ix_(VJ, VJ)] - M[np.ix_(VJ, range(6))] @ np.linalg.solve(M[:6, :6], M[np.ix_(range(6), VJ)])
+            fbv = Mrn @ (wn * wn * (qrd - qd_) + 2 * wn * (vrd - vd_))
+        else:
+            fbv = np.array([Ij[j] * (wn * wn * (qrd[ii] - qd_[ii]) + 2 * wn * (vrd[ii] - vd_[ii])) for ii, j in enumerate(jn)])
         for ii, j in enumerate(jn):
             ff = ffv[ii]
-            tau = ff + Ij[j] * wn * wn * (qrd[ii] - qd_[ii]) + 2 * Ij[j] * wn * (vrd[ii] - vd_[ii])
+            tau = ff + fbv[ii]
             tc = float(np.clip(tau, -tmax[j], tmax[j]))
             sat += dt * (abs(tau) > tmax[j]) / len(jn)
+            if SATJ is not None and abs(tau) > tmax[j]:
+                SATJ[j] = SATJ.get(j, 0) + dt
             d.qfrc_applied[va[j]] = tc
         for a_, v_ in lig_a:
             ex = d.qpos[a_] - Rd(LIG["on"])
@@ -192,7 +204,10 @@ def check():
 
 
 def _one(a):
-    k, td, mode, dt, i, pert, js = a
+    k, td, mode, dt, i, pert, js = a[:7]
+    global FB
+    if len(a) > 7:
+        FB = a[7]
     r = run(k, td, mode, dt, pert, js)
     r["i"] = i; r["dt"] = dt; r["js"] = js
     return r
@@ -201,19 +216,19 @@ def _one(a):
 def main():
     rng = np.random.default_rng(14)
     perts = [dict(mt=float(rng.uniform(0.9, 1.1))) for _ in range(8)]
-    jobs = [(k, td, mode, dt, i, perts[i], None) for mode in MODES for k in KS for td in TDS
+    jobs = [(k, td, mode, dt, i, perts[i], None, FB) for mode in MODES for k in KS for td in TDS
             for dt in (2e-4, 1e-4) for i in range(8)]
     from multiprocessing import Pool
     with Pool(4) as p:
         res = p.map(_one, jobs, chunksize=4)
     for r in res:
         r.pop("Ij"); r.pop("tmax")
-    json.dump(res, open(OUTD / "main.json", "w"))
+    json.dump(res, open(OUTD / f"main{TAG}.json", "w"))
     summ(res)
 
 
 def summ(res=None):
-    res = res or json.load(open(OUTD / "main.json"))
+    res = res or json.load(open(OUTD / f"main{TAG}.json"))
     out = {}
     for mode in MODES:
         for k in KS:
@@ -234,34 +249,65 @@ def summ(res=None):
             if rs:
                 out[f"{mode}|{k:g}|0.05|js0.005"] = dict(over=float(np.mean([r["over_max"] for r in rs])), lim=float(np.mean([r["lim_pk"] for r in rs])),
                                                         lig=float(np.mean([r["lig_pk"] for r in rs])), g=float(np.mean([r["g_pk"] for r in rs])))
-    json.dump(out, open(OUTD / "summary.json", "w"), indent=1)
+    json.dump(out, open(OUTD / f"summary{TAG}.json", "w"), indent=1)
     for kk, v in out.items():
         print(f"  {kk:22s} 行き過ぎ {v['over']:6.1f}°  端 {v['lim']:7.0f}  靭帯 {v['lig']:6.0f}  G {v['g']:6.2f}  "
               + (f"ピッチ {v['pitch_hold']:6.1f}±{v['pitch_sd']:.1f}°  飽和 {v['sat']:.3f}  刻み差 {v['comp_over']:.2f}°" if "pitch_hold" in v else ""), flush=True)
 
 
+def judge():
+    sm = json.load(open(OUTD / f"summary{TAG}.json")); J = {}
+    p0 = sm["strong|1|0"]["pitch_hold"]
+    J["H1"] = max(abs(sm[f"strong|{k:g}|{td:g}"]["pitch_hold"] - p0) for k in KS for td in TDS)
+    J["H2"] = max(sm[f"strong|{k:g}|{td:g}"]["over"] for k in KS for td in TDS)
+    J["H3"] = {k: sm[f"strong|{k:g}|0"]["g"] / sm["strong|1|0"]["g"] / k**2 for k in KS}
+    J["H4"] = {k: (sm[f"fixed|{k:g}|0"]["sat"], sm[f"fixed|{k:g}|0"]["over"]) for k in KS}
+    th = {}
+    for k in KS:
+        for td in TDS:
+            T = T_MOVE / k; s0 = minjerk(np.array(T / 2), T)[0]; sa, va, _ = minjerk(np.array(T / 2 + td), T)
+            ab = BR * 250.0 * k * k / 1.783
+            pred = D(Rd(90) * (sa - s0)) + D((Rd(90) * va) ** 2 / (2 * ab))
+            th[f"{k:g}|{td:g}"] = (pred, sm[f"ebrake|{k:g}|{td:g}"]["over_hp"], sm[f"ebrake|{k:g}|{td:g}"]["over_hp"] / pred - 1)
+    J["H5"] = th
+    J["H6"] = {f"{k:g}|{td:g}": (sm[f"estop|{k:g}|{td:g}"]["over"], sm[f"ebrake|{k:g}|{td:g}"]["over"]) for k in KS for td in TDS if td > 0}
+    J["H7"] = {k: sm[f"ebrake|{k:g}|0"]["g"] for k in KS}
+    J["H8"] = {mode: max(sm[f"{mode}|{k:g}|{td:g}"]["exc_max"] for k in KS for td in TDS) for mode in ("strong", "fixed", "estop", "ebrake")}
+    J["H9"] = {f"{k:g}|{td:g}": sm[f"ebrakeF|{k:g}|{td:g}"]["exc_max"] for k in KS for td in TDS}
+    J["sys"] = max(sm[kk]["comp_over"] for kk in sm if "comp_over" in sm[kk])
+    json.dump(J, open(OUTD / f"judge{TAG}.json", "w"), indent=1)
+    for kk, v in J.items():
+        print(kk, v)
+
+
 def figure():
     import matplotlib.pyplot as plt
-    sm = json.load(open(OUTD / "summary.json"))
+    sm = json.load(open(OUTD / "summary_full.json")); jd = json.load(open(OUTD / "judge_full.json"))
     SER = ["#257de0", "#f47230", "#00b894", "#f2a600"]
     fig, ax = plt.subplots(1, 3, figsize=(15, 4.6))
-    for i, td in enumerate(TDS):
-        ax[0].plot(KS, [sm[f"estop|{k:g}|{td:g}"]["over"] for k in KS], "-o", color=SER[i], lw=2, ms=4, label=f"emergency stop, delay {td * 1e3:.0f} ms")
-        ax[0].plot(KS, [sm[f"strong|{k:g}|{td:g}"]["over"] for k in KS], "--s", color=SER[i], lw=1.5, ms=4, label=f"planned, delay {td * 1e3:.0f} ms")
-    ax[0].axhline(30, color="#666666", ls="--", lw=1); ax[0].text(1, 31, "range end (30 deg margin)", fontsize=7, color="#666666")
-    ax[0].set_xlabel("V-MAX speed factor k"); ax[0].set_ylabel("overshoot past the commanded angle [deg]")
-    ax[0].set_title("(a) overshoot (torque x k^2)", fontsize=9); ax[0].legend(fontsize=6.5)
+    for i, td in enumerate((0.0, 0.05)):
+        ls = "-" if td == 0 else "--"
+        ax[0].plot(KS, [sm[f"ebrake|{k:g}|{td:g}"]["over_hp"] for k in KS], ls + "o", color=SER[0], lw=2, ms=4, label=f"planned brake, torque x k^2, {td * 1e3:.0f} ms")
+        ax[0].plot(KS, [jd["H5"][f"{k:g}|{td:g}"][0] for k in KS], ":", color="#333333", lw=1)
+        ax[0].plot(KS, [sm[f"estop|{k:g}|{td:g}"]["over"] for k in KS], ls + "s", color=SER[1], lw=1.5, ms=4, label=f"feedback-only stop, {td * 1e3:.0f} ms")
+        ax[0].plot(KS, [sm[f"ebrakeF|{k:g}|{td:g}"]["over"] for k in KS], ls + "^", color=SER[2], lw=1.5, ms=4, label=f"planned brake, torque fixed, {td * 1e3:.0f} ms")
+    ax[0].axhline(75, color="#666666", ls="--", lw=1); ax[0].text(3.15, 71.5, "hip range end (~75 deg past stop)", fontsize=7, color="#666666")
+    ax[0].set_xlabel("V-MAX speed factor k"); ax[0].set_ylabel("travel past the stop angle [deg]")
+    ax[0].set_title("(a) unplanned stop at peak speed (dotted: theta_m formula)", fontsize=9); ax[0].legend(fontsize=6, loc="upper left", bbox_to_anchor=(0.0, 0.93))
     for i, mode in enumerate(("strong", "fixed")):
         ax[1].plot(KS, [sm[f"{mode}|{k:g}|0.05"]["pitch_hold"] for k in KS], "-o", color=SER[i], lw=2, ms=4,
                    label="torque x k^2" if mode == "strong" else "torque fixed")
+    ax[1].plot(KS, [sm[f"ebrake|{k:g}|0.05"]["pitch_hold"] for k in KS], "--s", color=SER[2], lw=1.5, ms=4, label="stopped halfway (planned brake)")
+    ax[1].set_ylim(0, 40)
     ax[1].set_xlabel("V-MAX speed factor k"); ax[1].set_ylabel("trunk pitch change after the tuck [deg]")
     ax[1].set_title("(b) AMBAC attitude change per tuck (delay 50 ms)", fontsize=9); ax[1].legend(fontsize=7)
-    for i, mode in enumerate(("strong", "estop")):
-        ax[2].plot(KS, [sm[f"{mode}|{k:g}|0.05"]["g"] for k in KS], "-o", color=SER[i], lw=2, ms=4,
-                   label="planned tuck" if mode == "strong" else "emergency stop")
+    for i, mode in enumerate(("strong", "ebrake", "estop")):
+        ax[2].plot(KS, [sm[f"{mode}|{k:g}|0"]["g"] for k in KS], "-o", color=SER[i], lw=2, ms=4,
+                   label={"strong": "planned tuck", "ebrake": "planned brake", "estop": "feedback-only stop"}[mode])
+    ax[2].plot(KS, [sm["strong|1|0"]["g"] * k * k for k in KS], ":", color="#333333", lw=1, label="k^2")
     ax[2].axhline(9, color="#666666", ls="--", lw=1); ax[2].text(1, 9.5, "~9 g sustained limit", fontsize=7, color="#666666")
     ax[2].set_xlabel("V-MAX speed factor k"); ax[2].set_ylabel("peak cockpit acceleration, 10 ms [g]"); ax[2].set_yscale("log")
-    ax[2].set_title("(c) G on the cockpit from limb motion alone (delay 50 ms)", fontsize=9); ax[2].legend(fontsize=7)
+    ax[2].set_title("(c) G on the cockpit from limb motion alone (no delay)", fontsize=9); ax[2].legend(fontsize=7)
     for a in ax:
         a.grid(alpha=0.25, lw=0.5)
     fig.tight_layout(); out = FIG / "field" / "bangai14_vmax.png"; fig.savefig(out, dpi=130); print("図:", out)
@@ -269,5 +315,7 @@ def figure():
 
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "check"
-    {"check": check, "main": main, "summary": summ, "figure": figure}[what]()
+    if len(sys.argv) > 2 and sys.argv[2] == "full":      # 事後の直し（F168）で回し直す: python bangai14_vmax.py main full
+        FB = "full"; TAG = "_full"
+    {"check": check, "main": main, "summary": summ, "judge": judge, "figure": figure}[what]()
     print(f"[{time.time() - T0:.0f} s]")
