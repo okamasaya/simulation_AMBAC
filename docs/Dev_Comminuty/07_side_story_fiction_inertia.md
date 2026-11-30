@@ -143,7 +143,7 @@ My assumptions in sections 2 and 3 had a speed difference of 137 km/h or more. T
 - **With the story's numbers, catching and stopping are comfortable.** "Slide it and stop it" works as drawn.
 - The difficulty moves to **flying**. An airspeed of 179 km/h is just below the CRJ200's full-flap stall speed. It flies only if the aircraft is light, with almost no fuel or passengers. **Without the 8 m/s headwind the airspeed would be 150 km/h, and it could not fly at all.** That wind is the speed margin.
 - Sweeping the relative speed: too slow and it stalls, too fast and it slides too far. The window where both work is **60–70 km/h** (40% if the wings are assumed to clear). The story's 50 km/h **keeps a safe margin for the catch and pushes the flying side to the edge.** For a one-shot attempt where a missed catch is fatal, that is a sensible choice.
-- The wing and flap clearance over the roofs (section 3) remains the largest uncertainty, and with the speed fixed there is no longer the option of raising the flaps. Knowing the roof and wing shapes as drawn would settle it.
+- About the wing and flap clearance over the roofs (section 3): the dialogue never mentions flaps, but **the artwork shows the flaps lowered while the aircraft is being stopped**. Minagawa draws this kind of detail carefully, so I take the artwork as correct and read it as "the wings clear" (the roof geometry in section 3 was my assumption). Then the chance of success with the story's numbers is **14%** at 50 km/h, and the only remaining difficulty is **flaring a light aircraft out of a 10° approach at the edge of stall**.
 
 ## Where we are: three things you can do against inertia
 
