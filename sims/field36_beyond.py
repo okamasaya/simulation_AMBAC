@@ -141,7 +141,8 @@ def run_stop(I, tau, w, td, dt=1e-4, kb=1.0, T=None):
     qmax = 0.0; n = int(T / dt); tstop = np.nan
     for k in range(n):
         qd_, vd_ = hist[-1 - nd]
-        d.qfrc_applied[0] = np.clip(-b.kp * qd_ - b.kv * vd_, -kb * tau, kb * tau)
+        # 遅れのあいだは「止まれ」がまだ届いていない（それまでの指令＝力なしで進む）。F142: 始めは遅れた状態で止め始めていた
+        d.qfrc_applied[0] = 0.0 if d.time < td - 1e-12 else np.clip(-b.kp * qd_ - b.kv * vd_, -kb * tau, kb * tau)
         mujoco.mj_step(m, d)
         hist.append((float(d.qpos[0]), float(d.qvel[0])))
         if len(hist) > nd + 5:
