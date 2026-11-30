@@ -289,7 +289,12 @@ def b_run(a):
     import field33_squat as S
     tag, kind, knee, lig_s, val, ind, dt, ov = a
     ov = ov or {}
-    c = P.cfg(knee, dt, ov.get("foot"))
+    fo_ = ov.get("foot")
+    if "tk" in ov:                 # 番外編 13（トランザム）: サーボのトルクの上限と硬さを tk 倍（足指も）
+        fo_ = {**(fo_ or {}), "tau_toe": 60.0 * ov["tk"], "kp_toe": 3e3 * ov["tk"]}
+    c = P.cfg(knee, dt, fo_)
+    if "tk" in ov:
+        c.tau *= ov["tk"]; c.kp *= ov["tk"]
     if "kp" in ov:
         c.kp *= ov["kp"]
     if "solref" in ov:
