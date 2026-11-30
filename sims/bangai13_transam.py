@@ -1,4 +1,4 @@
-"""番外編 12: トランザム（ガンダム 00、ガンダムエクシア）の「3 倍」を、人型の関節の限界で見る（docs/32）.
+"""番外編 13: トランザム（ガンダム 00、ガンダムエクシア）の「3 倍」を、人型の関節の限界で見る（docs/33）.
 
 ユーザーの依頼（2026-11-30）: 「次は実際のフィクションの世界の無理を再現してみたい」「あくまでも機体負荷ってのから、人型の限界としてはそこになるかな」。
 段階 36（docs/31）の余力の式・ストッパーの曲線・体全体の試験を、そのまま使う。
@@ -14,7 +14,7 @@
   scale : 18.3 m・57.2 t に大きくしたとき（材料の強さが同じ／人と同じ動き）の、余力の比（解析）
   table : 3 通りの読みでの、速さの倍率・余力（遅れ／止める力の項）・端に当たったときの負荷（段階 36 の式と曲線）
   body  : 段階 36 の体（D10+靭帯）で、サーボのトルク・硬さを tk 倍（1・3・9、解除後 0.5）にして、速いしゃがみと両足の着地
-実行: python bangai12_transam.py [scale|table|body|summary|figure]
+実行: python bangai13_transam.py [scale|table|body|summary|figure]
 """
 import json
 import sys
@@ -26,7 +26,7 @@ import field36_beyond as F
 from common import DATA, FIG
 
 T0 = time.time()
-OUTD = DATA / "bangai12"
+OUTD = DATA / "bangai13"
 OUTD.mkdir(parents=True, exist_ok=True)
 Rd, D = np.radians, np.degrees
 
@@ -99,7 +99,7 @@ LAB = ("D10", 1.0)
 
 
 def body(kp_fixed=False):
-    """kp_fixed（事後、32.6）: トルクの上限だけ tk 倍にし、脚のサーボの硬さ kp は通常のまま（F149）"""
+    """kp_fixed（事後、33.6）: トルクの上限だけ tk 倍にし、脚のサーボの硬さ kp は通常のまま（F163）"""
     jobs = []
     for nm, tk, tds, hs in SC:
         ov = {"tk": tk, "kp": 1.0 / tk} if kp_fixed else {"tk": tk}
@@ -117,7 +117,7 @@ def body(kp_fixed=False):
 
 
 def gravity():
-    """事後（32.6）: 速いしゃがみの計画の、重心の下向きの加速度の最大（g の何倍）。1 を超えると、自由落下より速く下りる計画"""
+    """事後（33.6）: 速いしゃがみの計画の、重心の下向きの加速度の最大（g の何倍）。1 を超えると、自由落下より速く下りる計画"""
     import field35_poses as P
     import field33_squat as S
     c = P.cfg("D10"); out = {}
@@ -171,7 +171,7 @@ def figure():
                 v0.append(bd0[nm][k][v]["ok"]); v1.append(bd[nm][k][v]["ok"])
     xx = np.arange(len(labs))
     a.bar(xx - 0.2, v0, 0.4, color=SER[0], label="pre-registered: kp also x tk")
-    a.bar(xx + 0.2, v1, 0.4, color=SER[1], label="post hoc: kp normal (F149)")
+    a.bar(xx + 0.2, v1, 0.4, color=SER[1], label="post hoc: kp normal (F163)")
     a.set_xticks(xx); a.set_xticklabels(labs, fontsize=6, rotation=60); a.set_ylim(0, 1.05)
     a.set_ylabel("success (16 individuals x 2 dt)"); a.set_title("(b) whole body with servo torque limit x tk", fontsize=9); a.legend(fontsize=7)
     # (c) 上体（コックピット）の G
@@ -192,7 +192,7 @@ def figure():
     a.set_title("(d) a squat faster than free fall cannot be done by legs alone", fontsize=9); a.legend(fontsize=7)
     for a in ax.flat:
         a.grid(alpha=0.25, lw=0.5)
-    fig.tight_layout(); out = FIG / "field" / "bangai12_transam.png"; fig.savefig(out, dpi=130); print("図:", out)
+    fig.tight_layout(); out = FIG / "field" / "bangai13_transam.png"; fig.savefig(out, dpi=130); print("図:", out)
 
 
 if __name__ == "__main__":
