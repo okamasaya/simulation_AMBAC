@@ -25,7 +25,9 @@ At first I thought the lifting turn belonged to Super Asurada AKF-11, but it is 
 | Top speed | 685 km/h + α |
 | Layout | 6 wheels (6WDS) |
 
-The *D-LIVE!!* aircraft is a Bombardier CRJ200LR (length 26.77 m, span 21.18 m, fuselage diameter 2.69 m, wing area 48.35 m²). The trains are Tokyo Monorail sets (6 cars, 93.6 m, 141.9 t, top speed 80 km/h, emergency deceleration 4.5 km/h/s). Both have published real-world specs.
+The *D-LIVE!!* aircraft is a Bombardier CRJ200LR (length 26.77 m, span 21.18 m, fuselage diameter 2.69 m, wing area 48.35 m²). The trains are Tokyo Monorail sets. The story uses the 2000 series, whose specs I could not find, so I used the 10000 series instead (6 cars, 93.6 m, 141.9 t, top speed 80 km/h, emergency deceleration 4.5 km/h/s). Both have published real-world specs.
+
+> Sections 2 and 3 use numbers I assumed while I could not remember the story's details. I later bought volume 10 again, checked the actual numbers, and redid the calculation in section 4. I kept the results of 2 and 3 for comparison.
 
 Quantities that are not published (fan thrust, wheel inertia, tyre friction, friction between the aircraft skin and the train body, roof equipment height and so on) get a **nominal value and a range**, and are varied by Monte Carlo.
 
@@ -62,7 +64,7 @@ Finally I compared section times through a 90° corner and a 180° hairpin, idea
 
 **The lifting turn was slower in all 60 draws.** While airborne the car can neither turn nor brake. My prediction that it would be faster in a hairpin by jumping across the inside failed (F133). I think the move pays off in the story **not in time but in being able to use a line the rival is not blocking** (overtaking).
 
-### 2. D-LIVE!! (normal conditions): stopping is easy, catching is hard
+### 2. D-LIVE!! (normal conditions, assumed numbers): stopping is easy, catching is hard
 
 I started with a loose condition: the trains simply catch the aircraft through friction.
 
@@ -82,7 +84,7 @@ Stopping within 1 km is easy. But before the speeds match, the aircraft slides 1
 - If the trains brake immediately (S2), the stopping distance shrinks to 450 m, but **the slide grows to 180 m**. Trying to stop early makes the catch harder. **Match speeds first, then stop** is the right order.
 - The gap between the trains works as a **guide that stops rotation**. A 20% left–right friction difference alone would turn the aircraft 26° during the catch without a guide. The sideways force on the guide is only **2% of the aircraft's weight**. As with the knee ligament last time, **stopping with structure is cheaper than stopping with control**.
 
-### 3. D-LIVE!! (every in-story condition): suddenly hard
+### 3. D-LIVE!! (every in-story condition, assumed numbers): suddenly hard
 
 Then I noticed I had left out the story's **"a wing touches anything and it explodes"**. So I added it.
 
@@ -112,7 +114,36 @@ In the story the trains were (as I remember it) coupled to a lot of cars, so I a
 
 What helps is **length, not mass** (the distance available to catch). The stopping distance barely changes as cars are added. And no matter how long the trains, success is capped by whether the wings clear at all (56%).
 
-The story's condition of "one shot, no take two, no practice and no simulation" means deciding everything once without knowing the friction or the roof equipment height. The Monte Carlo percentage can be read as the chance of success under that condition. **Not impossible, but it needs a feat of skill**, exactly as the story says.
+The story's condition of "one shot, no take two, no practice and no simulation" means deciding everything once without knowing the friction or the roof equipment height. The Monte Carlo percentage can be read as the chance of success under that condition. **Not impossible, but it needs a feat of skill**, exactly as the story says. (These are still assumed numbers; with the story's actual numbers the difficulty moves elsewhere, as section 4 shows.)
+
+### 4. D-LIVE!! (redone with the story's actual numbers)
+
+These are the conditions I checked in volume 10 (Kindle edition).
+
+| In the story | In the model |
+|---|---|
+| Two 6-car sets (12 cars, 2000 series), safety limiter off, both running side by side at 100 km/h | 2 × 6 cars, 93.6 m each, trains at 100 km/h |
+| Final relative speed 50 km/h, landing speed 150 km/h | Touchdown at 150 km/h ground speed (a 50 km/h difference) |
+| Headwind 8 m/s | Airspeed 179 km/h |
+| 1700 m out, 10° approach angle | 300 m altitude, 41 s to touchdown, sink rate 7.35 m/s |
+| 1 km straight, every car using regenerative braking "and so on", reversers at the end | Trains brake at the deceleration limit; reversers only after speeds match |
+
+My assumptions in sections 2 and 3 had a speed difference of 137 km/h or more. The story has **50 km/h**, and that changes the picture completely.
+
+![The story's actual numbers](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_dlive_canon.png)
+
+| Quantity | Nominal | Monte Carlo, 200 draws |
+|---|---|---|
+| Catch slide | **32 m** (speeds match after 4.6 s) | 28 m (22–37). Fits between the trains in **100%** |
+| Touchdown to stop | **447 m** (25 s) | 446 m (414–494). Within 1 km in **100%** |
+| Stall speed (full flaps) | **188 km/h** (faster than the 179 km/h airspeed) | Available load factor 0.93 (0.84–1.04) |
+| Can flare out of the 10° approach | Only if the aircraft weighs about 16.8 t or less (empty weight 13.8 t) | **14%** |
+| Everything (wing clearance included) | — | 0.5% (1 draw) |
+
+- **With the story's numbers, catching and stopping are comfortable.** "Slide it and stop it" works as drawn.
+- The difficulty moves to **flying**. An airspeed of 179 km/h is just below the CRJ200's full-flap stall speed. It flies only if the aircraft is light, with almost no fuel or passengers. **Without the 8 m/s headwind the airspeed would be 150 km/h, and it could not fly at all.** That wind is the speed margin.
+- Sweeping the relative speed: too slow and it stalls, too fast and it slides too far. The window where both work is **60–70 km/h** (40% if the wings are assumed to clear). The story's 50 km/h **keeps a safe margin for the catch and pushes the flying side to the edge.** For a one-shot attempt where a missed catch is fatal, that is a sensible choice.
+- The wing and flap clearance over the roofs (section 3) remains the largest uncertainty, and with the speed fixed there is no longer the option of raising the flaps. Knowing the roof and wing shapes as drawn would settle it.
 
 ## Where we are: three things you can do against inertia
 
@@ -131,7 +162,7 @@ Putting this round's three scenes together with the earlier work on stopping giv
   - Build in a stopping element from the start.
   - Braking can be limited by **power** (regenerative braking hit its power limit in every case).
   - **Length** (stopping distance) matters more than mass.
-  - The first thing to run out is the **attitude margin**: a few centimetres of clearance, about 1° of bank.
+  - The first thing to run out is the **attitude margin**: a few centimetres of clearance, about 1° of bank, and the margin to match speeds before contact without stalling (load factor 0.93 with the story's numbers).
 
 ### What did not work (selection)
 
@@ -140,12 +171,13 @@ Putting this round's three scenes together with the earlier work on stopping giv
 - **F133**: The prediction that the lifting turn is faster in a hairpin failed.
 - **F135**: The first *D-LIVE!!* run left out "a wing touches anything and it explodes". Adding it made the scene infeasible with 6-car trains (section 30-3 of the doc).
 - **F137**: The Monte Carlo with every in-story condition was too heavy and hit the 30-minute limit. Quantities not needed for judging are now computed only for the best case.
+- **F139, F141**: Among the hypotheses for the story's numbers, the "approach L/D" one judged a value that only exists if the aircraft can fly (the result was nearly balanced anyway). The "wings do not clear" one was almost fixed by my assumed wing-root and flap geometry, so it only confirmed the assumption.
 
 ### About the errors
 
 - **Statistical**: 200 Monte Carlo draws (60 for section times).
 - **Computational**: halving the step changes results by 0.01° or less and 0.02 m or less; agreement with hand formulas is within 0.03%. The section-time optimisation moves ±0.05 s with the starting points.
-- **Systematic**: fan size and lever arm (power ratio 1.2–3.6), wheel and body inertia (roll 34–81°), aircraft mass (slide 114–199 m), roof equipment, wing-root height and track spacing (clearance ±20 cm). None of these are published; all are assumptions.
+- **Systematic**: fan size and lever arm (power ratio 1.2–3.6), wheel and body inertia (roll 34–81°), aircraft mass (slide 114–199 m; with the story's numbers it decides whether the aircraft can fly), headwind (load factor 0.86 / 0.93 / 1.005 at 6 / 8 / 10 m/s), roof equipment, wing-root height and track spacing (clearance ±20 cm). None of these are published; all are assumptions.
 
 ## Next
 
@@ -158,7 +190,7 @@ As a fan, I am very happy to be able to say, with real-world physics, that the f
 ## References and sources
 
 - *Future GPX Cyber Formula* official site, SAGA TEAM (ν-Asurada AKF-0 specs): https://www.cyber-formula.net/saga/team/
-- Ryoji Minagawa, *D-LIVE!!* vol. 10 (Shogakukan), episode 31. The scene summary is based on a reader's blog (https://ameblo.jp/yoshiki-0722/entry-10743573894.html) and my own memory.
+- Ryoji Minagawa, *D-LIVE!!* vol. 10 (Shogakukan), episode 31. The story's numbers (two 6-car sets, 100 km/h, 50 km/h relative, 8 m/s headwind, 1700 m, 10°, 1 km) were checked in volume 10. The first summary came from a reader's blog (https://ameblo.jp/yoshiki-0722/entry-10743573894.html).
 - Bombardier CRJ100/200 (Wikipedia specs): https://en.wikipedia.org/wiki/Bombardier_CRJ100/200
 - Aircraft Commerce No. 66, CRJ family specifications (2009).
 - Tokyo Monorail 10000 series (Wikipedia specs): https://en.wikipedia.org/wiki/Tokyo_Monorail_10000_series
