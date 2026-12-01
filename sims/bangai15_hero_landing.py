@@ -719,9 +719,11 @@ def cmd_thrust():
             for sig in (0.1, 0.5):
                 for mode in ("open", "closed"):
                     vt, gp, hig = thrust_mc(a_th, td, sig, mode, n=1000)
-                    rows.append(dict(a_th=a_th, td=td, sig=sig, mode=mode, h_ig=hig, vt_mean=float(np.mean(vt)),
-                                     vt_sd=float(np.std(vt)), vt_q95=float(np.quantile(vt, 0.95)), vt_q05=float(np.quantile(vt, 0.05)),
-                                     g_mean=float(np.mean(gp))))
+                    land = ~np.isnan(vt)       # 30 s で降りきれなかった回（ホバーが続いた）は別に数える
+                    rows.append(dict(a_th=a_th, td=td, sig=sig, mode=mode, h_ig=hig, vt_mean=float(np.mean(vt[land])),
+                                     vt_sd=float(np.std(vt[land])), vt_q95=float(np.quantile(vt[land], 0.95)), vt_q05=float(np.quantile(vt[land], 0.05)),
+                                     g_mean=float(np.mean(gp)), g_q95=float(np.quantile(gp, 0.95)), not_landed=float(1 - land.mean()),
+                                     p_le={str(v): float(np.mean(vt[land] <= v) * land.mean()) for v in (3.0, 4.0, 6.0, 8.0)}))
                     print(rows[-1], flush=True)
     save("thrust", rows)
 
@@ -789,6 +791,270 @@ def cmd_deadpool():
     for r, j in zip(rows, jobs):
         r["fuse_name"] = j[2]["extra"]["fuse_name"]
     save("deadpool", rows)
+
+
+
+
+# ================= まとめ =================
+def succ(r, tol=None, ratio_fn=None):
+    """成功の判定（許容値を割り直せる）."""
+    if ratio_fn is not None:
+        rat = ratio_fn(r)
+    else:
+        t = tol or TOL
+        k = r["s"] ** 2
+        rat = {p: r["pk"][p] / (t[p] * k) for p in PARTS}
+    return (max(rat.values()) < 1.0) and (not r["bad"]) and r["stable"], rat
+
+
+def h50_of(hs, frac):
+    """成功の割合 frac(h) が 0.5 を下に切る高さ（log h で内挿）."""
+    hs = np.asarray(hs, float); frac = np.asarray(frac, float)
+    if frac[0] < 0.5:
+        return float(hs[0]) / 2 ** 0.5 * 0 + 0.0          # 最初の高さで 50 % 未満
+    for i in range(1, len(hs)):
+        if frac[i] < 0.5:
+            f0, f1 = frac[i - 1], frac[i]
+            x = (0.5 - f0) / (f1 - f0) if f1 != f0 else 0.5
+            return float(np.exp(np.log(hs[i - 1]) + x * (np.log(hs[i]) - np.log(hs[i - 1]))))
+    return float("inf")
+
+
+def h50_table(rows, styles, hs, nind, tol=None, ratio_fn=None, nboot=1000, seed=0):
+    out = {}
+    rng = np.random.default_rng(seed)
+    for st in styles:
+        M = np.zeros((len(hs), nind))
+        for r in rows:
+            if r["style"] != st or r["h"] not in hs:
+                continue
+            M[hs.index(r["h"]), r["ind"]] = succ(r, tol, ratio_fn)[0]
+        h50 = h50_of(hs, M.mean(1))
+        bs = []
+        for _ in range(nboot):
+            idx = rng.integers(0, nind, nind)
+            bs.append(h50_of(hs, M[:, idx].mean(1)))
+        bs = np.array(bs)
+        out[st] = dict(h50=h50, lo=float(np.quantile(bs, 0.025)), hi=float(np.quantile(bs, 0.975)), frac=list(M.mean(1)))
+    return out
+
+
+def first_part(r, parts=PARTS):
+    fo = {p: r["first_over"][p] for p in parts if r["first_over"][p] is not None}
+    if not fo:
+        return None, None
+    p = min(fo, key=fo.get)
+    return p, fo[p]
+
+
+def max_ok_h(rows, key, hs, ratio_fn=None, nmin=0.5):
+    """格子の下から続けて成功（人の割合 ≥ nmin）する最大の高さ."""
+    best = 0.0
+    for h in hs:
+        rr = [r for r in rows if key(r) and r["h"] == h]
+        if not rr:
+            continue
+        fr = np.mean([succ(r, None, ratio_fn)[0] for r in rr])
+        if fr >= nmin:
+            best = h
+        else:
+            break
+    return best
+
+
+def cmd_summary():
+    S = {}
+    hs = list(H_MAIN)
+    hum = load("human")
+    S["h50"] = h50_table(hum, list(STYLES), hs, N_IND)
+    # 許容値の範囲（系統）
+    lo = {p: TOL_RANGE[p][0] for p in PARTS}; hi = {p: TOL_RANGE[p][1] for p in PARTS}
+    S["h50_tol_lo"] = {k: v["h50"] for k, v in h50_table(hum, list(STYLES), hs, N_IND, tol=lo, nboot=1).items()}
+    S["h50_tol_hi"] = {k: v["h50"] for k, v in h50_table(hum, list(STYLES), hs, N_IND, tol=hi, nboot=1).items()}
+    # 型 × 高さの平均
+    tab = {}
+    for st in STYLES:
+        for h in hs:
+            rr = [r for r in hum if r["style"] == st and r["h"] == h]
+            ok = [succ(r)[0] for r in rr]
+            tab[f"{st}@{h}"] = dict(ok=float(np.mean(ok)), **{p: float(np.mean([r["ratio"][p] for r in rr])) for p in PARTS},
+                                   **{p + "_se": float(np.std([r["ratio"][p] for r in rr], ddof=1) / np.sqrt(len(rr))) for p in PARTS},
+                                   dri=float(np.mean([r["dri"] for r in rr])), dri_se=float(np.std([r["dri"] for r in rr], ddof=1) / np.sqrt(len(rr))),
+                                   grf_bw=float(np.mean([r["grf_pk"] for r in rr])) / (M0 * G / 1000),
+                                   dz=float(np.mean([r["z0"] - r["z_min"] for r in rr])),
+                                   bad=sorted({b for r in rr for b in r["bad"]}),
+                                   pat_kN=float(np.mean([r["pk"]["patella"] for r in rr])))
+    S["table"] = tab
+    # H2: film の失敗（h ≥ 1）で、最初に超える部位
+    fp = [first_part(r) for r in hum if r["style"] == "film" and r["h"] >= 1 and not succ(r)[0]]
+    fp = [x for x in fp if x[0] is not None]
+    S["H2"] = dict(n=len(fp), wrist_or_patella=float(np.mean([p in ("wrist", "patella") for p, _ in fp])),
+                   within10ms=float(np.mean([t <= 0.010 for _, t in fp])),
+                   counts={p: sum(1 for q, _ in fp if q == p) for p in PARTS})
+    fp2 = [first_part(r, ("ankle", "knee", "hip", "lumbar")) for r in hum if r["style"] == "two" and r["h"] >= 5 and not succ(r)[0]]
+    fp2 = [x for x in fp2 if x[0] is not None]
+    S["H3"] = dict(n=len(fp2), ankle_or_knee=float(np.mean([p in ("ankle", "knee") for p, _ in fp2])) if fp2 else None,
+                   counts={p: sum(1 for q, _ in fp2 if q == p) for p in ("ankle", "knee", "hip", "lumbar")})
+    # 失敗の順番（film、全部の高さ）: 各部位が超えた時刻の順
+    order = {}
+    for st in STYLES:
+        for h in hs:
+            rr = [r for r in hum if r["style"] == st and r["h"] == h]
+            ts = {p: [r["first_over"][p] for r in rr if r["first_over"][p] is not None] for p in PARTS}
+            order[f"{st}@{h}"] = {p: (len(v), float(np.median(v)) if v else None) for p, v in ts.items()}
+    S["order"] = order
+    # 計算の誤差
+    comp = load("comp")
+    dd = []
+    for st in STYLES:
+        for h in hs:
+            a = [r for r in comp if r["style"] == st and r["h"] == h]
+            r1 = [r for r in a if r["dt"] == 2e-4][0]; r2 = [r for r in a if r["dt"] == 1e-4][0]
+            for p in PARTS:
+                m_ = max(r1["ratio"][p], r2["ratio"][p])
+                if m_ > 0.2:
+                    dd.append((st, h, p, abs(r1["ratio"][p] - r2["ratio"][p]) / m_))
+            dd.append((st, h, "ok", float(succ(r1)[0] != succ(r2)[0])))
+    rel = [x[3] for x in dd if x[2] != "ok"]
+    S["comp"] = dict(med=float(np.median(rel)), p90=float(np.quantile(rel, 0.9)), max=float(np.max(rel)),
+                     n_over10=int(sum(x > 0.10 for x in rel)), n=len(rel), ok_flips=int(sum(x[3] for x in dd if x[2] == "ok")),
+                     worst=sorted([x for x in dd if x[2] != "ok"], key=lambda x: -x[3])[:6])
+    # 系統
+    sy = load("sys")
+    sysd = {}
+    for var in ["base"] + list(SYS):
+        for st in STYLES:
+            rr = [r for r in sy if r["var"] == var and r["style"] == st]
+            sysd[f"{var}|{st}"] = dict(hmax=max_ok_h(rr, lambda r: True, hs),
+                                       r1={p: float(np.mean([r["ratio"][p] for r in rr if r["h"] == 1.0])) for p in PARTS})
+    S["sys"] = sysd
+    # アイアンマン
+    im = load("ironman")
+    vok = {}
+    for ms in IM_MS:
+        best = 0.0
+        for v in IM_V:
+            rr = [r for r in im if r["ms"] == ms and abs(r["v_td"] - v) < 1e-6]
+            fr = np.mean([pilot_ok(r)[0] for r in rr])
+            if fr >= 0.5:
+                best = v
+            else:
+                break
+        vok[str(ms)] = dict(v_ok=best, dri={str(v): float(np.mean([r["dri"] for r in im if r["ms"] == ms and abs(r["v_td"] - v) < 1e-6])) for v in IM_V},
+                            suit_kN={str(v): {p: float(np.mean([r["pk"][p] for r in im if r["ms"] == ms and abs(r["v_td"] - v) < 1e-6])) for p in PARTS} for v in IM_V})
+    S["ironman"] = vok
+    th = load("thrust")
+    for r in th:
+        an = (r["a_th"] - 1) * G
+        r["formula_q95"] = float(np.sqrt(2.0 ** 2 + 2 * 0.8 * an * 1.645 * r["sig"])) if r["mode"] == "closed" else None
+    S["thrust"] = th
+    # オールマイト
+    am = load("allmight")
+    amd = {}
+    for st in ("two", "film"):
+        for f in AM_F:
+            for bone in ("human", "mass"):
+                key = lambda r, st=st, f=f, bone=bone: (r["style"] == st and r["f"] == f and r["ground"] == "rigid" and r["who"] == "allmight")
+                fn = (lambda r, bone=bone: am_ratio(dict(r, bone=bone)))
+                amd[f"{st}|f{f}|bone_{bone}|rigid"] = max_ok_h(am, key, list(H_AM), ratio_fn=fn, nmin=1.0)
+        for g in GROUND:
+            for who in ("allmight", "human"):
+                key = lambda r, st=st, g=g, who=who: (r["style"] == st and r["ground"] == g and r["who"] == who)
+                fn = (lambda r: am_ratio(dict(r, bone="human")))
+                amd[f"{st}|{who}|{g}"] = max_ok_h(am, key, list(H_AM), ratio_fn=fn, nmin=1.0)
+    S["allmight"] = amd
+    S["allmight_rows"] = [dict(style=r["style"], h=r["h"], f=r["f"], ground=r["ground"], who=r["who"], bone=r["bone"],
+                               ratio_human=am_ratio(dict(r, bone="human")), ratio_mass=am_ratio(dict(r, bone="mass")),
+                               bad=r["bad"], sink=r.get("sink"), pkR=r["pkR"], pkM=r["pkM"]) for r in am]
+    # デッドプール
+    dp = load("deadpool")
+    dpd = {}
+    for nm in ["plates"] + list(FUSES):
+        rr = [r for r in dp if r["fuse_name"] == nm]
+        dpd[nm] = dict(hmax=max_ok_h(rr, lambda r: True, hs),
+                       frac={str(h): float(np.mean([succ(r)[0] for r in rr if r["h"] == h])) for h in hs},
+                       ratio={str(h): {p: float(np.mean([r["ratio"][p] for r in rr if r["h"] == h])) for p in PARTS} for h in hs},
+                       sink={str(h): {k: float(np.mean([r["sink"][k] for r in rr if r["h"] == h])) for k in ("foot", "knee", "hand")} for h in hs})
+    S["deadpool"] = dpd
+    save("summary", S)
+    print(json.dumps({k: S[k] for k in ("h50", "h50_tol_lo", "h50_tol_hi", "H2", "H3", "comp", "ironman")}, ensure_ascii=False, default=str)[:6000])
+
+
+def cmd_figure():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    S = load("summary")
+    hs = list(H_MAIN)
+    col = dict(two="#1f77b4", three="#ff7f0e", film="#d62728", roll="#2ca02c")
+    lab = dict(two="two feet", three="3-point (foot first)", film="3-point (film: all at once)", roll="forward roll (2 m/s)")
+    fig, ax = plt.subplots(2, 3, figsize=(15, 8.6))
+    a = ax[0, 0]
+    for st in STYLES:
+        fr = S["h50"][st]["frac"]
+        a.plot(hs, fr, "o-", color=col[st], label=f"{lab[st]}  h50={S['h50'][st]['h50']:.2g} m")
+    a.set_xscale("log"); a.set_xlabel("drop height h [m]"); a.set_ylabel("success fraction (16 people)")
+    a.axhline(0.5, color="#888", lw=0.8, ls=":"); a.legend(fontsize=7); a.set_title("(a) human: who survives the landing", fontsize=9)
+    a = ax[0, 1]
+    for st, ls in (("film", "-"), ("two", "--")):
+        for p, c in (("patella", "#9467bd"), ("wrist", "#8c564b"), ("knee", "#1f77b4"), ("ankle", "#17becf"), ("lumbar", "#7f7f7f")):
+            y = [S["table"][f"{st}@{h}"][p] for h in hs]
+            a.plot(hs, y, ls, color=c, label=f"{st}: {p}" if st == "film" or p != "patella" else None)
+    a.axhline(1, color="k", lw=0.8); a.set_xscale("log"); a.set_yscale("log"); a.set_xlabel("drop height h [m]")
+    a.set_ylabel("peak load / tolerance (mean)"); a.legend(fontsize=6, ncol=2); a.set_title("(b) film 3-point (solid) vs two feet (dashed)", fontsize=9)
+    a = ax[0, 2]
+    for ms, c in zip(IM_MS, ("#d62728", "#ff7f0e", "#2ca02c")):
+        y = [S["ironman"][str(ms)]["dri"][str(v)] for v in IM_V]
+        a.plot(IM_V, y, "o-", color=c, label=f"suit {ms:.0f} kg (v_ok {S['ironman'][str(ms)]['v_ok']:.0f} m/s)")
+    a.axhline(18, color="k", lw=0.8, ls="--"); a.text(1, 19, "DRI 18 (~5% spinal injury)", fontsize=7)
+    a.set_xlabel("touchdown speed [m/s]"); a.set_ylabel("pilot DRI (pelvis)"); a.legend(fontsize=7)
+    a.set_title("(c) Iron Man: suit mass does not protect the pilot", fontsize=9)
+    a = ax[1, 0]
+    th = S["thrust"]
+    for mode, mk in (("open", "s--"), ("closed", "o-")):
+        for td, c in ((0.0, "#1f77b4"), (0.1, "#d62728")):
+            rr = sorted([r for r in th if r["mode"] == mode and r["td"] == td and r["sig"] == 0.5], key=lambda r: r["a_th"])
+            a.plot([r["a_th"] for r in rr], [r["vt_q95"] for r in rr], mk, color=c, label=f"{mode}, delay {td * 1000:.0f} ms")
+    rr = sorted([r for r in th if r["mode"] == "closed" and r["td"] == 0.0 and r["sig"] == 0.5], key=lambda r: r["a_th"])
+    a.plot([r["a_th"] for r in rr], [r["formula_q95"] for r in rr], ":", color="k", label="sqrt(v_t^2 + 2*0.8*a_net*1.645*sigma_h)")
+    vok = S["ironman"]["100.0"]["v_ok"]
+    a.axhspan(0, vok, color="#2ca02c", alpha=0.1); a.text(2.1, vok * 0.6, f"pilot OK (<= {vok:.0f} m/s)", fontsize=7, color="#2ca02c")
+    a.set_xlabel("thrust [g]"); a.set_ylabel("touchdown speed, 95th pct [m/s]"); a.legend(fontsize=6)
+    a.set_title("(d) thrusters from 40 m/s, altimeter bias 0.5 m", fontsize=9)
+    a = ax[1, 1]
+    raw = load("allmight")
+    def r1(who, st, f, bone, gr):
+        rr = [r for r in raw if (r["who"], r["style"], r["f"], r["bone"], r["ground"], r["h"]) == (who, st, f, bone, gr, 1.0)]
+        return am_ratio(rr[0]) if rr else None  # 保存した ratio は常に s² なので、骨の読み方はここで割り直す
+    cfg = [("human two", "#1f77b4", S["table"]["two@1.0"]),
+           ("AM two f1", "#ff7f0e", r1("allmight", "two", 1.0, "human", "rigid")),
+           ("AM two f3", "#ff7f0e", r1("allmight", "two", 3.0, "human", "rigid")),
+           ("AM two f10", "#ff7f0e", r1("allmight", "two", 10.0, "human", "rigid")),
+           ("AM two f1 (bones~mass)", "#bcbd22", r1("allmight", "two", 1.0, "mass", "rigid")),
+           ("human film", "#d62728", S["table"]["film@1.0"]),
+           ("AM film f1", "#ff7f0e", r1("allmight", "film", 1.0, "human", "rigid")),
+           ("human film, soft 0.3 MPa", "#2ca02c", r1("human", "film", 1.0, "human", "soft")),
+           ("AM film f3, soft 0.3 MPa", "#2ca02c", r1("allmight", "film", 3.0, "human", "soft"))]
+    parts = ("ankle", "knee", "lumbar", "wrist", "patella")
+    for k, (nm, c, rt) in enumerate(cfg):
+        worst = max(parts, key=lambda p: rt[p])
+        a.barh(k, rt[worst], color=c); a.text(rt[worst] * 1.08, k, f"{worst} {rt[worst]:.2f}", va="center", fontsize=7)
+    a.axvline(1, color="k", lw=0.8)
+    a.set_yticks(range(len(cfg))); a.set_yticklabels([c[0] for c in cfg], fontsize=7); a.invert_yaxis()
+    a.set_xlabel("worst peak load / tolerance at h = 1 m (nominal)"); a.set_xscale("log"); a.set_xlim(0.3, 40)
+    a.set_title("(e) All Might (2.2 m, 255 kg): square-cube, strength, soft ground", fontsize=9)
+    a = ax[1, 2]
+    dp = S["deadpool"]
+    nms = ["plates"] + list(FUSES)
+    for nm, c in zip(nms, plt.cm.tab10(np.linspace(0, 1, len(nms)))):
+        a.plot(hs, [dp[nm]["frac"][str(h)] for h in hs], "o-", color=c, label=f"{nm} (max {dp[nm]['hmax']:.2g} m)")
+    a.set_xscale("log"); a.set_xlabel("drop height h [m]"); a.set_ylabel("success fraction (8 people), film 3-point")
+    a.legend(fontsize=6); a.set_title("(f) Deadpool: sacrificial pads (fuses)", fontsize=9)
+    fig.suptitle("Side story 15: superhero landing - where does the impact go?", fontsize=11)
+    fig.tight_layout()
+    out = FIG / "field" / "bangai15_hero_landing.png"
+    fig.savefig(out, dpi=130)
+    print("saved", out)
 
 
 if __name__ == "__main__":
