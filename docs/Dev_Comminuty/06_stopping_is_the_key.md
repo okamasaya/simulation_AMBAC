@@ -2,9 +2,10 @@
 title: "Robots Are Defined by How They Stop: Figuarts-Style Ankles, Gunpla Double-Jointed Knees and Kamen Rider Agito's Two Weapons in a Physics Simulation"
 tags: [physics, simulation, mujoco, python]
 published: false
+series: "AMBAC: Physical AI on a CPU"
 ---
 
-> Part of the AMBAC series. Starting from Gundam's AMBAC (changing your attitude through the reaction of swinging your arms and legs), I have been asking what CPU-only simulations, with no real robot and no GPU, can tell us about physical AI ([entry article](TODO)). In the previous side story I found that the hard part of a triple axel with arms overhead is the control that **stops and holds** the arms ([previous article](TODO)). All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
+> Part of the AMBAC series. Starting from Gundam's AMBAC (changing your attitude through the reaction of swinging your arms and legs), I have been asking what CPU-only simulations, with no real robot and no GPU, can tell us about physical AI ([entry article](DEVTO_URL_01)). In the previous side story I found that the hard part of a triple axel with arms overhead is the control that **stops and holds** the arms ([previous article](DEVTO_URL_05)). All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
 > This time I ran seven studies in one go and arrived at a single conclusion: **in a world with inertia, stopping is the key.**
 
@@ -113,7 +114,7 @@ And here is the interesting part. **Making the toe stronger (250 N·m) made land
 
 In the previous 3A study, re-choosing when to open the arms before landing absorbed take-off errors. That was the upper bound where the skater knows their own state perfectly. This time I added sensing error and delay.
 
-![Sensing error and delay](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai09_sense_delay.png)
+![Sensing error and delay](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai09_sense_delay_en.png)
 
 - The best decision time is in the middle (around 0.40 s), with a gain of +10 points.
 - **Delay barely lowers the best success rate; instead it narrows the "window of good decision times" from 250 to 50 ms.** My prediction, "just decide earlier by the amount of the delay", was wrong (F91).
@@ -131,7 +132,7 @@ From the AMBAC point of view, this is the question **"when two arms with differe
 - Mass: not published, so three cases: filming props (0.6 / 1.2 kg), aluminium, and steel.
 - Arms: 8 degrees of freedom per side. **The wrist has no long-axis rotation; rotation comes from the forearm and upper arm.** This models the user's note directly: "the wrist covers roughly 180°, and rotation comes from the forearm and upper arm."
 
-![Trinity Form weapons](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai10_trinity.png)
+![Trinity Form weapons](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai10_trinity_en.png)
 
 | Material (Saber/Halberd) | Fastest Saber swing | Fastest Halberd swing | Ratio | Tip error |
 |---|---|---|---|---|
@@ -190,6 +191,18 @@ The scariest one was F111. Even with one torque shifted, the closed loop and sti
 - **Systematic**: the large ones are the toe limit, the centre-of-mass position over the toe pad (±2 cm costs 0.3 points), the delay estimate (over-estimating by 2× costs −0.18; under-estimating is safe), wrist strength, and the real mass of the weapons. Joint ranges and flesh contact are assumptions based on human ranges.
 
 Full numbers and every failure are in the full paper (10th edition, 45 pages, in Japanese) and in this round's letter (5 pages, in Japanese).
+
+## After this article (December 2026)
+
+I kept pushing on the same question, this time to the limits and past them. These studies do not have their own English write-up yet; the Japanese notes, with all numbers, failures and pre-registrations, are linked.
+
+- **Beyond the joint limits (stage 36)** ([docs/31](https://github.com/okamasaya/simulation_AMBAC/blob/main/docs/31_beyond_limits.md)): the angle a joint must keep in reserve to stop is $\theta_m = \omega t_d + I\omega^2/(2\tau)$. At ordinary speeds with a 50 ms delay, **the delay term is the larger one in every joint** (of the landing knee's 31°, 26° is delay). Cutting the delay to 20 ms halves the knee's reserve (31° → 15°), while 1.5× more muscle only brings it to 29°. Delay-free passive structures (ligaments, stoppers) are the answer. For the whole body, balance fails before the structure does.
+- **A robot hammer throw past 85 m (side story 12)** ([docs/32](https://github.com/okamasaya/simulation_AMBAC/blob/main/docs/32_hammer_throw.md)): a release speed of about 29 m/s pulls on the robot with 3.5–3.9 kN, far more than foot friction can hold, so the body must counter-orbit the hammer. A stiff, position-controlled counter-orbit never worked; letting the upper body and hammer orbit freely did. Balance, not speed, sets the limit.
+- **Gundam 00's Trans-Am, "3× performance" (side story 13)** ([docs/33](https://github.com/okamasaya/simulation_AMBAC/blob/main/docs/33_transam.md)): 3× torque buys only 1.73× speed; 3× speed needs 9× torque and 27× power. The delay term grows with speed, so the pilot's reaction must get 3× faster too. And a fast squat needs more than 1 g downward, which gravity cannot give: a "gravity wall".
+- **Layzner's V-MAX in zero g (side story 14)** ([docs/34](https://github.com/okamasaya/simulation_AMBAC/blob/main/docs/34_vmax.md)): AMBAC itself does not care about speed (the attitude change is the same at every speed). The limit is the **unplanned stop**: with a 50 ms delay the overshoot grows from 12.7° to 44.6° as speed rises. Plan the stop as well as the motion.
+- **The superhero landing (side story 15)** ([docs/35](https://github.com/okamasaya/simulation_AMBAC/blob/main/docs/35_hero_landing.md)): the height at which half of the landings succeed is 1.49 m on two feet, 0.38 m for a three-point landing that lands feet first, and below 0.25 m for the film-style knee-and-fist landing, where the wrist and kneecap fail within a few milliseconds because there is no stopping distance.
+
+Every one of them came back to the same place: **the stop, and the delay before it**.
 
 ## Next
 

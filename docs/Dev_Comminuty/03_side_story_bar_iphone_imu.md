@@ -2,11 +2,12 @@
 title: "[Side Story] One Aluminum Bar and Two iPhones: Does My Home-Made Rigid-Body Simulator Match Reality?"
 tags: [iphone, phyphox, imu, python, mujoco]
 published: false
+series: "AMBAC: Physical AI on a CPU"
 ---
 
 > **This article is a draft.** The experiment has not been done yet. Theoretical predictions, the procedure and the error-budget plan are written first; measured values are left as **[not measured]**. I will fill them in and publish after measuring.
 
-> A side story of the series. In the main articles I tested Gundam's AMBAC (changing attitude by the reaction of the limbs) with CPU-only simulation, without a robot or a GPU ([entry article](TODO)). In this side story I finally use a **real object**.
+> A side story of the series. In the main articles I tested Gundam's AMBAC (changing attitude by the reaction of the limbs) with CPU-only simulation, without a robot or a GPU ([entry article](DEVTO_URL_01)). In this side story I finally use a **real object**.
 
 ## Why a side story?
 
