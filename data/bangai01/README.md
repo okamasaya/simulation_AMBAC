@@ -1,6 +1,6 @@
 # 番外編 01：アルミ棒 + iPhone 2 台のデータ
 
-解析は `sims/bangai01_bar_imu.py`。記事は `articles/ambac-bangai-bar-iphone-imu.md`、経緯は `docs/13_error_evaluation_kinfit.md` の 13.7 節。
+解析は `sims/bangai01_bar_imu.py`。記事は `articles/ambac-03-bangai-bar-iphone-imu.md`、経緯は `docs/13_error_evaluation_kinfit.md` の 13.7 節。
 
 ## フォルダの構成
 
