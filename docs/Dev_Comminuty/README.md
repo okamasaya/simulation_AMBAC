@@ -4,6 +4,26 @@ English versions of the Zenn posts (Japanese originals live in `articles/` and `
 Images are referenced from the repository's `images/ambac/` folder with absolute GitHub raw URLs,
 so these files can be pasted into dev.to, Qiita (English), Medium, Hashnode, etc.
 
+**English figures**: figures whose labels are Japanese have English versions `images/ambac/<name>_en.png`,
+and these articles use them (Zenn keeps the Japanese originals). Make them again with
+`python tools/make_en_figures.py` (redraws from the saved results in `data/`, no simulation is re-run;
+the label translations are in `tools/figure_text_en.py`, and the tool stops if a Japanese label has none).
+
+**Links between articles**: written as `DEVTO_URL_01` … `DEVTO_URL_07` (the article's number). Once an
+article is published on dev.to, replace its placeholder in every file, for example
+`sed -i 's#DEVTO_URL_02#https://dev.to/<user>/<slug>#g' docs/Dev_Comminuty/0*.md`.
+All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows the series navigation by itself.
+
+| Placeholder | Article | dev.to URL |
+|---|---|---|
+| `DEVTO_URL_01` | 01 overview | (not yet) |
+| `DEVTO_URL_02` | 02 what we did and next | (not yet) |
+| `DEVTO_URL_03` | 03 bar + iPhone side story | (not yet) |
+| `DEVTO_URL_04` | 04 SF commentary | (not yet) |
+| `DEVTO_URL_05` | 05 triple axel arms | (not yet) |
+| `DEVTO_URL_06` | 06 stopping is the key | (not yet) |
+| `DEVTO_URL_07` | 07 fiction inertia | (not yet) |
+
 | # | English file | Japanese original (Zenn) | Status |
 |---|---|---|---|
 | 1 | [01_overview.md](01_overview.md) | `articles/ambac-01-overview-gundam-physics.md` | done (links TODO) |
@@ -42,7 +62,8 @@ so these files can be pasted into dev.to, Qiita (English), Medium, Hashnode, etc
 - 2026-11-30: done — Zenn `articles/ambac-06-stopping-is-the-key.md` and English `06_stopping_is_the_key.md` ("stopping is the key", from full paper v10 and `report/letter/letter_stop.tex`).
 - 2026-11-30: done — Zenn `articles/ambac-07-bangai-fiction-inertia.md` and English `07_side_story_fiction_inertia.md` (side story 11: ν-Asurada lifting turn and the D-LIVE!! monorail landing, docs/30).
 - 2026-12-04: Zenn files renamed with order numbers (ambac-01 … ambac-07) to match the English numbering.
-- Cross-links between posts are still `TODO` until the Zenn user name / dev-community URLs are known.
+- 2026-12-04: dev.to rework — English-label figures (`*_en.png`, 11 figures from side stories 03–11, made by `tools/make_en_figures.py`) now used in 05–07; text brought up to December 2026 (steps up to 36, side stories up to 15, package + real-time calibrator plan, ROS2 on hold, UC-AutoMaiL 0.4.1a3 re-check) in 01, 02, 04, 05 and a short "after this article" section in 06; links to the book point to GitHub; links between articles use `DEVTO_URL_0N` placeholders; `series` added.
+- Cross-links between posts: fill the `DEVTO_URL_0N` placeholders once the dev.to URLs are known (table above).
 
 ## Translation notes
 

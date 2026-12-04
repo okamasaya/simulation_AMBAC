@@ -2,9 +2,10 @@
 title: "Does AMBAC Really Work? Testing a 1981 Sci-Fi Concept from Gundam on a 2026 PC"
 tags: [gundam, physics, robotics, simulation, mujoco]
 published: false
+series: "AMBAC: Physical AI on a CPU"
 ---
 
-> An unofficial science-fiction commentary by a fan. It has nothing to do with official settings or views of the works. Technical details are in the [entry article](TODO) and the [book (Japanese)](TODO). All calculations are public on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
+> An unofficial science-fiction commentary by a fan. It has nothing to do with official settings or views of the works. Technical details are in the [entry article](DEVTO_URL_01) and the [book (Japanese)](https://github.com/okamasaya/simulation_AMBAC/tree/main/books/ambac-cpu-simulation). All calculations are public on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
 Change orientation in space by swinging your arms and legs. Stand on the ground with heavy legs. Apply magnet coating to the joints and let an internal skeleton carry the motion.
 
@@ -168,9 +169,9 @@ So the numbers have limits:
 - Phenomena not in the model — deflection of parts, contact details, temperature unevenness in the fluid — are not reproduced.
 - The gap between simulation and reality (the so-called sim-to-real problem) itself can't be checked on a PC alone.
 
-Even so, cheap simulation could do some things. First, **test the simulator itself on problems with known answers**: I cross-checked hand-written equations against the physics engine and moved on only after they agreed to several decimal places. Next, I built **a "virtual robot" with hidden answers**: a machine whose weights and inertia were secretly shifted, and confirmed that the hidden values can be recovered from the limb loops and the body's wobble alone with about 1.2 % scatter per trial. (The "≈2 % bias" seen along the way turned out to come from the virtual robot's own calculation method; that story is in chapter 11 of the [book](TODO).) And by checking things visually in animations, I found many bugs numbers alone would miss: an arm passing through the floor, an arm slowly falling after the power was cut.
+Even so, cheap simulation could do some things. First, **test the simulator itself on problems with known answers**: I cross-checked hand-written equations against the physics engine and moved on only after they agreed to several decimal places. Next, I built **a "virtual robot" with hidden answers**: a machine whose weights and inertia were secretly shifted, and confirmed that the hidden values can be recovered from the limb loops and the body's wobble alone with about 1.2 % scatter per trial. (The "≈2 % bias" seen along the way turned out to come from the virtual robot's own calculation method; that story is in [chapter 11 of the book (Japanese)](https://github.com/okamasaya/simulation_AMBAC/blob/main/books/ambac-cpu-simulation/11-error-kinfit.md).) And by checking things visually in animations, I found many bugs numbers alone would miss: an arm passing through the floor, an arm slowly falling after the power was cut.
 
-Cheap simulation is no substitute for a real machine. But it is **a tool for deciding what to bring to the real machine**. My next goal is to check, with an aluminum bar and iPhone IMUs, whether my home-made simulator matches a real rigid body (side story, TODO).
+Cheap simulation is no substitute for a real machine. But it is **a tool for deciding what to bring to the real machine**. I have two next goals. One is to check, with an aluminum bar and iPhone IMUs, whether my home-made simulator matches a real rigid body (side story #3, measurement still to come). The other is to turn the calculations so far into a package that plugs into a physics engine (MuJoCo first), carrying a "calibrator" that keeps correcting the machine's numbers from sensor readings.
 
 ## Closing
 

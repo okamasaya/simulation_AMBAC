@@ -2,9 +2,10 @@
 title: "Testing a Cyber Formula Lifting Turn and a D-LIVE!! Monorail Landing with Physics: Stop, Catch, Don't Rotate"
 tags: [physics, simulation, python, robotics]
 published: false
+series: "AMBAC: Physical AI on a CPU"
 ---
 
-> A side story in the AMBAC series. Starting from Gundam's AMBAC (changing your attitude through the reaction of swinging your arms and legs), I have been asking what CPU-only simulations, with no real robot and no GPU, can tell us about physical AI ([entry article](TODO)). Last time I reached the conclusion that **in a world with inertia, stopping is the key** ([previous article](TODO)). All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
+> A side story in the AMBAC series. Starting from Gundam's AMBAC (changing your attitude through the reaction of swinging your arms and legs), I have been asking what CPU-only simulations, with no real robot and no GPU, can tell us about physical AI ([entry article](DEVTO_URL_01)). Last time I reached the conclusion that **in a world with inertia, stopping is the key** ([previous article](DEVTO_URL_06)). All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
 > This time I test that conclusion on **famous scenes from fiction**. When a work publishes official specs, or uses real machines with published specs, its scenes can be checked with physics.
 
@@ -46,7 +47,7 @@ First case: lift off at 144 km/h, turn 90° in 0.5 s, **stop the rotation**, and
 - **Fan power is 1.6 times the engine's 2,160 PS** (1.2–2.2 times in the Monte Carlo). Total thrust is 2.6 times the car's weight.
 - If you let the **tyres stop the rotation on landing** instead (accelerate only in the air), the fans need only 0.55 times the engine power. But a tyre that is sliding sideways produces almost no moment to stop the rotation, and the car **spins almost a full turn (322°)**.
 
-![Lifting turn](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_lifting_turn.png)
+![Lifting turn](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_lifting_turn_en.png)
 
 A hidden effect was the **gyroscope of the wheels**. The six wheels rolling forward carry angular momentum pointing left (582 N·m·s at 144 km/h). Turning the car crosses that with the yaw rate and **rolls the car 45° toward the outside of the turn**.
 
@@ -71,7 +72,7 @@ I started with a loose condition: the trains simply catch the aircraft through f
 - The aircraft cannot touch down slower than its stall speed (nominal 188 km/h), so it comes in at 217 km/h. The trains run at 80 km/h. **The speed difference is 137 km/h.**
 - The trains hold 80 km/h until the speeds match (S1), then every car applies regenerative braking.
 
-![D-LIVE!! normal conditions](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_dlive.png)
+![D-LIVE!! normal conditions](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_dlive_en.png)
 
 | Quantity | Median (16–84%, 200 draws) |
 |---|---|
@@ -91,7 +92,7 @@ Then I noticed I had left out the story's **"a wing touches anything and it expl
 - The gap between the trains is about 1 m (assumed track spacing of 4.0 m minus the car width), narrower than the 2.69 m fuselage. So the fuselage **rests on the inner roof edges of both trains**.
 - The CRJ200 has low-mounted wings. The wings pass **just above the roofs**, and the roofs carry air-conditioning units and similar equipment (assumed 0.25 m).
 
-![Every in-story condition](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_dlive_story.png)
+![Every in-story condition](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_dlive_story_en.png)
 
 | Flaps | Touchdown speed | Gap between wing and roof equipment | Catch slide |
 |---|---|---|---|
@@ -130,7 +131,7 @@ These are the conditions I checked in volume 10 (Kindle edition).
 
 My assumptions in sections 2 and 3 had a speed difference of 137 km/h or more. The story has **50 km/h**, and that changes the picture completely.
 
-![The story's actual numbers](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_dlive_canon.png)
+![The story's actual numbers](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_dlive_canon_en.png)
 
 | Quantity | Nominal | Monte Carlo, 200 draws |
 |---|---|---|
@@ -149,7 +150,7 @@ My assumptions in sections 2 and 3 had a speed difference of 137 km/h or more. T
 
 The story never states the flap angle, so I swept it together with the relative speed (assuming streetlights and poles stand outside the wingtips; the wingtips overhang the outer edge of the trains by about 7 m, and a pole there would break the scene from the start).
 
-![Flap angle and braking force](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_dlive_post5.png)
+![Flap angle and braking force](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_dlive_post5_en.png)
 
 - The best combination is **full flaps (45°) at about 65 km/h relative, with roughly 40% success**. At 30° it is 28%, at 20° it is 12%. Shallower flaps raise the stall speed, so the aircraft must arrive faster and the catch gets harder.
 - The story hints that the masses may have been misjudged, and ends with the reversers. The aircraft (about 19 t) is only 6% of the two trains (about 300 t), so **misjudging the aircraft's mass changes the stopping distance by only 0.5%**. Mass matters for whether it can fly, not for stopping.

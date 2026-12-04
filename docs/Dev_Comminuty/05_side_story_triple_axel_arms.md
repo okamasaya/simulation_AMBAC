@@ -2,9 +2,10 @@
 title: "What Makes a Triple Axel with Arms Overhead Hard? A Physics Simulation and My Own AutoML Tool Take It Apart"
 tags: [physics, simulation, mujoco, python]
 published: false
+series: "AMBAC: Physical AI on a CPU"
 ---
 
-> A side story in the AMBAC series. In the main series I tested AMBAC, the Gundam idea of turning your body in space by swinging your arms and legs, with nothing but CPU simulations: no real robot and no GPU ([entry article](TODO)). This time I apply the same equation to **human jumping**. All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
+> A side story in the AMBAC series. In the main series I tested AMBAC, the Gundam idea of turning your body in space by swinging your arms and legs, with nothing but CPU simulations: no real robot and no GPU ([entry article](DEVTO_URL_01)). This time I apply the same equation to **human jumping**. All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
 > **Disclaimer.** Everything below uses a **generic athlete model** built from published body-segment proportions and literature values for the triple axel. **It is not an analysis of any specific skater.** Where a real paper is discussed, I only check whether the model is *consistent* with what the paper reports.
 
@@ -35,7 +36,7 @@ Intuition says "arms out means larger $I$, so slower rotation". But arms pointin
 Two tools:
 
 - **Physics simulation**: MuJoCo's mass matrix plus conservation laws, integrated with RK4. It is the same setup as the "simulation field" in the main series and runs on a CPU.
-- **UC-AutoMaiL**: my own AutoML package (an alpha on TestPyPI). Here I used its **simulated annealing to search for the timing of raising the arms**.
+- **UC-AutoMaiL**: my own AutoML package (an alpha on PyPI; the runs used 0.4.1a0, and re-running them on 0.4.1a3 gave the same results). Here I used its **simulated annealing to search for the timing of raising the arms**.
 
 The roles are separate, and I want to be upfront about it. **The simulation compares the arm poses, and UC-AutoMaiL optimizes how to raise the arms.** UC-AutoMaiL was used only for that schedule search, not for the later optimizations or Monte Carlo runs.
 
@@ -53,7 +54,7 @@ The quantity I compare is $K$: the factor by which $L\,t_\mathrm{air}$ must chan
 
 ### Result 1: arms overhead actually spin *more* easily
 
-![Arm poses and rotation in the 3A](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai03_axel_arms.png)
+![Arm poses and rotation in the 3A](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai03_axel_arms_en.png)
 
 | Arm pose / schedule | $K$ | Turns | Peak shoulder torque |
 |---|---|---|---|
@@ -95,7 +96,7 @@ The best constrained solution reached only **1.99 turns**, nowhere near a 3A at 
 
 My reading was that **in a real 3A, contact does most of the holding**: pressing the arms against the chest, or clasping the hands. So I redid the study with the same pre-registered protocol, adding trunk contact (push only, friction 0.5) and a hand-clasp force of up to 220 N. This was side story 08, about 5.5 hours of compute.
 
-![Contact and hand clasp](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai08_contact_blind.png)
+![Contact and hand clasp](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai08_contact_blind_en.png)
 
 Verdicts:
 
@@ -125,7 +126,7 @@ Then the check against the paper that started all this. It turned out to be a fe
 
 So I switched approaches and predicted the model's sensor signals from the hardware specs the study used: gyro ±2000 °/s, accelerometer ±16 g, 60 Hz.
 
-![Comparison with the sensor specs](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai05_sensor_check.png)
+![Comparison with the sensor specs](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai05_sensor_check_en.png)
 
 The trunk's peak angular velocity in a normal 3A is **2005 ± 172 °/s**, right at the gyro's limit. That is consistent with the paper's finding that the 3A rotation was tracked well. The hands and upper arms, though, reach 20–30 g of centripetal acceleration even in the air, beyond the 16 g range.
 
@@ -135,7 +136,7 @@ I also brute-forced **3.3 million combinations** of body size, $L$, air time and
 
 Finally, I ran a Monte Carlo study (200 runs per case, pre-registered) on whether the arms can cancel errors made at takeoff. The idea came from an analogy I like. Japanese pitcher Masumi Kuwata reportedly had the *most* scattered release point under a high-speed camera, perhaps because he was making last-moment corrections that absorbed disturbances. (I also thought of jockey Yutaka Take, whose helmet camera footage is famously steady.)
 
-![Absorbing disturbances at the end](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai07_robust.png)
+![Absorbing disturbances at the end](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai07_robust_en.png)
 
 | Arm control (strong disturbance) | Turn error | Success | SD of arm-opening time |
 |---|---|---|---|
@@ -188,7 +189,7 @@ The full numbers and every failure are in the full paper (34 pages, Japanese) an
 
 - **A takeoff model**: generate $L$ on the ice while raising the arms. This is the real test of "move the arms during takeoff".
 - **Global optimization and an asymmetric model**: a search that can reach the region where contact matters (for example CMA-ES), and arms that cross at the chest as in a real tuck.
-- **Sensing noise and delay**: the last-moment adjustment assumed perfect state knowledge, so it is an upper bound. Adding sensor noise and delay will show when the decision is best made, which feeds straight into a robot MPC with servo lag.
+- **Sensing noise and delay**: the last-moment adjustment assumed perfect state knowledge, so it is an upper bound. Adding sensor noise and delay will show when the decision is best made, which feeds straight into a robot MPC with servo lag. (→ Done in side story 09; see section 4 of ["Robots Are Defined by How They Stop"](DEVTO_URL_06).)
 - **Testing against real data**: estimate $I(t)$ and $L$ from video or IMU data with UC-AutoMaiL's EKF/UKF, and run its consistency diagnostics (`filter_diagnostics`). This study only used the annealing, so the filters come in here.
 
 I started with a joke question and ended up at the main series' most serious conclusion: robots are defined by how they stop. The same equation applies to a mobile suit in space, a triple axel on the ice and a cheap servo on my desk. AMBAC keeps being fun.

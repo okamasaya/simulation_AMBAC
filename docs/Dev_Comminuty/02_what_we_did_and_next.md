@@ -2,9 +2,10 @@
 title: "How Far Can Cheap Simulation Push Against the Walls of Physical AI? AMBAC as a Test Bed — What I Did, Where Things Stand, What's Next"
 tags: [python, mujoco, robotics, machinelearning, simulation]
 published: false
+series: "AMBAC: Physical AI on a CPU"
 ---
 
-> Second article of the series. Motivation and big picture are in the [entry article](TODO); derivations, detailed error analysis and the failure log are in the [book (Japanese)](TODO). Code and numbers are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
+> Second article of the series. Motivation and big picture are in the [entry article](DEVTO_URL_01); derivations, detailed error analysis and the failure log are in the [book (Japanese)](https://github.com/okamasaya/simulation_AMBAC/tree/main/books/ambac-cpu-simulation). Code and numbers are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
 Using AMBAC (changing attitude by the reaction of the limbs) as a test bed, this article reports, results first, **how far CPU-only cheap simulation could answer three problems of physical AI: (1) exploration and structure, (2) model error, (3) calibration**. At the end I summarize where things stand and the plan.
 
@@ -270,12 +271,18 @@ Each was possible because there was a test bed with known answers. If large-scal
 
 **What it cannot answer**: On a PC alone, the sim-to-real gap itself cannot be tested. A virtual robot can only tell you whether the calibration procedure works and which parameters are easy to estimate. Phenomena not in the model (contact details, motor nonlinearity, deflection of parts) are not reproduced. Motor and MR-fluid numbers are assumed part values, and the learning method is limited to ES.
 
+### What came next (December 2026)
+
+After what this article covers (up to step 17), the simulation field went on to step 36. For the lower body I tried walking, recovering from pushes, squatting and landing, adding servo lag, the ankle and toes, the knee's structure and ligament-like stoppers one by one. In side stories I also computed the triple axel and "superhuman" moves from fiction.
+
+The common finding is that **in a world with inertia, stopping sets the limit**. The angle a joint overshoots before it stops is set mostly by "angular velocity × delay" and by the torque limit for stopping, and at ordinary speeds the delay mattered more. The keys are passive structures that stop without delay (ligament-like stoppers) and deciding which body part absorbs the load. The details are in ["Robots Are Defined by How They Stop"](DEVTO_URL_06).
+
 ## 8. What's next
 
-1. **Side story: start the third-layer cross-check with a real rigid body and iPhone IMUs.** With a 1 m aluminum angle, two iPhone SE (3rd gen.) and phyphox, obtain the moment of inertia from the pendulum period and compare the angular velocity and centripetal acceleration during rotation with the simulator's predictions.
-2. **Extend the kinematic fit to ground machines**: add servo lag and friction calibration values, and constraints that pin down hard-to-estimate directions from outside (weighing the total mass, joint torques), and test whether χ² can then detect systematic errors. I'd also like to fit a "chain of motions with different speeds", like throwing a ball, as a chain of per-stage constraints (the same form as fitting a decay chain of particles).
-3. **Hybrid of learning and optimal control**: optimal control plans, the learned policy corrects at run time. Also compare with PPO and SAC, and test other nonholonomic systems.
-4. **A simulator anyone can use**: wrap up the flow from assembling machines from a parts list to exporting performance tables and calibration data as CSV/JSON, and someday publish it on PyPI.
+1. **Packaging**: cut an engine-independent core out (joint limits, sharing out the braking, the calibrator) and make it usable together with my own AutoML package UC-AutoMaiL (0.4.1a3 on PyPI). It will be built first as a MuJoCo plugin, then extended to a ROS2 node and to Unity. ROS2 is on hold because my PC is not powerful enough; it waits until I have the hardware.
+2. **A real-time calibrator**: run the kinematic fit of section 5 sequentially, in real time. It corrects the body's parameters from sensor readings, keeps statistical, numerical and systematic errors separate, and when measured values drift or the load gets high, decides which body part absorbs it. UC-AutoMaiL's EKF takes about 54 μs per step, fast enough for 1 kHz control. To predict transitions between states (such as gait phases), I will try the Markov chain added in 0.4.1a3.
+3. **Side story: start the third-layer cross-check with a real rigid body and iPhone IMUs.** With a 1 m aluminum angle, two iPhone SE (3rd gen.) and phyphox, obtain the moment of inertia from the pendulum period and compare the angular velocity and centripetal acceleration during rotation with the simulator's predictions.
+4. **Hybrid of learning and optimal control**: optimal control plans, the learned policy corrects at run time. Bound the learned policy with the limits found in simulation, and let robots with individual differences adapt a reference motion to themselves.
 
 ## References
 

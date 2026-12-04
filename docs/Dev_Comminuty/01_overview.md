@@ -2,9 +2,10 @@
 title: "Does Gundam's AMBAC Really Work? Testing It with a CPU-Only Home-Made Simulator — No Robot, No GPU"
 tags: [python, mujoco, robotics, physics, simulation]
 published: false
+series: "AMBAC: Physical AI on a CPU"
 ---
 
-> This is the entry point (overview) of a series. The results are in the [next article](TODO), and the math, error analysis and failure log are in the [book (Japanese, on Zenn)](TODO). All code and numbers are public on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
+> This is the entry point (overview) of a series. The results are in the [next article](DEVTO_URL_02), and the math, error analysis and failure log are in the [book (Japanese)](https://github.com/okamasaya/simulation_AMBAC/tree/main/books/ambac-cpu-simulation). All code and numbers are public on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
 ## Abstract
 
@@ -18,7 +19,8 @@ Three findings:
 3. **A "virtual robot with hidden answers" lets you design the calibration procedure before you have hardware.** From the body's wobble alone, the hidden limb masses and inertia were recovered with about 1.2 % scatter per trial. And the "≈2 % error" seen along the way turned out to come **not from the estimator but from the virtual robot's own first-order integrator**. Switching it to RK4 brought the noise-free error below 0.08 %.
 
 Cheap simulation is no substitute for a real machine. But it is **a tool for deciding what to bring to the real machine** (which structure to give the learner, how to split work between learning and control, which calibration values to measure). That is the claim of this series.
-Next, I will check whether my simulator matches reality with a real rigid body (a 1 m aluminum bar) and the IMUs of two iPhones (side story).
+Since then the series has spread to the lower body (walking, squatting, landing) and to "superhuman" moves from figure skating and fiction. The common answer that emerged is that **in a world with inertia, stopping is the key**. What set the limits was not the force to move fast, but a way to stop without delay (passive structures like ligaments) and the choice of which body part absorbs the load.
+The next goal is to turn these calculations into **a package that plugs into a physics engine**. It will be built first as a MuJoCo plugin, carrying a **real-time calibrator** combined with my own AutoML package, UC-AutoMaiL. ROS2 and Unity are goals beyond that.
 
 ![Turning by looping an arm and a leg in space](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/01_space_loop.gif)
 *Space test field: looping an arm and a leg turns the body little by little, though nothing pushes it from outside (rendered with MuJoCo)*
@@ -96,7 +98,7 @@ This is a personal investigation, not my day job's research. That's exactly why 
 
 ## What I did (summary)
 
-Details are in the [next article](TODO) and the book. Here is only the overall flow.
+Details are in the [next article](DEVTO_URL_02) and the book. Here is only the overall flow.
 
 ### Stage 1: shapes and what they mean (Python, Sim01–10)
 
@@ -141,19 +143,21 @@ However, the integrator's systematic error did not show up in χ². **A good fit
 
 ---
 
-## Where things stand
+## Where things stand (December 2026)
 
 - **Stage 1 (shapes and meaning) is complete**, written up as technical reports of 87 and 159 pages (Japanese).
-- **Stage 2 (simulation field) has reached step 17**, with a prototype of the calibration error analysis and of calibration by kinematic fit.
-- I also wrote a letter paper for AI researchers (Japanese, two columns, about 5 pages) and a mook-style SF commentary.
+- **Stage 2 (simulation field) has reached step 36.** Steps 1–17 cover space and the upper body; from step 18 on it is the lower body (walking, recovering from pushes, MPC with servo lag, a figure-style articulated ankle and toes, squats, a double-jointed knee, ligament-like stoppers, and what happens beyond the joint limits).
+- **Side stories 01–15**: arms in a triple axel, inertia in fiction (a lifting turn from *Future GPX Cyber Formula*, a monorail landing from *D-LIVE!!*), Kamen Rider Agito's two weapons, a robot hammer throw past 85 m, Gundam 00's Trans-Am, Layzner's V-MAX, and the superhero landing.
+- The detailed technical report (Japanese) is now 45 pages, and the log of what did not work has grown to F1–F180. Letter papers for AI researchers (Japanese, about 5 pages each) cover three themes: the main study, the triple axel, and how to stop.
+- My own AutoML package **UC-AutoMaiL** (0.4.1a3 on PyPI) is used for estimation (EKF/UKF) and search (simulated annealing). I re-ran every result that uses it on the latest version: no conclusion changed, only how one speed figure in step 30 is read.
 - **Nothing has been compared with reality yet.** Many numbers rely on assumed part values.
 
 ## What's next
 
-- **Side story: test the home-made simulator with a real rigid body and IMUs.** Attach two iPhone SE (3rd gen.) to a 1 m aluminum angle (20 × 20 × 2.0 mm, about 204 g) and record acceleration and gyro with phyphox. Obtain the moment of inertia from the pendulum period, and compare with the simulator's predictions that, when rotated, "the two phones see the same angular velocity, and the centripetal acceleration is proportional to the distance from the axis".
-- **Extend calibration to ground machines**: add servo lag and friction calibration values to the kinematic fit, and add external information that pins down the hard-to-estimate directions (weighing the total mass, joint torques) as constraints.
-- **Implement the split between learning and optimal control**: a hybrid where optimal control plans and a learned policy corrects at run time.
-- **Make the simulator usable by anyone**: someday I'd like to publish this simulator, which assembles machines from a parts list and tests them, as a PyPI package.
+- **Packaging**: cut an engine-independent core out of the calculations so far (joint limits, sharing out the braking, the calibrator) and make it usable together with UC-AutoMaiL. It will be built first as a **MuJoCo plugin**.
+- **A real-time calibrator**: a component that keeps correcting the body's parameters from sensor readings. It moves the sequential, kinematic-fit-style calibration I have been testing to real time, and when measured values drift or the load gets high, it decides which body part absorbs it. UC-AutoMaiL 0.4.1a3's EKF takes about 54 μs per step, fast enough for 1 kHz control.
+- **ROS2 and Unity (future goal)**: I'd like to make it usable as a ROS2 node and from Unity. ROS2 is on hold because my PC is not powerful enough; it waits until I have the hardware.
+- **Side story: test the home-made simulator with a real rigid body and IMUs.** Attach two iPhone SE (3rd gen.) to a 1 m aluminum angle (20 × 20 × 2.0 mm, about 204 g) and record with phyphox. This is the first step toward checking whether the simulator matches reality.
 
 ---
 
@@ -161,9 +165,13 @@ However, the integrator's systematic error did not show up in χ². **A good fit
 
 | If you want | Go to |
 |---|---|
-| What I did and what I found (results and figures) | Article "What I did, where things stand, and what's next" (TODO: link) |
-| Everything, including math, error analysis and failures | Book (Japanese, Zenn) (TODO: link) |
-| Testing with a real rigid body and iPhones | Side story (TODO: link) |
+| What I did and what I found (results and figures) | [#2 What I did, where things stand, and what's next](DEVTO_URL_02) |
+| Everything, including math, error analysis and failures | [Book (Japanese, 14 chapters)](https://github.com/okamasaya/simulation_AMBAC/tree/main/books/ambac-cpu-simulation) |
+| Testing with a real rigid body and iPhones | [#3 side story: testing with a real rigid body and iPhones](DEVTO_URL_03) (draft; measurement still to come) |
+| A fan's SF commentary | [#4 Testing a 1981 sci-fi concept on a 2026 PC](DEVTO_URL_04) |
+| Side story: arms in a triple axel | [#5 Triple axel with arms overhead](DEVTO_URL_05) |
+| The lower body and "how to stop" | [#6 Robots are defined by how they stop](DEVTO_URL_06) |
+| Side story: lifting turn and monorail landing | [#7 Stop, catch, don't rotate](DEVTO_URL_07) |
 | Code, numbers, technical reports | [GitHub: okamasaya/simulation_AMBAC](https://github.com/okamasaya/simulation_AMBAC) |
 
 Science-fiction settings that fans have seriously examined are a treasure trove of testable hypotheses. Everything is public, so if you find a mistake, please tell me.
