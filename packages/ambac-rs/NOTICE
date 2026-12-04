@@ -1,0 +1,11 @@
+ambac-rs (ambac tools)
+Copyright 2026 okamasaya
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Scope
+- Standalone tools that exchange data with the ambac core but do not
+  re-implement it (sensor ingest, recording, replay). The physics and
+  estimation core lives only in ambac-cpp.
+
+No third-party crates are used at M0.

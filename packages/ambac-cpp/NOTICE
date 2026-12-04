@@ -1,0 +1,19 @@
+ambac-cpp (ambac core library)
+Copyright 2026 okamasaya
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Design notes
+- The class structure mirrors the Geant4 toolkit design; no Geant4 source code
+  is included. If Geant4 code is ever copied here, its license text and the
+  acknowledgement "This product includes software developed by Members of the
+  Geant4 Collaboration ( http://cern.ch/geant4 )." must be added.
+- Rotation and coordinate conventions will follow ROOT GenVector; GenVector is
+  used only in tests for numerical cross-checks, not bundled.
+
+Planned third-party dependencies (fetched at build time, not bundled)
+- Eigen (MPL-2.0)            -- linear algebra (from M1)
+- Minuit2 standalone (LGPL-2.1-or-later, from ROOT) -- linked as a separate
+  shared library so that this package stays under Apache-2.0 (from M1)
+- nanobind (BSD-3-Clause)   -- Python bindings (from M3)
+- MuJoCo (Apache-2.0)       -- engine plugin (from M3)
