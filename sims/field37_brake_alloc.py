@@ -11,7 +11,7 @@
 範囲の端の先には段階 35 の靭帯の形のストッパー（ambac_py.limits.Stopper の lig35、長さ 20°）、その先は硬い端。
 胴体は固定（番外編 10 の trunk='fixed' から自由な関節を外す）。左腕は外す（胴体が固定なので右腕と独立）。
 
-実行: python field37_brake_alloc.py [check|main|sys|summary|figure|all]
+実行: python field37_brake_alloc.py [check|main|summary|sys|posthoc|confirm|all]
 """
 from __future__ import annotations
 
@@ -38,12 +38,12 @@ OUTD.mkdir(parents=True, exist_ok=True)
 FIG = ROOT / "figures" / "field"
 
 JN = B10.JN                       # sy se sr el pr wf wd
-# 右腕の可動域 [deg]（MuJoCo の関節の向き）。37.1 の表と出典
+# 右腕の可動域 [deg]（MuJoCo の関節の向き）。36.1 の表と出典
 RANGE_R = dict(sy=(-120.0, 45.0), se=(-60.0, 168.8), sr=(-90.0, 70.0), el=(0.0, 144.6),
                pr=(-85.0, 80.0), wf=(-70.0, 80.0), wd=(-20.0, 35.0))
 STROKE = D(20.0)                  # ストッパーの長さ（段階 36 の S_REF）
 T0 = 0.56                         # 番外編 10 のセイバー単独の最速の時間（名目、prop）
-SNAP = 0.8                        # 手首のスナップの大きさ（範囲の端に計画が触れないように 0.8 倍、37.1）
+SNAP = 0.8                        # 手首のスナップの大きさ（範囲の端に計画が触れないように 0.8 倍、36.1）
 DT_PHYS = 1e-4
 CTRL_HZ = 1000.0
 TC = 0.01                         # ブレーキの時定数（A と C で同じ）
@@ -153,14 +153,28 @@ def plan_R(T, t):
     return (np.array([q[j] for j in JN]).T, np.array([qd[j] for j in JN]).T, np.array([qdd[j] for j in JN]).T)
 
 
+W_FLOOR = 0.25          # 事後（36.7）: 重みの下限
+
+
+def l2_weights(strat, q, v, arm):
+    """C: 事前登録の重み（None = 1/max(端までの角, 2°) を最大 1 に）. Cu・Cf は事後（36.7）."""
+    if strat == "C":
+        return None
+    if strat == "Cu":
+        return np.ones(7)
+    dist = np.where(v >= 0, arm.hi - q, q - arm.lo)
+    w = 1.0 / np.maximum(dist, D(2.0))
+    return np.maximum(w / w.max(), W_FLOOR)
+
+
 def run(p, f, td, phi, strat, arm=None, tc=TC, record=False):
-    """1 回の試行. strat: 'A'（関節ごと）か 'C'（L2）."""
+    """1 回の試行. strat: 'A'（関節ごと）、'C'（L2、事前登録）、'Cu'・'Cf'（L2 の重みを替えた事後の版）."""
     arm = arm or Arm(p)
     T = T0 / f
     ts = phi * T
     tb = ts + td
     tend = tb + TAIL
-    tgrid = np.arange(-0.05, tend + 1e-12, 1.0 / CTRL_HZ)
+    tgrid = np.arange(-0.05, tend + 1e-12, arm.nsub * arm.dt)   # 制御の刻み
     Q, QD, QDD = plan_R(T, tgrid)
     arm.reset(Q[0])
     d, m = arm.d, arm.m
@@ -184,11 +198,11 @@ def run(p, f, td, phi, strat, arm=None, tc=TC, record=False):
             tau = np.clip(M @ a + h, -arm.tn, arm.tp)
         elif strat == "A":
             # 関節ごと: 自分の速さだけを見る。ゲインはほかの関節を自由にしたときの慣性 1/(M^-1)_jj
-            # （M の対角だと 1 kHz で不安定になる、37.5）
+            # （M の対角だと 1 kHz で不安定になる、36.5）
             Ie = 1.0 / np.diag(np.linalg.inv(M))
             tau = np.clip(h - Ie * v / tc, -arm.tn, arm.tp)
         else:
-            r = l2_allocate(joints, q, v, M, h, tc=tc)
+            r = l2_allocate(joints, q, v, M, h, tc=tc, weights=l2_weights(strat, q, v, arm))
             tau = r.tau
             if l2 is None:
                 l2 = r
@@ -223,23 +237,23 @@ def run(p, f, td, phi, strat, arm=None, tc=TC, record=False):
     return out
 
 
-def conditions():
-    return [(b, f, td, phi) for b in range(N_BODY) for f in FS for td in TDS for phi in PHIS]
+def conditions(n_body=N_BODY):
+    return [(b, f, td, phi) for b in range(n_body) for f in FS for td in TDS for phi in PHIS]
 
 
-_BODIES = None
+_BODIES = {}
 _ARMS = {}
 
 
 def _one(args):
-    global _BODIES
     b, f, td, phi, strat, kw = args
-    if _BODIES is None:
-        _BODIES = bodies()
-    key = (b, kw.get("dt", DT_PHYS), kw.get("ctrl_hz", CTRL_HZ), kw.get("kind", "lig35"))
+    seed = kw.get("seed", SEED)
+    if seed not in _BODIES:
+        _BODIES[seed] = bodies(seed=seed)
+    key = (seed, b, kw.get("dt", DT_PHYS), kw.get("ctrl_hz", CTRL_HZ), kw.get("kind", "lig35"))
     if key not in _ARMS:
-        _ARMS[key] = Arm(_BODIES[b], dt=key[1], ctrl_hz=key[2], kind=key[3])
-    r = run(_BODIES[b], f, td, phi, strat, arm=_ARMS[key], tc=kw.get("tc", TC))
+        _ARMS[key] = Arm(_BODIES[seed][b], dt=key[2], ctrl_hz=key[3], kind=key[4])
+    r = run(_BODIES[seed][b], f, td, phi, strat, arm=_ARMS[key], tc=kw.get("tc", TC))
     r["body"] = b
     return r
 
@@ -254,16 +268,16 @@ def save(name, obj):
         json.dump(obj, fp, ensure_ascii=False, indent=1)
 
 
-# ---------------------------------------------------------------- 判定（37.2、事前登録）
+# ---------------------------------------------------------------- 判定（36.2、事前登録）
 def jaccard(pred, act):
     pred, act = np.asarray(pred, bool), np.asarray(act, bool)
     u = (pred | act).sum()
     return float((pred & act).sum() / u) if u else float("nan")
 
 
-def metrics(rows):
+def metrics(rows, cs="C"):
     A = {(r["body"], r["f"], r["td"], r["phi"]): r for r in rows if r["strat"] == "A"}
-    C = {(r["body"], r["f"], r["td"], r["phi"]): r for r in rows if r["strat"] == "C"}
+    C = {(r["body"], r["f"], r["td"], r["phi"]): r for r in rows if r["strat"] == cs}
     keys = sorted(set(A) & set(C))
     l1p = np.array([[x != "control" for x in A[k]["l1_layer"]] for k in keys])
     aov = np.array([A[k]["over"] for k in keys])
@@ -285,6 +299,8 @@ def metrics(rows):
     out["P2"] = bool(nA >= 10 and out["P2_reduction"] >= 0.30)
     out["P3"] = bool((nC + l2p.sum()) >= 10 and out["P3_jaccard"] >= 0.8)
     out["enough_events"] = bool(nA >= 10)
+    out["diverged_C"] = int(sum(max(C[k]["pen_deg"]) > 360 for k in keys))
+    out["diverged_A"] = int(sum(max(A[k]["pen_deg"]) > 360 for k in keys))
     return out
 
 
@@ -343,6 +359,30 @@ def run_sys(workers=4):
     save("sys", out)
 
 
+def run_posthoc(workers=4):
+    """事後（36.7）: 重みを替えた L2（Cu: 一様、Cf: 下限 0.25）を、本番と同じ 160 条件で回す."""
+    jobs = [(b, f, td, phi, s, {}) for (b, f, td, phi) in conditions() for s in ("Cu", "Cf")]
+    rows = pool(jobs, workers)
+    base = json.load(open(OUTD / "main.json"))["rows"]
+    out = {cs: metrics(base + rows, cs) for cs in ("C", "Cu", "Cf")}
+    save("posthoc", dict(rows=rows, metrics=out))
+    for cs, m in out.items():
+        print(cs, {k: m[k] for k in ("N_A", "N_C", "hard_A", "hard_C", "diverged_C", "P2_reduction", "P3_jaccard")})
+
+
+SEED_CONFIRM = 38
+
+
+def run_confirm(workers=4):
+    """確認（36.8、事前登録）: 新しい体 5 つ（seed 38）で A と Cu を比べる."""
+    kw = dict(seed=SEED_CONFIRM)
+    rows = pool([(b, f, td, phi, s, kw) for (b, f, td, phi) in conditions() for s in ("A", "Cu")], workers)
+    m = metrics(rows, "Cu")
+    m["P2c"] = bool(m["N_A"] >= 10 and m["P2_reduction"] >= 0.30 and m["hard_C"] <= m["hard_A"] and m["diverged_C"] == 0)
+    save("confirm", dict(rows=rows, metrics=m))
+    print(json.dumps({k: v for k, v in m.items() if not k.startswith("by_")}, indent=1))
+
+
 def run_summary():
     rows = json.load(open(OUTD / "main.json"))["rows"]
     out = dict(all=metrics(rows))
@@ -367,3 +407,7 @@ if __name__ == "__main__":
         run_summary()
     if a.what in ("sys", "all"):
         run_sys(a.workers)
+    if a.what == "posthoc":
+        run_posthoc(a.workers)
+    if a.what == "confirm":
+        run_confirm(a.workers)
