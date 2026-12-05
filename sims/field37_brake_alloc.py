@@ -456,8 +456,9 @@ def run_wrist(workers=4):
         ok = {}
         for st in ("A", "Cu"):
             b0, v = out["lig20"][st], out[name][st]
-            ok[st] = bool(b0["hard_wd_f2"] >= 5 and v["hard_wd_f2"] <= 0.2 * b0["hard_wd_f2"]
-                          and v["hard_other_f2"] <= b0["hard_other_f2"])
+            # 基準の事象が 5 未満なら判定できない（None）
+            ok[st] = None if b0["hard_wd_f2"] < 5 else bool(v["hard_wd_f2"] <= 0.2 * b0["hard_wd_f2"]
+                                                             and v["hard_other_f2"] <= b0["hard_other_f2"])
         out[name]["Q4"] = ok
     save("wrist", dict(metrics=out, rows=allrows))
     print(json.dumps(out, indent=1))
