@@ -157,9 +157,9 @@ W_FLOOR = 0.25          # 事後（36.7）: 重みの下限
 
 
 def l2_weights(strat, q, v, arm):
-    """C: 事前登録の重み（None = 1/max(端までの角, 2°) を最大 1 に）. Cu・Cf は事後（36.7）."""
+    """C: 事前登録の重み（"dist" = 1/max(端までの角, 2°) を最大 1 に）. Cu・Cf は事後（36.8）."""
     if strat == "C":
-        return None
+        return "dist"
     if strat == "Cu":
         return np.ones(7)
     dist = np.where(v >= 0, arm.hi - q, q - arm.lo)
@@ -374,7 +374,7 @@ SEED_CONFIRM = 38
 
 
 def run_confirm(workers=4):
-    """確認（36.8、事前登録）: 新しい体 5 つ（seed 38）で A と Cu を比べる."""
+    """確認（36.8、事前登録。P2c: 30 % 以上減り、硬い端が A 以下、発散 0）: 新しい体 5 つ（seed 38）で A と Cu を比べる."""
     kw = dict(seed=SEED_CONFIRM)
     rows = pool([(b, f, td, phi, s, kw) for (b, f, td, phi) in conditions() for s in ("A", "Cu")], workers)
     m = metrics(rows, "Cu")
