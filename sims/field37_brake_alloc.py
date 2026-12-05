@@ -11,7 +11,7 @@
 範囲の端の先には段階 35 の靭帯の形のストッパー（ambac_py.limits.Stopper の lig35、長さ 20°）、その先は硬い端。
 胴体は固定（番外編 10 の trunk='fixed' から自由な関節を外す）。左腕は外す（胴体が固定なので右腕と独立）。
 
-実行: python field37_brake_alloc.py [check|main|summary|sys|posthoc|confirm|ext|wrist|all]
+実行: python field37_brake_alloc.py [check|main|summary|sys|posthoc|confirm|ext|wrist|m3|all]
 """
 from __future__ import annotations
 
@@ -28,7 +28,8 @@ os.environ.setdefault("MUJOCO_GL", "disable")
 import mujoco  # noqa: E402
 
 import bangai10_trinity as B10  # noqa: E402
-from ambac_py.braking import BrakeJoint, l1_assess, l2_allocate, lookahead, whip_assess  # noqa: E402
+from ambac_py.braking import BrakeJoint, l1_assess, l2_allocate, lookahead, lookahead_engine, whip_assess  # noqa: E402
+from ambac_py.engine.mujoco import MujocoEngine  # noqa: E402
 from ambac_py.limits import Stopper  # noqa: E402
 from common import DATA, ROOT  # noqa: E402
 
@@ -175,7 +176,7 @@ def l2_weights(strat, q, v, arm):
     return np.maximum(w / w.max(), W_FLOOR)
 
 
-def run(p, f, td, phi, strat, arm=None, tc=TC, record=False, extra=False):
+def run(p, f, td, phi, strat, arm=None, tc=TC, record=False, extra=False, extra2=False, nominal=None):
     """1 回の試行. strat: 'A'（関節ごと）、'C'（L2、事前登録）、'Cu'・'Cf'（L2 の重みを替えた事後の版）."""
     arm = arm or Arm(p)
     T = T0 / f
@@ -192,7 +193,7 @@ def run(p, f, td, phi, strat, arm=None, tc=TC, record=False, extra=False):
     pen_max = np.zeros(7)              # 「止まれ」以後の、範囲の端の先への深さの最大 [rad]
     hard = np.zeros(7, bool)
     tq_st = np.zeros(7)                # ストッパーのトルクの最大 [N m]
-    l1 = l2 = pred = None
+    l1 = l2 = pred = pred2 = None
     stop_t = np.full(7, np.nan)
     rec = [] if record else None
     for k, t in enumerate(tgrid):
@@ -213,6 +214,23 @@ def run(p, f, td, phi, strat, arm=None, tc=TC, record=False, extra=False):
                                tc=tc, tol=TOL, **kw)
                 pred = dict(l1w_layer=lw.layer, la_over=la.over.tolist(),
                             la_pen_deg=np.degrees(la.pen_max).round(3).tolist())
+            if extra2 and t >= ts and pred2 is None:
+                # M3（36.15）: エンジンを回す先読み。同じモデル（lae）と、名目の体のモデル（lan、体 1〜4 だけ）
+                pol = "per_joint" if strat == "A" else "l2"
+                kw = {} if strat == "A" else dict(weights=l2_weights(strat, q, v, arm))
+                names = [j + "R" for j in JN]
+                w = MujocoEngine.attach(arm.m, d, names)
+                le = lookahead_engine(w, joints, policy=pol, td=td, tau0=tau, horizon=LA_H, ctrl_dt=1.0 / CTRL_HZ,
+                                      tc=tc, tol=TOL, **kw)
+                pred2 = dict(lae_over=le.over.tolist(), lae_pen_deg=np.degrees(le.pen_max).round(3).tolist())
+                if nominal is not None:
+                    dn = mujoco.MjData(nominal.m)
+                    dn.qpos[:], dn.qvel[:] = d.qpos, d.qvel
+                    wn = MujocoEngine.attach(nominal.m, dn, names)
+                    kwn = {} if strat == "A" else dict(weights=l2_weights(strat, q, v, nominal))
+                    ln = lookahead_engine(wn, joints_for(nominal), policy=pol, td=td, tau0=tau, horizon=LA_H,
+                                          ctrl_dt=1.0 / CTRL_HZ, tc=tc, tol=TOL, **kwn)
+                    pred2.update(lan_over=ln.over.tolist(), lan_pen_deg=np.degrees(ln.pen_max).round(3).tolist())
         elif strat == "A":
             # 関節ごと: 自分の速さだけを見る。ゲインはほかの関節を自由にしたときの慣性 1/(M^-1)_jj
             # （M の対角だと 1 kHz で不安定になる、36.5）
@@ -248,6 +266,8 @@ def run(p, f, td, phi, strat, arm=None, tc=TC, record=False, extra=False):
                stop_t=[None if np.isnan(x) else round(float(x), 4) for x in stop_t])
     if pred is not None:
         out.update(pred)
+    if pred2 is not None:
+        out.update(pred2)
     if l2 is not None:
         out["l2_layer"] = l2.layer
         out["l2_stopdist_deg"] = [None if not np.isfinite(x) else round(float(np.degrees(x)), 3) for x in l2.stop_dist]
@@ -272,7 +292,15 @@ def _one(args):
     key = (seed, b, kw.get("dt", DT_PHYS), kw.get("ctrl_hz", CTRL_HZ), kw.get("kind", "lig35"), kw.get("wd"))
     if key not in _ARMS:
         _ARMS[key] = Arm(_BODIES[seed][b], dt=key[2], ctrl_hz=key[3], kind=key[4], wd=key[5])
-    r = run(_BODIES[seed][b], f, td, phi, strat, arm=_ARMS[key], tc=kw.get("tc", TC), extra=kw.get("extra", False))
+    nominal = None
+    if kw.get("extra2") and b != 0:
+        nkey = (seed, 0) + key[2:]
+        if nkey not in _ARMS:
+            _ARMS[nkey] = Arm(_BODIES[seed][0], dt=key[2], ctrl_hz=key[3], kind=key[4], wd=key[5])
+        nominal = _ARMS[nkey]
+        nominal.reset(np.zeros(7))
+    r = run(_BODIES[seed][b], f, td, phi, strat, arm=_ARMS[key], tc=kw.get("tc", TC), extra=kw.get("extra", False),
+            extra2=kw.get("extra2", False), nominal=nominal)
     r["body"] = b
     return r
 
@@ -465,6 +493,43 @@ def run_wrist(workers=4):
     print(json.dumps(out, indent=1))
 
 
+def m3_metrics(rows):
+    """M3（36.15）の判定の値."""
+    out = {}
+    for st in ("A", "Cu"):
+        rr = [r for r in rows if r["strat"] == st]
+        act = np.array([r["over"] for r in rr])
+        d = dict(N=int(act.sum()))
+        for name in ("la", "lae"):
+            pred = np.array([r[name + "_over"] for r in rr])
+            d[name] = dict(jaccard=jaccard(pred, act), recall=float((pred & act).sum() / max(act.sum(), 1)),
+                           precision=float((pred & act).sum() / max(pred.sum(), 1)),
+                           by_joint=[jaccard(pred[:, j], act[:, j]) for j in range(7)])
+        sub = [r for r in rr if r["body"] != 0]
+        acts = np.array([r["over"] for r in sub])
+        d["N_sub"] = int(acts.sum())
+        for name in ("la", "lae", "lan"):
+            pred = np.array([r[name + "_over"] for r in sub])
+            d[name + "_sub"] = dict(jaccard=jaccard(pred, acts), recall=float((pred & acts).sum() / max(acts.sum(), 1)),
+                                    precision=float((pred & acts).sum() / max(pred.sum(), 1)))
+        out[st] = d
+    out["Q5"] = {st: bool(out[st]["N"] >= 10 and out[st]["lae"]["jaccard"] >= 0.8) for st in ("A", "Cu")}
+    out["Q6"] = {st: bool(out[st]["N_sub"] >= 10 and out[st]["lan_sub"]["jaccard"] >= 0.7) for st in ("A", "Cu")}
+    return out
+
+
+def run_m3(workers=4):
+    """M3（36.15、事前登録）: seed 39 の 160 条件で、エンジンを回す先読み（同じモデル・名目のモデル）を判定する."""
+    kw = dict(seed=SEED_EXT, extra=True, extra2=True)
+    t0 = time.time()
+    rows = pool([(b, f, td, phi, s, kw) for (b, f, td, phi) in conditions() for s in ("A", "Cu")], workers)
+    m = m3_metrics(rows)
+    keep = ("body", "f", "td", "phi", "strat", "over", "pen_deg", "la_over", "lae_over", "lan_over",
+            "la_pen_deg", "lae_pen_deg", "lan_pen_deg")
+    save("m3", dict(metrics=m, rows=[{k: r[k] for k in keep if k in r} for r in rows], sec=round(time.time() - t0, 1)))
+    print(json.dumps(m, indent=1))
+
+
 def run_summary():
     rows = json.load(open(OUTD / "main.json"))["rows"]
     out = dict(all=metrics(rows))
@@ -497,3 +562,5 @@ if __name__ == "__main__":
         run_ext(a.workers)
     if a.what == "wrist":
         run_wrist(a.workers)
+    if a.what == "m3":
+        run_m3(a.workers)
