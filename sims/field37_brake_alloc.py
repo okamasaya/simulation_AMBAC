@@ -11,7 +11,7 @@
 範囲の端の先には段階 35 の靭帯の形のストッパー（ambac_py.limits.Stopper の lig35、長さ 20°）、その先は硬い端。
 胴体は固定（番外編 10 の trunk='fixed' から自由な関節を外す）。左腕は外す（胴体が固定なので右腕と独立）。
 
-実行: python field37_brake_alloc.py [check|main|summary|sys|posthoc|confirm|all]
+実行: python field37_brake_alloc.py [check|main|summary|sys|posthoc|confirm|ext|wrist|all]
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ os.environ.setdefault("MUJOCO_GL", "disable")
 import mujoco  # noqa: E402
 
 import bangai10_trinity as B10  # noqa: E402
-from ambac_py.braking import BrakeJoint, l1_assess, l2_allocate  # noqa: E402
+from ambac_py.braking import BrakeJoint, l1_assess, l2_allocate, lookahead, whip_assess  # noqa: E402
 from ambac_py.limits import Stopper  # noqa: E402
 from common import DATA, ROOT  # noqa: E402
 
@@ -55,6 +55,9 @@ TDS = (0.02, 0.05)                # 遅れ
 PHIS = (0.3, 0.5, 0.7, 0.85)      # 「止まれ」を出す時刻（振りの時間 T に対する割合）
 N_BODY = 5                        # 名目 + 4 つの個体（番外編 10 の sample_params）
 SEED = 37
+LA_H = 0.3                        # 続き（36.11）: 先読みの長さ [s]
+SEED_EXT = 39                     # 続き（36.11）: 新しい体 5 つ
+WD_VARIANTS = dict(lig20=None, fuse20=("fuse", 20.0), lig40=("lig35", 40.0), fuse40=("fuse", 40.0))
 
 
 def bodies(n=N_BODY, seed=SEED):
@@ -89,7 +92,7 @@ def build(p):
 
 
 class Arm:
-    def __init__(self, p, dt=DT_PHYS, ctrl_hz=CTRL_HZ, kind="lig35"):
+    def __init__(self, p, dt=DT_PHYS, ctrl_hz=CTRL_HZ, kind="lig35", wd=None):
         self.p = p
         xml, self.info = build(p)
         xml = re.sub(r'timestep="[0-9.e-]+"', f'timestep="{dt:g}"', xml)
@@ -108,6 +111,11 @@ class Arm:
         self.lo = D(np.array([RANGE_R[j][0] for j in JN]))
         self.hi = D(np.array([RANGE_R[j][1] for j in JN]))
         self.kind = kind
+        # 続き（36.11）: 手首の尺屈・橈屈（wd）だけストッパーの形と長さを替える。wd = (kind, 長さ [deg])
+        self.kinds = [kind] * 7
+        self.stroke = np.full(7, STROKE)
+        if wd is not None:
+            self.kinds[6], self.stroke[6] = wd[0], D(wd[1])
 
     def mats(self):
         M = np.zeros((self.m.nv, self.m.nv))
@@ -123,8 +131,8 @@ class Arm:
         M, _ = self.mats()
         # ストッパーの寸法: 計画の始めの姿勢の質量行列の対角と、その端へ向かう動きを止める向きの上限
         I = np.diag(M)
-        self.st_hi = [Stopper(self.kind, I[i], self.tn[i], STROKE) for i in range(7)]
-        self.st_lo = [Stopper(self.kind, I[i], self.tp[i], STROKE) for i in range(7)]
+        self.st_hi = [Stopper(self.kinds[i], I[i], self.tn[i], self.stroke[i]) for i in range(7)]
+        self.st_lo = [Stopper(self.kinds[i], I[i], self.tp[i], self.stroke[i]) for i in range(7)]
         self.k_hard = 50.0 * np.maximum(self.tp, self.tn) / D(1.0)      # 硬い端: 1° で上限の 50 倍
         self.I0 = I
 
@@ -135,17 +143,17 @@ class Arm:
             ph, pl = q[i] - self.hi[i], self.lo[i] - q[i]
             if ph > 0:
                 tq[i] += self.st_hi[i].torque(ph, v[i])
-                if ph > STROKE:
-                    tq[i] -= self.k_hard[i] * (ph - STROKE) + 2 * np.sqrt(self.k_hard[i] * self.I0[i]) * max(v[i], 0)
+                if ph > self.stroke[i]:
+                    tq[i] -= self.k_hard[i] * (ph - self.stroke[i]) + 2 * np.sqrt(self.k_hard[i] * self.I0[i]) * max(v[i], 0)
             elif pl > 0:
                 tq[i] -= self.st_lo[i].torque(pl, -v[i])
-                if pl > STROKE:
-                    tq[i] += self.k_hard[i] * (pl - STROKE) + 2 * np.sqrt(self.k_hard[i] * self.I0[i]) * max(-v[i], 0)
+                if pl > self.stroke[i]:
+                    tq[i] += self.k_hard[i] * (pl - self.stroke[i]) + 2 * np.sqrt(self.k_hard[i] * self.I0[i]) * max(-v[i], 0)
         return tq
 
 
 def joints_for(arm):
-    return [BrakeJoint(j, arm.lo[i], arm.hi[i], arm.tp[i], arm.tn[i], STROKE) for i, j in enumerate(JN)]
+    return [BrakeJoint(j, arm.lo[i], arm.hi[i], arm.tp[i], arm.tn[i], arm.stroke[i]) for i, j in enumerate(JN)]
 
 
 def plan_R(T, t):
@@ -167,7 +175,7 @@ def l2_weights(strat, q, v, arm):
     return np.maximum(w / w.max(), W_FLOOR)
 
 
-def run(p, f, td, phi, strat, arm=None, tc=TC, record=False):
+def run(p, f, td, phi, strat, arm=None, tc=TC, record=False, extra=False):
     """1 回の試行. strat: 'A'（関節ごと）、'C'（L2、事前登録）、'Cu'・'Cf'（L2 の重みを替えた事後の版）."""
     arm = arm or Arm(p)
     T = T0 / f
@@ -184,7 +192,7 @@ def run(p, f, td, phi, strat, arm=None, tc=TC, record=False):
     pen_max = np.zeros(7)              # 「止まれ」以後の、範囲の端の先への深さの最大 [rad]
     hard = np.zeros(7, bool)
     tq_st = np.zeros(7)                # ストッパーのトルクの最大 [N m]
-    l1 = l2 = None
+    l1 = l2 = pred = None
     stop_t = np.full(7, np.nan)
     rec = [] if record else None
     for k, t in enumerate(tgrid):
@@ -196,6 +204,15 @@ def run(p, f, td, phi, strat, arm=None, tc=TC, record=False):
         if t < tb:
             a = QDD[k] + kp * (Q[k] - q) + kd * (QD[k] - v)
             tau = np.clip(M @ a + h, -arm.tn, arm.tp)
+            if extra and t >= ts and pred is None:
+                # 続き（36.11）: 「止まれ」の時刻の予想 2 つ。L1w（振られの項）と先読み（M・h を固定、0.3 s）
+                lw = whip_assess(joints, q, v, M, h, td)
+                pol = "per_joint" if strat == "A" else "l2"
+                kw = {} if strat == "A" else dict(weights=l2_weights(strat, q, v, arm))
+                la = lookahead(joints, q, v, M, h, policy=pol, td=td, tau0=tau, horizon=LA_H, dt=1.0 / CTRL_HZ,
+                               tc=tc, tol=TOL, **kw)
+                pred = dict(l1w_layer=lw.layer, la_over=la.over.tolist(),
+                            la_pen_deg=np.degrees(la.pen_max).round(3).tolist())
         elif strat == "A":
             # 関節ごと: 自分の速さだけを見る。ゲインはほかの関節を自由にしたときの慣性 1/(M^-1)_jj
             # （M の対角だと 1 kHz で不安定になる、36.5）
@@ -215,7 +232,7 @@ def run(p, f, td, phi, strat, arm=None, tc=TC, record=False):
                 qq = d.qpos[qR]
                 pen = np.maximum(qq - arm.hi, arm.lo - qq)
                 pen_max = np.maximum(pen_max, pen)
-                hard |= pen > STROKE
+                hard |= pen > arm.stroke
                 tq_st = np.maximum(tq_st, np.abs(ps))
         if t >= tb:
             vv = d.qvel[vR]
@@ -229,6 +246,8 @@ def run(p, f, td, phi, strat, arm=None, tc=TC, record=False):
                l1_layer=l1.layer, l1_reserve_deg=np.degrees(l1.reserve).round(3).tolist(),
                l1_v=l1_state["v"],
                stop_t=[None if np.isnan(x) else round(float(x), 4) for x in stop_t])
+    if pred is not None:
+        out.update(pred)
     if l2 is not None:
         out["l2_layer"] = l2.layer
         out["l2_stopdist_deg"] = [None if not np.isfinite(x) else round(float(np.degrees(x)), 3) for x in l2.stop_dist]
@@ -250,10 +269,10 @@ def _one(args):
     seed = kw.get("seed", SEED)
     if seed not in _BODIES:
         _BODIES[seed] = bodies(seed=seed)
-    key = (seed, b, kw.get("dt", DT_PHYS), kw.get("ctrl_hz", CTRL_HZ), kw.get("kind", "lig35"))
+    key = (seed, b, kw.get("dt", DT_PHYS), kw.get("ctrl_hz", CTRL_HZ), kw.get("kind", "lig35"), kw.get("wd"))
     if key not in _ARMS:
-        _ARMS[key] = Arm(_BODIES[seed][b], dt=key[2], ctrl_hz=key[3], kind=key[4])
-    r = run(_BODIES[seed][b], f, td, phi, strat, arm=_ARMS[key], tc=kw.get("tc", TC))
+        _ARMS[key] = Arm(_BODIES[seed][b], dt=key[2], ctrl_hz=key[3], kind=key[4], wd=key[5])
+    r = run(_BODIES[seed][b], f, td, phi, strat, arm=_ARMS[key], tc=kw.get("tc", TC), extra=kw.get("extra", False))
     r["body"] = b
     return r
 
@@ -383,6 +402,67 @@ def run_confirm(workers=4):
     print(json.dumps({k: v for k, v in m.items() if not k.startswith("by_")}, indent=1))
 
 
+def ext_metrics(rows):
+    """続き（36.11）の判定の値. 予想と、同じ止め方での実際（越えた組）の Jaccard."""
+    out = {}
+    for st in ("A", "Cu"):
+        rr = [r for r in rows if r["strat"] == st]
+        act = np.array([r["over"] for r in rr])
+        d = dict(n=len(rr), N=int(act.sum()), hard=int(np.sum([r["hard"] for r in rr])),
+                 by_joint=act.sum(0).tolist())
+        for name, pred in (("l1", [[x != "control" for x in r["l1_layer"]] for r in rr]),
+                           ("l1w", [[x != "control" for x in r["l1w_layer"]] for r in rr]),
+                           ("la", [r["la_over"] for r in rr])):
+            pred = np.array(pred)
+            d[name] = dict(jaccard=jaccard(pred, act), recall=float((pred & act).sum() / max(act.sum(), 1)),
+                           precision=float((pred & act).sum() / max(pred.sum(), 1)), by_joint=pred.sum(0).tolist())
+        out[st] = d
+    return out
+
+
+def run_ext(workers=4):
+    """続き（36.11、事前登録）: 新しい体（seed 39）で A・Cu を回し、L1・L1w・先読みの予想を判定する."""
+    kw = dict(seed=SEED_EXT, extra=True)
+    t0 = time.time()
+    rows = pool([(b, f, td, phi, s, kw) for (b, f, td, phi) in conditions() for s in ("A", "Cu")], workers)
+    m = ext_metrics(rows)
+    m["Q1"] = bool(m["A"]["N"] >= 10 and m["A"]["l1w"]["jaccard"] >= 0.7)
+    m["Q2"] = bool(m["A"]["N"] >= 10 and m["A"]["la"]["jaccard"] >= 0.8)
+    m["Q3"] = bool(m["Cu"]["N"] >= 10 and m["Cu"]["la"]["jaccard"] >= 0.8)
+    save("ext", dict(rows=rows, metrics=m, sec=round(time.time() - t0, 1)))
+    print(json.dumps({k: v for k, v in m.items()}, indent=1))
+
+
+def run_wrist(workers=4):
+    """続き（36.11、事前登録）: 手首（wd）のストッパーを替えて、2 倍の速さでの硬い端が消えるか（seed 39、A・Cu）."""
+    out, allrows = {}, {}
+    for name, wd in WD_VARIANTS.items():
+        kw = dict(seed=SEED_EXT, wd=wd)
+        rows = pool([(b, f, td, phi, s, kw) for (b, f, td, phi) in conditions() for s in ("A", "Cu")], workers)
+        allrows[name] = rows
+        res = {}
+        for st in ("A", "Cu"):
+            rr = [r for r in rows if r["strat"] == st]
+            f2 = [r for r in rr if r["f"] == 2.0]
+            hj = np.sum([r["hard"] for r in f2], 0)
+            res[st] = dict(hard_wd_f2=int(hj[6]), hard_other_f2=int(hj[:6].sum()),
+                           hard_all=int(np.sum([r["hard"] for r in rr])),
+                           wd_pen_max_f2=float(max(r["pen_deg"][6] for r in f2)),
+                           wd_over=int(sum(r["over"][6] for r in rr)))
+        out[name] = res
+    for name in WD_VARIANTS:
+        if name == "lig20":
+            continue
+        ok = {}
+        for st in ("A", "Cu"):
+            b0, v = out["lig20"][st], out[name][st]
+            ok[st] = bool(b0["hard_wd_f2"] >= 5 and v["hard_wd_f2"] <= 0.2 * b0["hard_wd_f2"]
+                          and v["hard_other_f2"] <= b0["hard_other_f2"])
+        out[name]["Q4"] = ok
+    save("wrist", dict(metrics=out, rows=allrows))
+    print(json.dumps(out, indent=1))
+
+
 def run_summary():
     rows = json.load(open(OUTD / "main.json"))["rows"]
     out = dict(all=metrics(rows))
@@ -411,3 +491,7 @@ if __name__ == "__main__":
         run_posthoc(a.workers)
     if a.what == "confirm":
         run_confirm(a.workers)
+    if a.what == "ext":
+        run_ext(a.workers)
+    if a.what == "wrist":
+        run_wrist(a.workers)
