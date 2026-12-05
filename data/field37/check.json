@@ -1,0 +1,52 @@
+{
+ "nv": 7,
+ "plan_inside": true,
+ "plan_margin_deg": {
+  "sy": 5.0,
+  "se": 78.8,
+  "sr": 60.0,
+  "el": 20.0,
+  "pr": 25.0,
+  "wf": 70.0,
+  "wd": 5.5
+ },
+ "I0": {
+  "sy": 0.6339,
+  "se": 0.5391,
+  "sr": 0.122,
+  "el": 0.1554,
+  "pr": 0.0919,
+  "wf": 0.014,
+  "wd": 0.1039
+ },
+ "tau_pos": {
+  "sy": 74.1,
+  "se": 74.1,
+  "sr": 46.8,
+  "el": 44.5,
+  "pr": 9.0,
+  "wf": 12.2,
+  "wd": 9.5
+ },
+ "tau_neg": {
+  "sy": 79.95,
+  "se": 79.95,
+  "sr": 36.4,
+  "el": 43.67,
+  "pr": 12.0,
+  "wf": 7.1,
+  "wd": 11.0
+ },
+ "sec_per_trial": 0.33,
+ "trial_check": {
+  "A": {
+   "track_err_deg": 0.405,
+   "all_stopped": true
+  },
+  "C": {
+   "track_err_deg": 0.405,
+   "all_stopped": true
+  }
+ },
+ "n_trials": 320
+}
