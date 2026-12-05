@@ -1,0 +1,62 @@
+{
+ "ambac_py": "0.0.1.dev0",
+ "uc_automail": "0.4.1a3",
+ "mujoco": "4.1.0",
+ "numpy": "2.5.3",
+ "bangai02": {
+  "n_toys": 40,
+  "n_compared": 1120,
+  "mismatches": []
+ },
+ "field30": [
+  {
+   "type": "lipm",
+   "extra": {},
+   "steps": 8900,
+   "mismatched_steps": 0,
+   "max_abs_diff": 0.0,
+   "walk_ok": true,
+   "sec": 5.3
+  },
+  {
+   "type": "uc_ekf_lin",
+   "extra": {},
+   "steps": 8900,
+   "mismatched_steps": 0,
+   "max_abs_diff": 0.0,
+   "walk_ok": true,
+   "sec": 10.3
+  },
+  {
+   "type": "uc_ukf_lin",
+   "extra": {},
+   "steps": 8900,
+   "mismatched_steps": 0,
+   "max_abs_diff": 0.0,
+   "walk_ok": true,
+   "sec": 13.1
+  },
+  {
+   "type": "uc_ekf_aug",
+   "extra": {
+    "om_scale": 0.9
+   },
+   "steps": 8900,
+   "mismatched_steps": 0,
+   "max_abs_diff": 0.0,
+   "walk_ok": true,
+   "sec": 11.0
+  },
+  {
+   "type": "uc_ukf_aug",
+   "extra": {
+    "om_scale": 0.9
+   },
+   "steps": 8900,
+   "mismatched_steps": 0,
+   "max_abs_diff": 0.0,
+   "walk_ok": true,
+   "sec": 13.2
+  }
+ ]
+}
