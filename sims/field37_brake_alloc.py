@@ -460,7 +460,8 @@ def run_wrist(workers=4):
             ok[st] = None if b0["hard_wd_f2"] < 5 else bool(v["hard_wd_f2"] <= 0.2 * b0["hard_wd_f2"]
                                                              and v["hard_other_f2"] <= b0["hard_other_f2"])
         out[name]["Q4"] = ok
-    save("wrist", dict(metrics=out, rows=allrows))
+    keep = ("body", "f", "td", "phi", "strat", "pen_deg", "hard")   # 大きくしないため、行は要る欄だけ
+    save("wrist", dict(metrics=out, rows={k: [{x: r[x] for x in keep} for r in v] for k, v in allrows.items()}))
     print(json.dumps(out, indent=1))
 
 
