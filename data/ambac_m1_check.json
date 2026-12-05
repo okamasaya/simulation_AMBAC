@@ -58,5 +58,35 @@
    "walk_ok": true,
    "sec": 13.2
   }
+ ],
+ "field36": {
+  "n_compared": 11928,
+  "mismatches": [],
+  "n_mismatch": 0
+ },
+ "field04c": [
+  {
+   "trial": 0,
+   "batch_identical": true,
+   "max_abs_dx": 0.0,
+   "chi2": 2653.3266773111045,
+   "ndf": 2570,
+   "sequential_identical": true,
+   "n_loops": 6
+  },
+  {
+   "trial": 1,
+   "batch_identical": true,
+   "max_abs_dx": 0.0,
+   "chi2": 2508.218707839025,
+   "ndf": 2570
+  },
+  {
+   "trial": 2,
+   "batch_identical": true,
+   "max_abs_dx": 0.0,
+   "chi2": 2590.9782621538407,
+   "ndf": 2570
+  }
  ]
 }

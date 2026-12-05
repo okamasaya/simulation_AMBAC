@@ -4,7 +4,11 @@
             sims/bangai02_uc_ukf.run_filter と ambac_py.models.pendulum.period_filter の出力（時間 sec を除く）が完全に一致するか
   field30 : 段階 30 の歩行を、推定器の種類ごとに 1 回ずつ回し、毎ステップの推定器の入力（c_kin、足圧中心、dt）を
             横取りして ambac_py.models.lipm の推定器にも渡し、出力（c, v）が毎ステップ完全に一致するか
-実行: python tools/ambac_m1_check.py [bangai02|field30|all] [--n 8]
+  field36 : 段階 36 の関節の表（data/field36/table.json）で、余力の式 omega_c・theta_m、ストッパーの設計と力が
+            sims/field36_beyond.py と完全に一致するか（速さ・遅れ・押し込み・速さの格子で）
+  field04c: 段階 4 の kinematic fit（sims/field04c_kinfit.kinfit・sequential）と ambac_py.calib.kinematic_fit・sequential_fit が、
+            同じ合成データで完全に一致するか（推定値・共分散・χ²・ndf）
+実行: python tools/ambac_m1_check.py [bangai02|field30|field36|field04c|all] [--n 8] [--n-kinfit 3]
 （ambac-py は pip install -e <ambac-py のクローン>、UC-AutoMaiL 0.4.1a3、MuJoCo 4.1.0）
 """
 from __future__ import annotations
@@ -103,8 +107,81 @@ def check_field30():
     return out
 
 
+def check_field36():
+    import field36_beyond as F36
+    from ambac_py import limits as LM
+    js = json.load(open(ROOT / "data" / "field36" / "table.json"))["joints"]
+    n = 0; bad = []
+    for k, v in js.items():
+        I, tau = v["I"], v["tau"]
+        for s in (F36.S_REF, np.radians(10.0), np.radians(35.0)):
+            a, b = F36.omega_c(I, tau, s), LM.omega_c(I, tau, s); n += 1
+            if a != b:
+                bad.append((k, "omega_c", s, a, b))
+        wc = F36.omega_c(I, tau)
+        for td in F36.TDS:
+            for f in (0.25, 0.5, 1.0, 1.5, 2.0, 3.0):
+                w = f * wc
+                a, b = F36.theta_m(w, I, tau, td), LM.theta_m(w, I, tau, td); n += 1
+                if a != b:
+                    bad.append((k, "theta_m", w, td, a, b))
+        for kind in F36.KINDS:
+            pa = F36.stopper_params(kind, I, tau); st = LM.Stopper(kind, I, tau, F36.S_REF); n += 1
+            if pa != st.params:
+                bad.append((k, kind, "params", pa, st.params))
+            for q in np.linspace(-0.05, 2 * F36.S_REF, 41):
+                for vv in (-3.0, 0.0, 0.5 * wc, 2 * wc):
+                    # 元の run_impact の中の式（ts）をそのまま書き写したもの
+                    p = pa; ts = 0.0
+                    if kind != "hard" and q > 0:
+                        if kind == "fuse":
+                            ts = -p["tf"] if vv > 0 else 0.0
+                        elif kind == "lin":
+                            ts = -p["k"] * q
+                        elif kind == "quad":
+                            ts = -p["k"] * q * q
+                        elif kind == "lig35":
+                            ts = -(p["k"] * q * q + p["c"] * max(vv, 0.0))
+                    n += 1
+                    if ts != st.torque(q, vv):
+                        bad.append((k, kind, float(q), vv, ts, st.torque(q, vv)))
+    print(f"  比べた値 {n}、不一致 {len(bad)}")
+    return dict(n_compared=n, mismatches=bad[:20], n_mismatch=len(bad))
+
+
+def check_field04c(n_trials):
+    import field04_calibration as F
+    import field04b_error_budget as E
+    import field04c_kinfit as K
+    from ambac_py.calib import kinematic_fit, sequential_fit
+    dt = 1 / F.FS
+    kw = dict(constraint=lambda Q, th, d: (d["gyro"][1:-1] - th[3] - K.model_rate(Q, th[:3], dt)) / K.SW,
+              constraint_pattern=lambda n: [[2 * (i + s) + c for s in (-1, 0, 1) for c in range(2)] for i in range(1, n - 1)],
+              sigma_meas=K.SQ, bounds=([0.5, 1.0, 0.3, -0.05], [15, 40, 3.0, 0.05]), x_scale=[1, 1, 0.1, 0.01], meas_key="enc")
+    out = []
+    for i in range(n_trials):
+        rng = np.random.default_rng([4242, i])         # field04c の job("rk4", i) と同じ合成データ
+        p = F.NOMINAL * np.array([rng.uniform(0.85, 1.15), rng.uniform(0.85, 1.15), rng.uniform(0.9, 1.1)])
+        raw = E.simulate(p, integ="RK4")
+        bias = rng.uniform(-F.BIAS_MAX, F.BIAS_MAX)
+        data = E.sensors(raw, rng, bias=bias)
+        a = K.kinfit(data)
+        b = kinematic_fit(data, x0=np.r_[F.NOMINAL, 0.0], **kw)
+        same = bool(np.array_equal(a["x"], b["x"]) and np.array_equal(a["cov"], b["cov"]) and a["chi2"] == b["chi2"]
+                    and a["ndf"] == b["ndf"] and a["nfev"] == b["nfev"])
+        row = dict(trial=i, batch_identical=same, max_abs_dx=float(np.max(np.abs(a["x"] - b["x"]))), chi2=a["chi2"], ndf=a["ndf"])
+        if i == 0:
+            sa = K.sequential(data); sb = sequential_fit(data, x0=np.r_[F.NOMINAL, 0.0], **kw)
+            row["sequential_identical"] = all(np.array_equal(u["x"], v["x"]) and np.array_equal(u["cov"], v["cov"]) and u["chi2"] == v["chi2"]
+                                              for u, v in zip(sa, sb))
+            row["n_loops"] = len(sa)
+        out.append(row)
+        print(f"  trial {i}: batch identical={same}" + (f", sequential identical={row['sequential_identical']}" if i == 0 else ""), flush=True)
+    return out
+
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("what", nargs="?", default="all"); ap.add_argument("--n", type=int, default=8)
+    ap = argparse.ArgumentParser(); ap.add_argument("what", nargs="?", default="all"); ap.add_argument("--n", type=int, default=8); ap.add_argument("--n-kinfit", type=int, default=3)
     a = ap.parse_args()
     import mujoco
     import uc_automail as UC
@@ -114,7 +191,13 @@ def main():
         print(f"  比べた値 {res['bangai02']['n_compared']}、不一致 {len(res['bangai02']['mismatches'])}")
     if a.what in ("field30", "all"):
         print("=== 段階 30 ==="); res["field30"] = check_field30()
+    if a.what in ("field36", "all"):
+        print("=== 段階 36 ==="); res["field36"] = check_field36()
+    if a.what in ("field04c", "all"):
+        print("=== 段階 4（kinematic fit） ==="); res["field04c"] = check_field04c(a.n_kinfit)
     out = ROOT / "data" / "ambac_m1_check.json"
+    if a.what != "all" and out.exists():      # 一部だけ回したときは、前の結果に足す
+        old = json.load(open(out)); old.update(res); res = old
     json.dump(res, open(out, "w"), indent=1, ensure_ascii=False, default=float)
     print(f"→ {out.relative_to(ROOT)}")
 
