@@ -291,8 +291,8 @@ def energy(y, p, d):
     return KE, PE
 
 
-def simulate(p, strat, T=5.0, dt=5e-4, record_every=10, nominal=None):
-    """RK4 固定刻み。指標を返す。"""
+def simulate(p, strat, T=5.0, dt=5e-4, record_every=10, nominal=None, light=False):
+    """RK4 固定刻み。指標を返す。light=True は時系列を持たず、揺れを逐次に求める（多数の条件用）。"""
     d = derived(p)
     nominal_m_eq = (NOMINAL["m_h"] + NOMINAL["m_u"] + NOMINAL["J"] / NOMINAL["r"] ** 2) if nominal is None else nominal
     y = init_state(p, d)
@@ -306,10 +306,12 @@ def simulate(p, strat, T=5.0, dt=5e-4, record_every=10, nominal=None):
     post_ph = [[] for _ in range(1)]
     still_count = np.zeros(n)
     t = 0.0
-    phs = np.zeros((steps + 1, n), np.float32)
-    ths = np.zeros((steps + 1, n), np.float32)
-    xs = np.zeros((steps + 1, n), np.float32)
+    L = 1 if light else steps + 1
+    phs = np.zeros((L, n), np.float32)
+    ths = np.zeros((L, n), np.float32)
+    xs = np.zeros((L, n), np.float32)
     phs[0] = y[:, 3]; xs[0] = y[:, 0]
+    sway_on = np.zeros(n)
     for k in range(steps):
         o = {}
         k1 = rhs(t, y, p, d, strat, nominal_m_eq, out=o)
@@ -332,14 +334,20 @@ def simulate(p, strat, T=5.0, dt=5e-4, record_every=10, nominal=None):
         newly = moving & (y[:, 4] <= 0.005)                 # 前向きの速さが初めて 0 になった時＝止まった時
         stop_t = np.where(newly, t, stop_t)
         stop_x = np.where(newly, y[:, 0], stop_x)
-        phs[k + 1] = y[:, 3]; ths[k + 1] = y[:, 2]; xs[k + 1] = y[:, 0]
+        if light:
+            win = np.isfinite(stop_t) & (t <= stop_t + 2.0 + 1e-9)
+            sway_on = np.where(win, np.maximum(sway_on, np.abs(y[:, 3])), sway_on)
+        else:
+            phs[k + 1] = y[:, 3]; ths[k + 1] = y[:, 2]; xs[k + 1] = y[:, 0]
     KE, PE = energy(y, p, d)
     Ed = y[:, 12] + y[:, 13] + y[:, 14] + y[:, 15] + y[:, 16] - y[:, 17]
     resid = (KE + PE + Ed - E0) / KE0
     # 止まったあとの上半身の揺れ（止まってから 2 s、または計算の終わりまで）
     tt = np.arange(steps + 1) * dt
     sway = np.full(n, np.nan); pitch_after = np.full(n, np.nan); x_back = np.full(n, np.nan)
-    for i in range(n):
+    if light:
+        sway = np.where(np.isfinite(stop_t) & (stop_t + 2.0 <= T), np.degrees(sway_on), np.nan)
+    for i in ([] if light else range(n)):
         if np.isnan(stop_t[i]):
             continue
         w = (tt >= stop_t[i]) & (tt <= stop_t[i] + 2.0)
