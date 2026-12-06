@@ -2,8 +2,10 @@
 title: "Testing a Cyber Formula Lifting Turn and a D-LIVE!! Monorail Landing with Physics: Stop, Catch, Don't Rotate"
 tags: [physics, simulation, python, robotics]
 published: false
-series: "AMBAC: Physical AI on a CPU"
+series: "AMBAC R&D Log: Physical AI on a CPU"
 ---
+
+> **About this series.** These articles are the R&D log behind a physical-AI toolkit I am now packaging. Each one is a proof-of-concept study run on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules that became the toolkit's draft spec) is what the toolkit is built on. The toolkit itself will get its own series once the first release is out.
 
 > A side story in the AMBAC series. Starting from Gundam's AMBAC (changing your attitude through the reaction of swinging your arms and legs), I have been asking what CPU-only simulations, with no real robot and no GPU, can tell us about physical AI ([entry article](DEVTO_URL_01)). Last time I reached the conclusion that **in a world with inertia, stopping is the key** ([previous article](DEVTO_URL_06)). All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 

@@ -2,8 +2,10 @@
 title: "How Far Can Cheap Simulation Push Against the Walls of Physical AI? AMBAC as a Test Bed — What I Did, Where Things Stand, What's Next"
 tags: [python, mujoco, robotics, machinelearning, simulation]
 published: false
-series: "AMBAC: Physical AI on a CPU"
+series: "AMBAC R&D Log: Physical AI on a CPU"
 ---
+
+> **About this series.** These articles are the R&D log behind a physical-AI toolkit I am now packaging. Each one is a proof-of-concept study run on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules that became the toolkit's draft spec) is what the toolkit is built on. The toolkit itself will get its own series once the first release is out.
 
 > Second article of the series. Motivation and big picture are in the [entry article](DEVTO_URL_01); derivations, detailed error analysis and the failure log are in the [book (Japanese)](https://github.com/okamasaya/simulation_AMBAC/tree/main/books/ambac-cpu-simulation). Code and numbers are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
