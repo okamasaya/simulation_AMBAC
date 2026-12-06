@@ -2,10 +2,10 @@
 title: "Robots Are Defined by How They Stop: Figuarts-Style Ankles, Gunpla Double-Jointed Knees and Kamen Rider Agito's Two Weapons in a Physics Simulation"
 tags: [physics, simulation, mujoco, python]
 published: false
-series: "AMBAC R&D Log: Physical AI on a CPU"
+series: "AMBAC: Physical AI on a CPU"
 ---
 
-> **About this series.** These articles are the R&D log behind a physical-AI toolkit I am now packaging. Each one is a proof-of-concept study run on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules that became the toolkit's draft spec) is what the toolkit is built on. The toolkit itself will get its own series once the first release is out.
+> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
 
 > Part of the AMBAC series. Starting from Gundam's AMBAC (changing your attitude through the reaction of swinging your arms and legs), I have been asking what CPU-only simulations, with no real robot and no GPU, can tell us about physical AI ([entry article](DEVTO_URL_01)). In the previous side story I found that the hard part of a triple axel with arms overhead is the control that **stops and holds** the arms ([previous article](DEVTO_URL_05)). All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 

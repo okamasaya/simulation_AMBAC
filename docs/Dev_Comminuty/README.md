@@ -2,12 +2,11 @@
 
 English versions of the Zenn posts (Japanese originals live in `articles/` and `books/`).
 
-**Position of the series (2026-12-06)**: articles 01–07 are the **R&D log** — proof-of-concept studies on the way to a
-packaged toolkit (ambac). Each starts with the same "About this series" note, and the dev.to series is named
-`AMBAC R&D Log: Physical AI on a CPU`. The packaged toolkit gets its **own, separate series** once its public name and
-first release are decided; those articles will be built on what this log found (stopping limits, F1–F193, the draft spec).
-Images are referenced from the repository's `images/ambac/` folder with absolute GitHub raw URLs,
-so these files can be pasted into dev.to, Qiita (English), Medium, Hashnode, etc.
+**Position of the series (2026-12-06, revised)**: the three outlets split by reader. Zenn (Japanese) = research and
+proof-of-concept stories; Qiita (Japanese) = introducing the package and how to use it; **dev.to (English) = both in one
+series** (`AMBAC: Physical AI on a CPU`): the proof-of-concept log 01–07 now, the package articles later in the same series.
+Stance until release: the package is planned for distribution and still being verified, so it is **not named** in posts;
+comments and opinions are invited. Each article starts with the same "About this series" note saying so.
 
 **English figures**: figures whose labels are Japanese have English versions `images/ambac/<name>_en.png`,
 and these articles use them (Zenn keeps the Japanese originals). Make them again with
@@ -17,7 +16,7 @@ the label translations are in `tools/figure_text_en.py`, and the tool stops if a
 **Links between articles**: written as `DEVTO_URL_01` … `DEVTO_URL_07` (the article's number). Once an
 article is published on dev.to, replace its placeholder in every file, for example
 `sed -i 's#DEVTO_URL_02#https://dev.to/<user>/<slug>#g' docs/Dev_Comminuty/0*.md`.
-All articles also carry `series: "AMBAC R&D Log: Physical AI on a CPU"`, so dev.to shows the series navigation by itself.
+All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows the series navigation by itself.
 
 | Placeholder | Article | dev.to URL |
 |---|---|---|
@@ -70,6 +69,7 @@ All articles also carry `series: "AMBAC R&D Log: Physical AI on a CPU"`, so dev.
 - 2026-12-04: dev.to rework — English-label figures (`*_en.png`, 11 figures from side stories 03–11, made by `tools/make_en_figures.py`) now used in 05–07; text brought up to December 2026 (steps up to 36, side stories up to 15, package + real-time calibrator plan, ROS2 on hold, UC-AutoMaiL 0.4.1a3 re-check) in 01, 02, 04, 05 and a short "after this article" section in 06; links to the book point to GitHub; links between articles use `DEVTO_URL_0N` placeholders; `series` added.
 - 2026-12-06: brought up to date with step 37 (sharing out the braking, docs/36) and the packaging progress (Python reference core, draft spec, golden vectors, C++ core matching within tolerance, Maya prototype) in 01, 02 and the "after this article" section of 06; F log now F1–F193. Zenn 01, 02 and 06 got the same updates (06 gained a Japanese "この記事のあと" section mirroring the English one).
 - 2026-12-06: repositioned as an R&D log toward the packaged toolkit (common "About this series" note, series renamed). The user had already fixed some links directly on dev.to; those fixes are not in this repo yet — sync them before pasting again.
+- 2026-12-06 (later): back to one dev.to series (Zenn + Qiita content in English); the note now says the toolkit is planned for release, still being verified, unnamed, and asks for comments.
 - Cross-links between posts: fill the `DEVTO_URL_0N` placeholders once the dev.to URLs are known (table above).
 
 ## Translation notes
