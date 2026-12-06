@@ -127,9 +127,19 @@ class Strategy:
                  use_motor=False で摩擦ブレーキだけ（逆向きには押せない）
     """
 
-    def __init__(self, mode, level=np.inf, a_p=None, T_on=0.0, T_off=0.0, blend=True, K_v=20.0, use_motor=True):
+    def __init__(self, mode, level=np.inf, a_p=None, T_on=0.0, T_off=0.0, blend=True, K_v=20.0, use_motor=True,
+                 waist=None):
         self.mode, self.level, self.a_p, self.T_on, self.T_off = mode, level, a_p, T_on, T_off
         self.blend, self.K_v, self.use_motor = blend, K_v, use_motor
+        self.waist = waist        # None（受け身）または Waist
+
+    def a_ref(self, t, p):
+        """計画の減速度（profile のときだけ、ほかは 0）."""
+        n = p["n"]
+        if self.mode != "profile":
+            return np.zeros(n)
+        b = lambda v: np.broadcast_to(np.asarray(v, float), (n,))
+        return profile(t, p["v0"], b(self.a_p), b(self.T_on), b(self.T_off))[1]
 
     def command(self, t, v_t, omega, p, d, nominal_m_eq):
         """モーターのトルクの指令（時計回り＝前進が正）と摩擦ブレーキの大きさの指令（≥0）."""
@@ -153,6 +163,27 @@ class Strategy:
         return tm, tb
 
 
+class Waist:
+    """段階 39：腰のサーボのトルク τ_a（受け身のばね・ダンパーの代わり。上限 tau_max で切る）.
+      τ_a = −K_a (φ − φ_r) − C_a (φ̇ − φ̇_r)
+      φ_r = κ · atan(a_ref(t + lead) / g)（後ろへ傾ける、上限 phi_max）。κ = 0 なら固めるだけ。
+    a_ref は減速の計画（制御が知っている値）。体の実際の減速度は測らない。"""
+
+    def __init__(self, K_a=1500.0, C_a=120.0, kappa=1.0, lead=0.0, tau_max=120.0, phi_max=np.radians(25.0)):
+        self.K_a, self.C_a, self.kappa, self.lead, self.tau_max, self.phi_max = K_a, C_a, kappa, lead, tau_max, phi_max
+
+    def ref(self, t, strat, p):
+        h = 1e-3
+        f = lambda tt: np.clip(self.kappa * np.arctan(strat.a_ref(tt + self.lead, p) / G), -self.phi_max, self.phi_max)
+        r0, r1 = f(t), f(t + h)
+        return r0, (r1 - r0) / h
+
+    def torque(self, t, ph, wph, strat, p):
+        pr, wr = self.ref(t, strat, p)
+        tau = -self.K_a * (ph - pr) - self.C_a * (wph - wr)
+        return np.clip(tau, -self.tau_max, self.tau_max)
+
+
 def motor_limit(tau, omega, p):
     tau = np.clip(tau, -p["tau_m"], p["tau_m"])
     lim = p["P_m"] / np.maximum(np.abs(omega), 1e-6)
@@ -161,8 +192,8 @@ def motor_limit(tau, omega, p):
 
 # ---------------------------------------------------------------- 運動方程式
 IDX = dict(x=0, z=1, th=2, ph=3, vx=4, vz=5, wth=6, wph=7, om=8, Ft=9, tb=10, tm=11,
-           Eregen=12, Ebrake=13, Eslip=14, Esusp=15, Ewaist=16, Emotor=17)
-NS = 18
+           Eregen=12, Ebrake=13, Eslip=14, Esusp=15, Ewaist=16, Emotor=17, Wpos=18, Wneg=19, Tsat=20)
+NS = 21
 
 
 def init_state(p, d):
@@ -222,7 +253,12 @@ def rhs(t, y, p, d, strat, nominal_m_eq, out=None):
     Fz_h = N - p["m_h"] * G
     Mh = ((px - x[:, None]) * fn - (pz - z[:, None]) * fx).sum(1) + p["J"] * dom  # 駆動輪の回転の反動（反時計回り）
     # 腰
-    tw = -p["k_w"] * ph - d["c_w"] * wph                     # 車体が上半身に与えるトルク
+    tw = -p["k_w"] * ph - d["c_w"] * wph                     # 車体が上半身に与えるトルク（受け身）
+    if strat.waist is not None:
+        ta = strat.waist.torque(t, ph, wph, strat, p)        # 腰のサーボ（段階 39）。受け身のばねの代わり
+        tw = ta
+    else:
+        ta = np.zeros(n)
     # 上半身：腰の位置 W = (x,z) + R(θ)(0, w_z)
     wz = p["w_z"]
     Wx, Wz = x - s * wz, z + c * wz
@@ -263,12 +299,16 @@ def rhs(t, y, p, d, strat, nominal_m_eq, out=None):
     P_motor = tm_eff * om
     dy[:, 12] = np.maximum(-P_motor, 0)                    # 回生（回収）
     dy[:, 17] = np.maximum(P_motor, 0)                     # モーターが入れた分
+    Pa = ta * wph                                          # 腰の能動の仕事率
+    dy[:, 18] = np.maximum(Pa, 0); dy[:, 19] = np.maximum(-Pa, 0)
+    if strat.waist is not None:
+        dy[:, 20] = (np.abs(ta) >= strat.waist.tau_max * 0.999).astype(float)
     dy[:, 13] = -tbr * om                                  # 摩擦ブレーキの熱
     dy[:, 14] = (fx * (v_t[:, None] - pvx)).sum(1)         # 履帯の滑りの熱
     dy[:, 15] = (-pvz * (fn - d["k_i"][:, None] * np.maximum(delta, 0))).sum(1)  # 足回りのダンパー（＋離れる瞬間）
     dy[:, 16] = d["c_w"] * wph**2                          # 腰のダンパー
     if out is not None:
-        out.update(N=N, fn=fn, s=s_sig, v_g=v_g, v_t=v_t, tw=tw, Ft=Ft, delta=delta,
+        out.update(N=N, fn=fn, s=s_sig, v_g=v_g, v_t=v_t, tw=tw, ta=ta, Ft=Ft, delta=delta,
                    cop=(fn * (px - x[:, None])).sum(1) / np.maximum(N, 1e-6))
     return dy
 
@@ -293,6 +333,8 @@ def energy(y, p, d):
 
 def simulate(p, strat, T=5.0, dt=5e-4, record_every=10, nominal=None, light=False):
     """RK4 固定刻み。指標を返す。light=True は時系列を持たず、揺れを逐次に求める（多数の条件用）。"""
+    if getattr(strat, "waist", None) is not None:        # 腰はサーボだけ（受け身のばねを外す）
+        p = dict(p); p["k_w"] = np.zeros(p["n"]); p["zeta_w"] = np.zeros(p["n"])
     d = derived(p)
     nominal_m_eq = (NOMINAL["m_h"] + NOMINAL["m_u"] + NOMINAL["J"] / NOMINAL["r"] ** 2) if nominal is None else nominal
     y = init_state(p, d)
@@ -312,6 +354,7 @@ def simulate(p, strat, T=5.0, dt=5e-4, record_every=10, nominal=None, light=Fals
     xs = np.zeros((L, n), np.float32)
     phs[0] = y[:, 3]; xs[0] = y[:, 0]
     sway_on = np.zeros(n)
+    ph_abs = np.zeros(n)
     for k in range(steps):
         o = {}
         k1 = rhs(t, y, p, d, strat, nominal_m_eq, out=o)
@@ -334,13 +377,14 @@ def simulate(p, strat, T=5.0, dt=5e-4, record_every=10, nominal=None, light=Fals
         newly = moving & (y[:, 4] <= 0.005)                 # 前向きの速さが初めて 0 になった時＝止まった時
         stop_t = np.where(newly, t, stop_t)
         stop_x = np.where(newly, y[:, 0], stop_x)
+        ph_abs = np.maximum(ph_abs, np.abs(y[:, 3]))
         if light:
             win = np.isfinite(stop_t) & (t <= stop_t + 2.0 + 1e-9)
             sway_on = np.where(win, np.maximum(sway_on, np.abs(y[:, 3])), sway_on)
         else:
             phs[k + 1] = y[:, 3]; ths[k + 1] = y[:, 2]; xs[k + 1] = y[:, 0]
     KE, PE = energy(y, p, d)
-    Ed = y[:, 12] + y[:, 13] + y[:, 14] + y[:, 15] + y[:, 16] - y[:, 17]
+    Ed = y[:, 12] + y[:, 13] + y[:, 14] + y[:, 15] + y[:, 16] - y[:, 17] - (y[:, 18] - y[:, 19])
     resid = (KE + PE + Ed - E0) / KE0
     # 止まったあとの上半身の揺れ（止まってから 2 s、または計算の終わりまで）
     tt = np.arange(steps + 1) * dt
@@ -359,7 +403,8 @@ def simulate(p, strat, T=5.0, dt=5e-4, record_every=10, nominal=None, light=Fals
                resid=resid, KE0=KE0,
                E_regen=y[:, 12] / KE0, E_brake=y[:, 13] / KE0, E_slip=y[:, 14] / KE0,
                E_susp=y[:, 15] / KE0, E_waist=y[:, 16] / KE0, E_motor_in=y[:, 17] / KE0,
-               ph_max=np.degrees(np.abs(phs).max(0)), th_min=np.degrees(m["th_min"]),
+               W_waist_pos=y[:, 18] / KE0, W_waist_neg=y[:, 19] / KE0, T_sat=y[:, 20],
+               ph_max=np.degrees(ph_abs), th_min=np.degrees(m["th_min"]),
                tipped=np.degrees(np.maximum(-m["th_min"], m["th_max"])) > 20.0,
                **{k: v for k, v in m.items() if k not in ("s_run", "th_min", "th_max")})
     out["t"] = tt; out["ph"] = phs; out["th"] = ths; out["x"] = xs
