@@ -41,7 +41,7 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 
 ## Zenn の投稿順（2026-12-04）
 
-`articles/` のファイル名の番号（`ambac-01-…` 〜 `ambac-07-…`）が、そのまま投稿の順番です。英語版の番号（01〜07）と揃えています。
+`articles/` のファイル名の番号（`ambac-01-…` 〜 `ambac-11-…`）が、そのまま投稿の順番です。英語版の番号（01〜07、08 以降は準備中）と揃えています。
 
 | 順 | Zenn（articles/） | 中身 | 投稿 |
 |---|---|---|---|
@@ -52,6 +52,10 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 | 5 | `ambac-05-bangai-triple-axel-arms.md` | 番外編：トリプルアクセルの腕 | 準備完了 |
 | 6 | `ambac-06-stopping-is-the-key.md` | 下半身と「止め方」 | 準備完了 |
 | 7 | `ambac-07-bangai-fiction-inertia.md` | 番外編：リフティングターンとモノレール着陸 | 準備完了 |
+| 8 | `ambac-08-beyond-limits.md` | 段階 36：関節の「限界の先」（余力の式・靭帯の形のストッパー） | 準備完了（英語版はまだ） |
+| 9 | `ambac-09-bangai-hammer-throw.md` | 番外編 12：ロボットのハンマー投げで 85 m | 準備完了（英語版はまだ） |
+| 10 | `ambac-10-bangai-transam-vmax.md` | 番外編 13・14：トランザムと V-MAX | 準備完了（英語版はまだ） |
+| 11 | `ambac-11-bangai-hero-landing.md` | 番外編 15：ヒーロー着地 | 準備完了（英語版はまだ） |
 
 ファイル名は Zenn の記事の slug（URL）になります。公開後に変えると URL が変わるので、公開した記事のファイル名は変えないこと。
 
@@ -77,3 +81,4 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 - Keep numbers exactly as in the Japanese originals (they come from `data/`).
 - Calibration numbers use the corrected values (docs/13): the "~2 %" bias came from the virtual robot's first-order integrator (`implicitfast`); with RK4 the per-trial scatter is 1.2–1.4 % and the bias is not significant.
 - Gundam references: *Mobile Suit Gundam* (1979), *Mobile Suit Zeta Gundam* (1985), *Gundam Century* (1981). Keep the Gundam framing as motivation; the technical content is the backbone.
+- 2026-12-06: Zenn 08–11 added (step 36 beyond limits, side story 12 hammer throw, 13–14 Trans-Am and V-MAX, 15 superhero landing; detailed, all failures F142–F180 listed). English 08–11 not written yet.
