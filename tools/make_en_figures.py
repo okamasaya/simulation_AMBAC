@@ -50,6 +50,7 @@ FIGURES = {
     "bangai11_dlive_story": ("bangai11_dlive", "cmd_story_figure"),
     "bangai11_dlive_canon": ("bangai11_dlive", "cmd_canon_figure"),
     "bangai11_dlive_post5": ("bangai11_dlive", "cmd_post5_figure"),
+    "bangai12_hammer": ("bangai12_hammer", "figure_main"),
 }
 
 CJK = re.compile(r"[　-ヿ㐀-鿿＀-￯]")
