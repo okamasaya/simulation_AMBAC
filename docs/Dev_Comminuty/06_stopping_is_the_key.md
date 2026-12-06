@@ -202,6 +202,8 @@ I kept pushing on the same question, this time to the limits and past them. Thes
 - **Layzner's V-MAX in zero g (side story 14)** ([docs/34](https://github.com/okamasaya/simulation_AMBAC/blob/main/docs/34_vmax.md)): AMBAC itself does not care about speed (the attitude change is the same at every speed). The limit is the **unplanned stop**: with a 50 ms delay the overshoot grows from 12.7° to 44.6° as speed rises. Plan the stop as well as the motion.
 - **The superhero landing (side story 15)** ([docs/35](https://github.com/okamasaya/simulation_AMBAC/blob/main/docs/35_hero_landing.md)): the height at which half of the landings succeed is 1.49 m on two feet, 0.38 m for a three-point landing that lands feet first, and below 0.25 m for the film-style knee-and-fist landing, where the wrist and kneecap fail within a few milliseconds because there is no stopping distance.
 
+- **Sharing out the braking (stage 37)** ([docs/36](https://github.com/okamasaya/simulation_AMBAC/blob/main/docs/36_brake_allocation.md)): when an arm with a saber must stop, the main enemy is the joint that is not moving by itself. Braking the shoulder hard whips the elbow past its range; sharing the braking over all joints with the mass matrix cuts elbow overshoots from 86 to 18–34, and equal weights for every joint are safer than favouring the joints nearest their end. At twice the speed, the wrist hits its hard end whatever the allocation: that is a job for structure (a long, speed-dependent "ligament" helps), not for control.
+
 Every one of them came back to the same place: **the stop, and the delay before it**.
 
 ## Next
