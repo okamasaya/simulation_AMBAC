@@ -146,15 +146,16 @@ However, the integrator's systematic error did not show up in χ². **A good fit
 ## Where things stand (December 2026)
 
 - **Stage 1 (shapes and meaning) is complete**, written up as technical reports of 87 and 159 pages (Japanese).
-- **Stage 2 (simulation field) has reached step 36.** Steps 1–17 cover space and the upper body; from step 18 on it is the lower body (walking, recovering from pushes, MPC with servo lag, a figure-style articulated ankle and toes, squats, a double-jointed knee, ligament-like stoppers, and what happens beyond the joint limits).
+- **Stage 2 (simulation field) has reached step 37.** Steps 1–17 cover space and the upper body; from step 18 on it is the lower body (walking, recovering from pushes, MPC with servo lag, a figure-style articulated ankle and toes, squats, a double-jointed knee, ligament-like stoppers, and what happens beyond the joint limits). Step 37 looks at how to share out the braking when an arm holding a weapon has to stop: which joints stop it and which ones absorb the rest.
 - **Side stories 01–15**: arms in a triple axel, inertia in fiction (a lifting turn from *Future GPX Cyber Formula*, a monorail landing from *D-LIVE!!*), Kamen Rider Agito's two weapons, a robot hammer throw past 85 m, Gundam 00's Trans-Am, Layzner's V-MAX, and the superhero landing.
-- The detailed technical report (Japanese) is now 45 pages, and the log of what did not work has grown to F1–F180. Letter papers for AI researchers (Japanese, about 5 pages each) cover three themes: the main study, the triple axel, and how to stop.
+- The detailed technical report (Japanese) is now 45 pages, and the log of what did not work has grown to F1–F193. Letter papers for AI researchers (Japanese, about 5 pages each) cover three themes: the main study, the triple axel, and how to stop.
 - My own AutoML package **UC-AutoMaiL** (0.4.1a3 on PyPI) is used for estimation (EKF/UKF) and search (simulated annealing). I re-ran every result that uses it on the latest version: no conclusion changed, only how one speed figure in step 30 is read.
+- **Packaging has started.** An engine-independent core (joint limits, sharing out the braking, look-ahead) now exists as a Python reference implementation, with an agreed interface to physics engines and MuJoCo plugged in. A draft spec (units, rejected inputs) and golden vectors check that other languages give the same answers: a C++ core matches them within tolerance on Windows, macOS and Linux. There is also a prototype for an animation tool (Maya) that colours keyframed motion by whether each joint could still be stopped.
 - **Nothing has been compared with reality yet.** Many numbers rely on assumed part values.
 
 ## What's next
 
-- **Packaging**: cut an engine-independent core out of the calculations so far (joint limits, sharing out the braking, the calibrator) and make it usable together with UC-AutoMaiL. It will be built first as a **MuJoCo plugin**.
+- **More packaging**: move the braking allocation and look-ahead into the C++ core and ship it as a **MuJoCo plugin**, usable together with UC-AutoMaiL.
 - **A real-time calibrator**: a component that keeps correcting the body's parameters from sensor readings. It moves the sequential, kinematic-fit-style calibration I have been testing to real time, and when measured values drift or the load gets high, it decides which body part absorbs it. UC-AutoMaiL 0.4.1a3's EKF takes about 54 μs per step, fast enough for 1 kHz control.
 - **ROS2 and Unity (future goal)**: I'd like to make it usable as a ROS2 node and from Unity. ROS2 is on hold because my PC is not powerful enough; it waits until I have the hardware.
 - **Side story: test the home-made simulator with a real rigid body and IMUs.** Attach two iPhone SE (3rd gen.) to a 1 m aluminum angle (20 × 20 × 2.0 mm, about 204 g) and record with phyphox. This is the first step toward checking whether the simulator matches reality.

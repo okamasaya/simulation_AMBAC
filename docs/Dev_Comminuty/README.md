@@ -63,6 +63,7 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 - 2026-11-30: done — Zenn `articles/ambac-07-bangai-fiction-inertia.md` and English `07_side_story_fiction_inertia.md` (side story 11: ν-Asurada lifting turn and the D-LIVE!! monorail landing, docs/30).
 - 2026-12-04: Zenn files renamed with order numbers (ambac-01 … ambac-07) to match the English numbering.
 - 2026-12-04: dev.to rework — English-label figures (`*_en.png`, 11 figures from side stories 03–11, made by `tools/make_en_figures.py`) now used in 05–07; text brought up to December 2026 (steps up to 36, side stories up to 15, package + real-time calibrator plan, ROS2 on hold, UC-AutoMaiL 0.4.1a3 re-check) in 01, 02, 04, 05 and a short "after this article" section in 06; links to the book point to GitHub; links between articles use `DEVTO_URL_0N` placeholders; `series` added.
+- 2026-12-06: brought up to date with step 37 (sharing out the braking, docs/36) and the packaging progress (Python reference core, draft spec, golden vectors, C++ core matching within tolerance, Maya prototype) in 01, 02 and the "after this article" section of 06; F log now F1–F193. Zenn 01, 02 and 06 got the same updates (06 gained a Japanese "この記事のあと" section mirroring the English one).
 - Cross-links between posts: fill the `DEVTO_URL_0N` placeholders once the dev.to URLs are known (table above).
 
 ## Translation notes
