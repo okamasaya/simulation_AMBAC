@@ -2,8 +2,10 @@
 title: "Does AMBAC Really Work? Testing a 1981 Sci-Fi Concept from Gundam on a 2026 PC"
 tags: [gundam, physics, robotics, simulation, mujoco]
 published: false
-series: "AMBAC: Physical AI on a CPU"
+series: "AMBAC R&D Log: Physical AI on a CPU"
 ---
+
+> **About this series.** These articles are the R&D log behind a physical-AI toolkit I am now packaging. Each one is a proof-of-concept study run on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules that became the toolkit's draft spec) is what the toolkit is built on. The toolkit itself will get its own series once the first release is out.
 
 > An unofficial science-fiction commentary by a fan. It has nothing to do with official settings or views of the works. Technical details are in the [entry article](DEVTO_URL_01) and the [book (Japanese)](https://github.com/okamasaya/simulation_AMBAC/tree/main/books/ambac-cpu-simulation). All calculations are public on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 

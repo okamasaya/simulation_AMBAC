@@ -2,8 +2,10 @@
 title: "What Makes a Triple Axel with Arms Overhead Hard? A Physics Simulation and My Own AutoML Tool Take It Apart"
 tags: [physics, simulation, mujoco, python]
 published: false
-series: "AMBAC: Physical AI on a CPU"
+series: "AMBAC R&D Log: Physical AI on a CPU"
 ---
+
+> **About this series.** These articles are the R&D log behind a physical-AI toolkit I am now packaging. Each one is a proof-of-concept study run on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules that became the toolkit's draft spec) is what the toolkit is built on. The toolkit itself will get its own series once the first release is out.
 
 > A side story in the AMBAC series. In the main series I tested AMBAC, the Gundam idea of turning your body in space by swinging your arms and legs, with nothing but CPU simulations: no real robot and no GPU ([entry article](DEVTO_URL_01)). This time I apply the same equation to **human jumping**. All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 

@@ -2,8 +2,10 @@
 title: "[Side Story] One Aluminum Bar and Two iPhones: Does My Home-Made Rigid-Body Simulator Match Reality?"
 tags: [iphone, phyphox, imu, python, mujoco]
 published: false
-series: "AMBAC: Physical AI on a CPU"
+series: "AMBAC R&D Log: Physical AI on a CPU"
 ---
+
+> **About this series.** These articles are the R&D log behind a physical-AI toolkit I am now packaging. Each one is a proof-of-concept study run on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules that became the toolkit's draft spec) is what the toolkit is built on. The toolkit itself will get its own series once the first release is out.
 
 > **This article is a draft.** The experiment has not been done yet. Theoretical predictions, the procedure and the error-budget plan are written first; measured values are left as **[not measured]**. I will fill them in and publish after measuring.
 
