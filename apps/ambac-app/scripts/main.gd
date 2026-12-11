@@ -11,6 +11,7 @@ extends Node3D
 ##   --pose bone:axis:deg,...       set several joints at start
 ##   --load-pose <json>    load a pose file after connecting
 ##   --save-pose <json>    save the pose after the first check (tests)
+##   --color rom|hold      joint ball colours: margin to the range end, or torque ratio (default)
 ##   --screenshot <png>    save one picture and quit (after the pose settles)
 
 const DEFAULT_MODEL := "res://assets/models/mannequin.glb"
@@ -30,6 +31,8 @@ var checks_done := 0
 var _check_timer: Timer
 var _checking := false
 var _check_again := false
+var _last_hold := {}
+var _color_btn: Button
 
 var _cam: Camera3D
 var _yaw := 0.15
@@ -56,6 +59,8 @@ func _ready() -> void:
 	add_child(gizmo)
 	panel.bone_selected.connect(func(b: String) -> void: gizmo.select(b))
 	var args := OS.get_cmdline_user_args()
+	judge.mode = _arg(args, "--color", "hold")
+	_update_color_btn()
 	var path := _arg(args, "--model", DEFAULT_MODEL)
 	open_model(path)
 	if skeleton and not args.has("--no-server"):
@@ -129,6 +134,7 @@ func _on_connected(hello: Dictionary) -> void:
 				bones[p[0]] = true
 		for b in bones:
 			_on_angles_changed(b, panel.targets[b])
+		panel.show_bone(panel.current_bone())
 	_check_timer.start()
 
 
@@ -198,6 +204,7 @@ func open_model_and_send(path: String) -> void:
 	open_model(path)
 	if client and client.is_open() and skeleton:
 		judge.visible = false
+		judge.clear_balls()
 		await _send_model()
 
 
@@ -226,10 +233,11 @@ func _run_checks() -> void:
 		var h: Dictionary = hd["result"]
 		model.position.y = s.get("lift", 0.0)      # set the body down on the floor, as the check does
 		judge.show_stand(s)
-		judge.show_hold(h, skeleton)
+		_last_hold = h
+		var joint_note := _paint_joints()
 		checks_done += 1
 		var w: Dictionary = h.get("worst", {})
-		_set_status("%s（重心の余裕 %+.1f cm、床に触れているもの：%s）　一番きつい関節：%s %d%%%s" % [
+		_set_status(joint_note + "%s（重心の余裕 %+.1f cm、床に触れているもの：%s）　一番きつい関節：%s %d%%%s" % [
 			"立てる" if s["standing"] else "倒れる", 100.0 * s["margin"], "、".join(s["contacts"]),
 			w.get("name", "-"), roundi(100.0 * w.get("ratio", 0.0)), "（保てない）" if not h["ok"] else ""])
 		print("AMBAC_POSE stand=%s margin=%.4f hold_ok=%s worst=%s" % [s["standing"], s["margin"], h["ok"], w.get("name", "")])
@@ -239,6 +247,39 @@ func _run_checks() -> void:
 	if _check_again:
 		_check_again = false
 		_run_checks()
+
+
+## Joint balls: torque ratio (check.hold) or margin to the range end. Returns a status prefix.
+func _paint_joints() -> String:
+	if judge.mode == "rom":
+		var m := judge.show_rom(panel.joints_by_bone, panel.targets, skeleton)
+		var tight := ""
+		var least := INF
+		for b in m:
+			if m[b]["share"] < least:
+				least = m[b]["share"]
+				tight = b
+		if tight == "":
+			return ""
+		var deg := rad_to_deg(m[tight]["margin"])
+		print("AMBAC_POSE rom_tight=%s margin_deg=%.1f share=%.3f" % [tight, deg, least])
+		return "【可動域の余裕】端に一番近い関節：%s あと %.0f°　" % [tight, deg]
+	if not _last_hold.is_empty():
+		judge.show_hold(_last_hold, skeleton)
+	return ""
+
+
+func _toggle_color() -> void:
+	judge.mode = "rom" if judge.mode == "hold" else "hold"
+	_update_color_btn()
+	if skeleton and judge.visible:
+		_paint_joints()
+		_check_timer.start()
+
+
+func _update_color_btn() -> void:
+	if _color_btn:
+		_color_btn.text = "関節の色：可動域の余裕" if judge.mode == "rom" else "関節の色：トルクの負担"
 
 
 func _on_notified(method: String, params: Dictionary) -> void:
@@ -297,6 +338,9 @@ func _build_ui() -> void:
 		btn.text = item[0]
 		btn.pressed.connect(item[1])
 		top.add_child(btn)
+	_color_btn = Button.new()
+	_color_btn.pressed.connect(_toggle_color)
+	top.add_child(_color_btn)
 	_dialog = FileDialog.new()
 	_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_dialog.use_native_dialog = true

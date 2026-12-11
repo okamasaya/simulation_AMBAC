@@ -1,5 +1,6 @@
 extends SceneTree
-## Ring-drag math of RotateGizmo and the hinge axes of RigBridge (no backend needed).
+## Ring-drag math of RotateGizmo, the hinge axes of RigBridge and the range-margin colours
+## of JudgeView (no backend needed).
 ##   godot --headless --path . --script res://tests/gizmo_test.gd
 ## Exit 0 = pass.
 
@@ -77,4 +78,17 @@ func _run() -> void:
 	g.handle_input(release)
 	var ok: bool = used and got.size() == 1 and got[0][1] == "z" and absf(rad_to_deg(got[0][2]) - 45.0) < 1.0
 	_check("drag z ring 45 -> 90 deg", ok, str(got))
+	# 4. range margin: clamped to the range, smallest share over the axes, rest-end ignored
+	var lim := {"leftLowerArm": {"y": {"lo": deg_to_rad(-145.0), "hi": 0.0}},
+		"leftUpperArm": {"x": {"lo": -1.0, "hi": 1.0}, "z": {"lo": -0.5, "hi": 2.0}}}
+	var m := JudgeView.rom_margins(lim, {"leftLowerArm": {"y": deg_to_rad(-135.0)}, "leftUpperArm": {"z": 1.9}})
+	var el: Dictionary = m["leftLowerArm"]
+	_check("rom elbow 10 deg left", absf(rad_to_deg(el["margin"]) - 10.0) < 1e-3, "%.3f" % rad_to_deg(el["margin"]))
+	_check("rom elbow share 10/145", absf(el["share"] - 10.0 / 145.0) < 1e-6)
+	_check("rom smallest share over axes", absf(m["leftUpperArm"]["share"] - 0.05) < 1e-6, "%.4f" % m["leftUpperArm"]["share"])
+	m = JudgeView.rom_margins(lim, {"leftLowerArm": {"y": deg_to_rad(-170.0)}})
+	_check("rom past end clamps to 0", m["leftLowerArm"]["margin"] == 0.0)
+	m = JudgeView.rom_margins(lim, {})
+	_check("rest end (straight elbow) is not a strain", m["leftLowerArm"]["share"] == 1.0 and m["leftUpperArm"]["share"] == 1.0)
+	_check("rom colours", JudgeView.rom_color(0.05) == JudgeView.RED and JudgeView.rom_color(0.2) == JudgeView.YELLOW and JudgeView.rom_color(0.8) == JudgeView.GREEN)
 	quit(1 if failed else 0)
