@@ -54,6 +54,22 @@ func local_rotation(bone: String, angles: Dictionary) -> Array:
 	return [q.x, q.y, q.z, q.w]
 
 
+## Hinge axes of `bone` in skeleton space, for its current parent pose and angles
+## (the intrinsic x, then y, then z of local_rotation; same as ambac_py.rig.statics.joint_axes).
+func joint_axes(bone: String, angles: Dictionary) -> Dictionary:
+	var i := skeleton.find_bone(bone)
+	if i < 0:
+		return {}
+	var p := skeleton.get_bone_parent(i)
+	var parent := Basis.IDENTITY if p < 0 else skeleton.get_bone_global_pose(p).basis.orthonormalized()
+	var rest_local := skeleton.get_bone_rest(i).basis.orthonormalized()
+	var C := facing.transposed() * skeleton.get_bone_global_rest(i).basis.orthonormalized()
+	var B := parent * rest_local * C.transposed()
+	var Rx := Basis(Vector3.RIGHT, angles.get("x", 0.0))
+	var Ry := Basis(Vector3.UP, angles.get("y", 0.0))
+	return {"x": B * Vector3.RIGHT, "y": B * Rx * Vector3.UP, "z": B * Rx * Ry * Vector3.BACK}
+
+
 ## Apply a pose.frame notification (contract §4.16) to the skeleton.
 func apply_frame(params: Dictionary) -> void:
 	var bones: Dictionary = params.get("bones", {})

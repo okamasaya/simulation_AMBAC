@@ -11,7 +11,26 @@ Godot 4 で作り、最終的にはスマホへ書き出します。
 > 作れるまでの間、simulation_AMBAC の `apps/ambac-app/` に置いています。
 > リポジトリができたら `git subtree split --prefix=apps/ambac-app` で履歴ごと移します。
 
-## いまの段階：P2（判定）
+## いまの段階：P3（仕上げ、v0.1）
+
+- **画面上で回す**：関節の近くをクリックすると選ばれ、色の輪（x 赤・y 緑・z 青）が出ます。輪をドラッグすると、その軸で回ります。右ドラッグはカメラ
+- **ポーズの保存・読み込み**：上のボタンから JSON に保存し、あとで読み込めます（形式は下）。同じボーン構成の別モデルにも読み込めます
+- **モデルを開く**：自分の glTF / GLB を開くと、物理側にも送り直します
+- **素材の出典**：同梱モデルの出典とライセンス（`assets/models/SOURCES.md`）を表示します
+
+![P3 の画面：輪で左上腕を回せる。片足で右腕を下ろすと、重心がわずかに外へ出て赤（−0.4 cm）](docs/images/p3_gizmo_pose.png)
+
+ポーズのファイル（例：[docs/sample_pose_one_leg.json](docs/sample_pose_one_leg.json)）：
+
+```json
+{"format": "ambac-pose", "version": 1, "model": "mannequin",
+ "angles": {"leftUpperLeg": {"x": -1.2217}, "spine": {"z": 0.4014}},
+ "bones":  {"leftUpperLeg": [-0.5736, 0, 0, 0.8192], "spine": [0, 0, 0.1994, 0.9799]}}
+```
+
+`angles` は関節角 [rad]（スライダーの値）、`bones` は `pose.set` と同じボーンのローカル回転 `[x,y,z,w]` です。読み込みは `angles` を使います。
+
+## P2（判定）で入ったもの
 
 - スライダーで関節を回すと、姿勢はすぐにその形になります（可動域の外は端に寄せる）。手を止めると判定が走ります
 - **立てるか**：体を床に下ろしたとき、重心（玉と下ろした線）が支えの範囲（床の線）の中なら緑、外なら赤
@@ -58,12 +77,15 @@ godot --path . -- --model C:/models/my_model.glb
 
 ```
 godot --headless --path . --script res://tests/smoke_test.gd     # 同梱モデルが読めて人型ボーンがそろうか
-godot --headless --path . --script res://tests/backend_test.gd   # バックエンドとつないで、腕が可動域の端で止まるか
+godot --headless --path . --script res://tests/gizmo_test.gd     # 輪のドラッグの角度、関節の軸
+godot --headless --path . --script res://tests/backend_test.gd   # バックエンドとつないで、可動域・立てるか・保てるか
 godot --path . -- --target leftUpperArm z -150 --screenshot out.png   # 姿勢を入れて、判定が出たら画面を保存して終了
 godot --path . -- --pose leftUpperLeg:x:-70,leftLowerLeg:x:70 --screenshot out.png   # 複数の関節
+godot --path . -- --pose ... --save-pose p.json      # 最初の判定のあとに保存
+godot --path . -- --load-pose p.json --screenshot out.png
 ```
 
-CI（`.github/workflows/ambac-app.yml`）は 1 行目を Linux で回します。2 行目は ambac-py（private）が要るので、今は手元で回します。
+CI（`.github/workflows/ambac-app.yml`）は 1〜2 行目を Linux で回します。3 行目は ambac-py（private）が要るので、今は手元で回します。
 
 ## フォルダ
 
@@ -76,14 +98,17 @@ scripts/rig_bridge.gd     Skeleton3D ⇔ 契約の形（ボーン構造、関節
 scripts/client/           AmbacClient（PC は子プロセス + WebSocket、スマホでは C ABI に差し替え）
 scripts/ui/joint_panel.gd 関節パネル
 scripts/ui/judge_view.gd  判定の表示（支えの範囲・重心・関節の玉）
+scripts/ui/rotate_gizmo.gd 関節を選んで輪で回す
+scripts/pose_file.gd      ポーズの保存・読み込み
 assets/models/            同梱モデルと SOURCES.md（出典・ライセンス）
 tools/make_mannequin.py   マネキンの生成（標準ライブラリだけ）
 tests/smoke_test.gd       読み込みの確認
 ```
 
-## 次：P3（仕上げ）
+## 次：v0.2
 
-回転ギズモ（関節を画面上でつかんで回す）、ポーズの保存・読み込み、素材の出典表示。ここまでで v0.1。
+重力ありで「手を離す」再生（腰を固定 / 自由の切替）、関節ごとの余裕のヒートマップ、2D キャラクター、IK の検討。
+その後、ambac-cpp の C ABI を GDExtension で包んで Android へ書き出します。
 
 ## ライセンス
 

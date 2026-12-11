@@ -9,6 +9,8 @@ extends Node3D
 ##   --no-server           show the model only (P0 behaviour)
 ##   --target <bone> <axis> <deg>   set one joint at start (checks, demos)
 ##   --pose bone:axis:deg,...       set several joints at start
+##   --load-pose <json>    load a pose file after connecting
+##   --save-pose <json>    save the pose after the first check (tests)
 ##   --screenshot <png>    save one picture and quit (after the pose settles)
 
 const DEFAULT_MODEL := "res://assets/models/mannequin.glb"
@@ -19,6 +21,9 @@ var bridge: RigBridge
 var client: AmbacClient
 var panel: JointPanel
 var judge: JudgeView
+var gizmo: RotateGizmo
+var model_name := ""
+var _dialog: FileDialog
 var status: Label
 var frames := 0
 var checks_done := 0
@@ -43,6 +48,13 @@ func _ready() -> void:
 	_check_timer.wait_time = 0.15      # check once the slider rests
 	_check_timer.timeout.connect(_run_checks)
 	add_child(_check_timer)
+	gizmo = RotateGizmo.new()
+	gizmo.camera = _cam
+	gizmo.angles_of = func(b: String) -> Dictionary: return panel.targets.get(b, {})
+	gizmo.bone_picked.connect(func(b: String) -> void: panel.show_bone(b))
+	gizmo.angle_dragged.connect(_on_angle_dragged)
+	add_child(gizmo)
+	panel.bone_selected.connect(func(b: String) -> void: gizmo.select(b))
 	var args := OS.get_cmdline_user_args()
 	var path := _arg(args, "--model", DEFAULT_MODEL)
 	open_model(path)
@@ -81,6 +93,8 @@ func open_model(path: String) -> void:
 		_set_status("ボーンがありません: %s" % path)
 		return
 	bridge = RigBridge.new(skeleton)
+	gizmo.bridge = bridge
+	model_name = path.get_file().get_basename()
 	var missing := ModelLoader.missing_humanoid(skeleton)
 	print("AMBAC_POSE model=%s bones=%d missing=%s" % [path, skeleton.get_bone_count(), ",".join(missing)])
 
@@ -89,21 +103,13 @@ func open_model(path: String) -> void:
 
 func _on_connected(hello: Dictionary) -> void:
 	_set_status("接続しました（%s, エンジン %s）。モデルを送っています…" % [hello.get("server_version", "?"), hello.get("engine", "?")])
-	var reply := await client.call_async("model.load", {
-		"skeleton": bridge.skeleton_json(model),
-		"options": {"root": "fixed", "floor": true, "facing": "+z"},
-	})
-	if reply.has("error"):
-		_set_status("model.load でエラー: %s" % reply["error"].get("message", ""))
+	if not await _send_model():
 		return
-	var res: Dictionary = reply["result"]
-	panel.set_joints(res["joints"])
 	await client.call_async("stream.subscribe", {"fps": 60, "fields": ["pose"]})
-	await client.call_async("sim.set_mode", {"mode": "track"})
-	await client.call_async("sim.play", {"speed": 1.0})
-	_set_status("準備できました：%s（%.1f kg、関節 %d）" % [res.get("name", ""), res.get("total_mass", 0.0), res["joints"].size()])
-	print("AMBAC_POSE connected joints=%d" % res["joints"].size())
 	var args := OS.get_cmdline_user_args()
+	var lp := _arg(args, "--load-pose", "")
+	if lp != "":
+		load_pose(lp)
 	var i := args.find("--target")
 	if i >= 0 and i + 3 < args.size():
 		var ang := {args[i + 2]: deg_to_rad(float(args[i + 3]))}
@@ -124,6 +130,75 @@ func _on_connected(hello: Dictionary) -> void:
 		for b in bones:
 			_on_angles_changed(b, panel.targets[b])
 	_check_timer.start()
+
+
+## Send the current model to the backend; true when it was accepted.
+func _send_model() -> bool:
+	var reply := await client.call_async("model.load", {
+		"skeleton": bridge.skeleton_json(model),
+		"options": {"root": "fixed", "floor": true, "facing": "+z"},
+	})
+	if reply.has("error"):
+		_set_status("model.load でエラー: %s" % reply["error"].get("message", ""))
+		return false
+	var res: Dictionary = reply["result"]
+	panel.targets.clear()
+	panel.set_joints(res["joints"])
+	gizmo.bones = PackedStringArray(panel.joints_by_bone.keys())
+	gizmo.axes_of.clear()
+	for b in panel.joints_by_bone:
+		gizmo.axes_of[b] = panel.joints_by_bone[b].keys()
+	gizmo.select(panel.current_bone())
+	await client.call_async("sim.set_mode", {"mode": "track"})
+	await client.call_async("sim.play", {"speed": 1.0})
+	_set_status("準備できました：%s（%.1f kg、関節 %d）" % [res.get("name", ""), res.get("total_mass", 0.0), res["joints"].size()])
+	print("AMBAC_POSE connected joints=%d" % res["joints"].size())
+	_check_timer.start()
+	return true
+
+
+func _on_angle_dragged(bone: String, axis: String, delta: float) -> void:
+	if not panel.targets.has(bone):
+		panel.targets[bone] = {}
+	var a: float = panel.targets[bone].get(axis, 0.0) + delta
+	panel.targets[bone][axis] = clampf(a, -PI, PI)
+	panel.show_bone(bone)
+	_on_angles_changed(bone, panel.targets[bone])
+
+
+## Every bone with joints, at the panel's angles (bones without angles go back to rest).
+func _send_all_targets() -> void:
+	var bones := {}
+	for b in panel.joints_by_bone:
+		bones[b] = bridge.local_rotation(b, panel.targets.get(b, {}))
+	var msg := await client.call_async("pose.set", {"bones": bones})
+	if msg.has("result"):
+		bridge.apply_frame(msg["result"])
+	_check_timer.start()
+
+
+func save_pose(path: String) -> void:
+	var err := PoseFile.save(path, model_name, panel.targets, bridge)
+	_set_status("ポーズを保存しました：%s" % path if err == OK else "保存できません（%d）：%s" % [err, path])
+
+
+func load_pose(path: String) -> void:
+	var r := PoseFile.load_file(path)
+	if r.has("error"):
+		_set_status(r["error"])
+		return
+	panel.targets = r["angles"]
+	panel.show_bone(panel.current_bone())
+	await _send_all_targets()
+	var note := "" if r["model"] in ["", model_name] else "（%s 用のファイル）" % r["model"]
+	_set_status("ポーズを読み込みました%s：%s" % [note, path])
+
+
+func open_model_and_send(path: String) -> void:
+	open_model(path)
+	if client and client.is_open() and skeleton:
+		judge.visible = false
+		await _send_model()
 
 
 ## Posing is still: the pose is placed at once (pose.set, clamped to the ranges),
@@ -158,6 +233,9 @@ func _run_checks() -> void:
 			"立てる" if s["standing"] else "倒れる", 100.0 * s["margin"], "、".join(s["contacts"]),
 			w.get("name", "-"), roundi(100.0 * w.get("ratio", 0.0)), "（保てない）" if not h["ok"] else ""])
 		print("AMBAC_POSE stand=%s margin=%.4f hold_ok=%s worst=%s" % [s["standing"], s["margin"], h["ok"], w.get("name", "")])
+		var sp := _arg(OS.get_cmdline_user_args(), "--save-pose", "")
+		if sp != "" and checks_done == 1:
+			save_pose(sp)
 	if _check_again:
 		_check_again = false
 		_run_checks()
@@ -212,6 +290,18 @@ func _build_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
+	var top := HBoxContainer.new()
+	root.add_child(top)
+	for item in [["モデルを開く", _ask_model], ["ポーズを保存", _ask_save], ["ポーズを読み込む", _ask_load], ["素材の出典", _show_credits]]:
+		var btn := Button.new()
+		btn.text = item[0]
+		btn.pressed.connect(item[1])
+		top.add_child(btn)
+	_dialog = FileDialog.new()
+	_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_dialog.use_native_dialog = true
+	_dialog.size = Vector2i(800, 520)
+	layer.add_child(_dialog)
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -230,6 +320,44 @@ func _build_ui() -> void:
 	bar.add_child(status)
 
 
+func _file_dialog(mode: FileDialog.FileMode, filters: PackedStringArray, done: Callable) -> void:
+	for c in _dialog.file_selected.get_connections():
+		_dialog.file_selected.disconnect(c["callable"])
+	_dialog.file_mode = mode
+	_dialog.filters = filters
+	_dialog.file_selected.connect(done, CONNECT_ONE_SHOT)
+	_dialog.popup_centered()
+
+
+func _ask_model() -> void:
+	_file_dialog(FileDialog.FILE_MODE_OPEN_FILE, ["*.glb, *.gltf ; glTF"], open_model_and_send)
+
+
+func _ask_save() -> void:
+	_file_dialog(FileDialog.FILE_MODE_SAVE_FILE, ["*.json ; ポーズ"], save_pose)
+
+
+func _ask_load() -> void:
+	_file_dialog(FileDialog.FILE_MODE_OPEN_FILE, ["*.json ; ポーズ"], load_pose)
+
+
+func _show_credits() -> void:
+	var text := FileAccess.get_file_as_string("res://assets/models/SOURCES.md")
+	if text == "":
+		text = "同梱モデル：mannequin.glb（このアプリで生成、CC0 1.0）"
+	var dlg := AcceptDialog.new()
+	dlg.title = "素材の出典とライセンス"
+	var lbl := RichTextLabel.new()
+	lbl.text = text
+	lbl.custom_minimum_size = Vector2(720, 420)
+	lbl.selection_enabled = true
+	dlg.add_child(lbl)
+	add_child(dlg)
+	dlg.confirmed.connect(dlg.queue_free)
+	dlg.canceled.connect(dlg.queue_free)
+	dlg.popup_centered()
+
+
 func _set_status(text: String) -> void:
 	if status:
 		status.text = text
@@ -245,9 +373,14 @@ func _update_camera() -> void:
 func _process(_delta: float) -> void:
 	if judge and skeleton:
 		judge.follow(skeleton)
+	if gizmo and skeleton:
+		gizmo.redraw()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if gizmo and gizmo.handle_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	# Right drag = orbit, wheel = zoom (mouse); one-finger drag = orbit (touch).
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 		_orbit(event.relative)
