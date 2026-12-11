@@ -8,7 +8,18 @@ on:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    # macOS: Godot 4.8 ships macOS as an arm64 build (no universal zip), and macos-latest is arm64.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: linux.x86_64
+            bin: Godot_v4.8-stable_linux.x86_64
+          - os: macos-latest
+            asset: macos.arm64
+            bin: Godot.app/Contents/MacOS/Godot
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: apps/ambac-app
@@ -18,14 +29,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: Get Godot
         run: |
-          curl -sSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          curl -sSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_${{ matrix.asset }}.zip"
           unzip -q /tmp/godot.zip -d /tmp/godot
-          echo "GODOT=/tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64" >> "$GITHUB_ENV"
+          echo "GODOT=/tmp/godot/${{ matrix.bin }}" >> "$GITHUB_ENV"
       - name: Mannequin is reproducible
         run: |
           python3 tools/make_mannequin.py /tmp/mannequin.glb
           cmp /tmp/mannequin.glb assets/models/mannequin.glb
       - name: Import
-        run: timeout 300 "$GODOT" --headless --path . --import || true
+        timeout-minutes: 5
+        run: |
+          "$GODOT" --headless --path . --import || true
       - name: Smoke test
-        run: timeout 120 "$GODOT" --headless --path . --script res://tests/smoke_test.gd
+        timeout-minutes: 2
+        run: |
+          "$GODOT" --headless --path . --script res://tests/smoke_test.gd
+      - name: Gizmo test
+        timeout-minutes: 2
+        run: |
+          "$GODOT" --headless --path . --script res://tests/gizmo_test.gd

@@ -5,6 +5,7 @@ extends PanelContainer
 ## target with limited torque, so going past the range shows where the body stops.
 
 signal angles_changed(bone: String, angles: Dictionary)
+signal bone_selected(bone: String)
 
 var joints_by_bone := {}     # bone -> {axis: {lo, hi}}
 var targets := {}            # bone -> {axis: rad}
@@ -42,7 +43,7 @@ func _ready() -> void:
 	reset.pressed.connect(_reset_bone)
 	box.add_child(reset)
 	var hint := Label.new()
-	hint.text = "範囲の外まで動かすと、可動域の端で止まります。床の線は支えの範囲、玉は重心と関節のきつさ（緑・黄・赤）です。"
+	hint.text = "関節の近くをクリックして選び、色の輪をドラッグして回せます（右ドラッグでカメラ）。範囲の外は可動域の端で止まります。床の線は支えの範囲、玉は重心と関節のきつさ（緑・黄・赤）です。"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.modulate = Color(1, 1, 1, 0.7)
 	box.add_child(hint)
@@ -91,6 +92,7 @@ func _on_bone_selected(_idx: int) -> void:
 		row["slider"].value = rad_to_deg(t.get(axis, 0.0))
 		_update_label(axis)
 	_hold = false
+	bone_selected.emit(b)
 
 
 func _on_slider(value: float, axis: String) -> void:
