@@ -1,5 +1,7 @@
 extends SceneTree
-## P1 check with the real backend: a target past the range stops at the range end.
+## Checks with the real backend (contract v0.2):
+## P1: a target past the range stops at the range end (dynamics, track mode).
+## P2: pose.set + check.stand on two feet / one foot / one foot leaning over it; check.hold.
 ## Needs a Python with ambac_py[server]:
 ##   godot --headless --path . --script res://tests/backend_test.gd -- --python <python>
 ## Exit 0 = pass, 1 = fail, 2 = skipped (backend not available).
@@ -58,6 +60,34 @@ func _run() -> void:
 		print("%s target %4d deg -> %6.1f deg (expect %6.1f +- 6)" % ["OK  " if ok else "FAIL", c[0], q, expect])
 		if not ok:
 			failed += 1
+	# P2 (contract v0.2): a still pose on one leg falls until the trunk leans over the foot.
+	var one := {"leftUpperLeg": {"x": deg_to_rad(-70)}, "leftLowerLeg": {"x": deg_to_rad(70)}}
+	var lean := {"spine": {"z": deg_to_rad(23)}, "chest": {"z": deg_to_rad(23)}}
+	var stand_cases := [[{}, true, "両足"], [one, false, "片足"], [lean, true, "片足＋軸足側へ傾ける"]]
+	var bones := {"leftUpperLeg": {}, "leftLowerLeg": {}, "spine": {}, "chest": {}}
+	for c in stand_cases:
+		for b in c[0]:
+			bones[b] = c[0][b]
+		var send := {}
+		for b in bones:
+			send[b] = bridge.local_rotation(b, bones[b])
+		var ps := await client.call_async("pose.set", {"bones": send})
+		var st := await client.call_async("check.stand", {"use": "target"})
+		if ps.has("error") or st.has("error"):
+			print("FAIL pose.set / check.stand: ", ps.get("error", st.get("error")))
+			failed += 1
+			continue
+		var sr: Dictionary = st["result"]
+		var ok: bool = sr["standing"] == c[1]
+		print("%s %s: standing=%s margin=%+.3f m contacts=%s" % ["OK  " if ok else "FAIL", c[2], sr["standing"], sr["margin"], sr["contacts"]])
+		if not ok:
+			failed += 1
+	var hd := await client.call_async("check.hold", {"use": "target"})
+	if hd.has("error") or not hd["result"]["ok"]:
+		print("FAIL check.hold: ", hd)
+		failed += 1
+	else:
+		print("OK   check.hold: worst %s %.0f%%" % [hd["result"]["worst"]["name"], 100.0 * hd["result"]["worst"]["ratio"]])
 	_end(client, 1 if failed else 0)
 
 

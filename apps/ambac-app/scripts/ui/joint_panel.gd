@@ -42,7 +42,7 @@ func _ready() -> void:
 	reset.pressed.connect(_reset_bone)
 	box.add_child(reset)
 	var hint := Label.new()
-	hint.text = "範囲の外まで動かすと、体は可動域の端で止まります。"
+	hint.text = "範囲の外まで動かすと、可動域の端で止まります。床の線は支えの範囲、玉は重心と関節のきつさ（緑・黄・赤）です。"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.modulate = Color(1, 1, 1, 0.7)
 	box.add_child(hint)

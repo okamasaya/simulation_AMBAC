@@ -7,7 +7,8 @@ extends Node3D
 ##   --python <path>       Python that has ambac_py installed (else $AMBAC_PYTHON / python)
 ##   --server <ws url>     use a backend that is already running
 ##   --no-server           show the model only (P0 behaviour)
-##   --target <bone> <axis> <deg>   set one joint target at start (checks, demos)
+##   --target <bone> <axis> <deg>   set one joint at start (checks, demos)
+##   --pose bone:axis:deg,...       set several joints at start
 ##   --screenshot <png>    save one picture and quit (after the pose settles)
 
 const DEFAULT_MODEL := "res://assets/models/mannequin.glb"
@@ -17,9 +18,13 @@ var skeleton: Skeleton3D
 var bridge: RigBridge
 var client: AmbacClient
 var panel: JointPanel
+var judge: JudgeView
 var status: Label
 var frames := 0
-var last_checks := {}
+var checks_done := 0
+var _check_timer: Timer
+var _checking := false
+var _check_again := false
 
 var _cam: Camera3D
 var _yaw := 0.15
@@ -31,6 +36,13 @@ var _target := Vector3(0, 0.9, 0)
 func _ready() -> void:
 	_build_stage()
 	_build_ui()
+	judge = JudgeView.new()
+	add_child(judge)
+	_check_timer = Timer.new()
+	_check_timer.one_shot = true
+	_check_timer.wait_time = 0.15      # check once the slider rests
+	_check_timer.timeout.connect(_run_checks)
+	add_child(_check_timer)
 	var args := OS.get_cmdline_user_args()
 	var path := _arg(args, "--model", DEFAULT_MODEL)
 	open_model(path)
@@ -86,7 +98,7 @@ func _on_connected(hello: Dictionary) -> void:
 		return
 	var res: Dictionary = reply["result"]
 	panel.set_joints(res["joints"])
-	await client.call_async("stream.subscribe", {"fps": 60, "fields": ["pose", "checks"]})
+	await client.call_async("stream.subscribe", {"fps": 60, "fields": ["pose"]})
 	await client.call_async("sim.set_mode", {"mode": "track"})
 	await client.call_async("sim.play", {"speed": 1.0})
 	_set_status("準備できました：%s（%.1f kg、関節 %d）" % [res.get("name", ""), res.get("total_mass", 0.0), res["joints"].size()])
@@ -98,11 +110,57 @@ func _on_connected(hello: Dictionary) -> void:
 		panel.targets[args[i + 1]] = ang
 		panel.show_bone(args[i + 1])
 		_on_angles_changed(args[i + 1], ang)
+	# more targets: --pose bone:axis:deg,bone:axis:deg,...
+	var k := args.find("--pose")
+	if k >= 0 and k + 1 < args.size():
+		var bones := {}
+		for item in args[k + 1].split(","):
+			var p := item.split(":")
+			if p.size() == 3:
+				if not panel.targets.has(p[0]):
+					panel.targets[p[0]] = {}
+				panel.targets[p[0]][p[1]] = deg_to_rad(float(p[2]))
+				bones[p[0]] = true
+		for b in bones:
+			_on_angles_changed(b, panel.targets[b])
+	_check_timer.start()
 
 
+## Posing is still: the pose is placed at once (pose.set, clamped to the ranges),
+## then the stand / hold checks run when the slider rests.
 func _on_angles_changed(bone: String, angles: Dictionary) -> void:
-	if client and client.is_open():
-		client.notify("pose.target", {"bones": {bone: bridge.local_rotation(bone, angles)}})
+	if not (client and client.is_open()):
+		return
+	client.request("pose.set", {"bones": {bone: bridge.local_rotation(bone, angles)}},
+		func(msg: Dictionary) -> void:
+			if msg.has("result"):
+				bridge.apply_frame(msg["result"]))
+	_check_timer.start()
+
+
+func _run_checks() -> void:
+	if _checking:
+		_check_again = true
+		return
+	_checking = true
+	var st := await client.call_async("check.stand", {"use": "target"})
+	var hd := await client.call_async("check.hold", {"use": "target"})
+	_checking = false
+	if st.has("result") and hd.has("result"):
+		var s: Dictionary = st["result"]
+		var h: Dictionary = hd["result"]
+		model.position.y = s.get("lift", 0.0)      # set the body down on the floor, as the check does
+		judge.show_stand(s)
+		judge.show_hold(h, skeleton)
+		checks_done += 1
+		var w: Dictionary = h.get("worst", {})
+		_set_status("%s（重心の余裕 %+.1f cm、床に触れているもの：%s）　一番きつい関節：%s %d%%%s" % [
+			"立てる" if s["standing"] else "倒れる", 100.0 * s["margin"], "、".join(s["contacts"]),
+			w.get("name", "-"), roundi(100.0 * w.get("ratio", 0.0)), "（保てない）" if not h["ok"] else ""])
+		print("AMBAC_POSE stand=%s margin=%.4f hold_ok=%s worst=%s" % [s["standing"], s["margin"], h["ok"], w.get("name", "")])
+	if _check_again:
+		_check_again = false
+		_run_checks()
 
 
 func _on_notified(method: String, params: Dictionary) -> void:
@@ -110,27 +168,10 @@ func _on_notified(method: String, params: Dictionary) -> void:
 		"pose.frame":
 			frames += 1
 			bridge.apply_frame(params)
-			# Redraw the status only when a bone changes level (reserve moves every frame).
-			var checks: Dictionary = params.get("checks", {})
-			var levels := {}
-			for b in checks:
-				levels[b] = checks[b]["level"]
-			if levels.hash() != last_checks.hash():
-				last_checks = levels
-				_show_checks(checks)
 		"sim.stopped", "log":
 			_set_status("%s: %s" % [method, params.get("message", params.get("reason", ""))])
 
 
-func _show_checks(checks: Dictionary) -> void:
-	if checks.is_empty():
-		_set_status("すべての関節が可動域の中で止まれています")
-		return
-	var parts := []
-	for b in checks:
-		var c: Dictionary = checks[b]
-		parts.append("%s %s（余裕 %.0f°）" % [b, "黄" if c["level"] == "warn" else "赤", rad_to_deg(c.get("reserve", 0.0))])
-	_set_status("可動域の端の外：" + "、".join(parts))
 
 
 # ---- stage and UI -------------------------------------------------------------------------------
@@ -201,6 +242,11 @@ func _update_camera() -> void:
 	_cam.look_at(_target)
 
 
+func _process(_delta: float) -> void:
+	if judge and skeleton:
+		judge.follow(skeleton)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	# Right drag = orbit, wheel = zoom (mouse); one-finger drag = orbit (touch).
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
@@ -229,7 +275,7 @@ func _save_screenshot_and_quit(out_path: String) -> void:
 		await get_tree().process_frame
 		if client == null and Time.get_ticks_msec() - t0 > 300:
 			break
-		if client != null and frames >= 150:
+		if client != null and checks_done >= 1 and frames >= 90:
 			break
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
