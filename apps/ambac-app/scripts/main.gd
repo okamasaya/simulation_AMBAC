@@ -209,6 +209,11 @@ func _on_connected(hello: Dictionary) -> void:
 			_on_angles_changed(b, panel.targets[b])
 		panel.show_bone(panel.current_bone())
 	_check_timer.start()
+	var lf := _arg(args, "--limits", "")
+	if lf != "":
+		var lj: Variant = JSON.parse_string(FileAccess.get_file_as_string(lf))
+		var lr := await client.call_async("limits.set", {"joints": lj if lj is Dictionary else {}})
+		print("AMBAC_POSE limits=%s %s" % [lf, lr.get("result", lr.get("error"))])
 	var pk := _arg(args, "--path-keys", "")
 	if pk != "":
 		var keys: Array = []

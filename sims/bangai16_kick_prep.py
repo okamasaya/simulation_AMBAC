@@ -58,6 +58,17 @@ LEG_KEYS = [
     ("横へ回す", dict(rightUpperLeg__x=-40, rightUpperLeg__z=-45, rightLowerLeg__x=70, rightFoot__x=0)),
     ("前に振り上げる", dict(rightUpperLeg__x=-110, rightUpperLeg__z=-5, rightLowerLeg__x=5, rightFoot__x=20)),
 ]
+# キバ（39.6）: 軽く膝を曲げて立ち、右足を左側から円を描くように頭の高さへ（左下 → 左の中ほど → 左上 → 正面の一番上）
+KIVA_START = add({}, leftUpperLeg__x=-10, rightUpperLeg__x=-10, leftLowerLeg__x=15, rightLowerLeg__x=15,
+                 leftFoot__x=-5, rightFoot__x=-5)
+def kiva_keys(top):
+    return [
+        ("左下へ", dict(rightUpperLeg__x=-30, rightUpperLeg__z=25, rightLowerLeg__x=25, rightFoot__x=10)),
+        ("左の中ほどへ", dict(rightUpperLeg__x=-60, rightUpperLeg__z=30, rightLowerLeg__x=15, rightFoot__x=15)),
+        ("左上へ", dict(rightUpperLeg__x=-90, rightUpperLeg__z=20, rightLowerLeg__x=5, rightFoot__x=20)),
+        ("頭の高さへ", dict(rightUpperLeg__x=-top, rightUpperLeg__z=0, rightLowerLeg__x=0, rightFoot__x=20)),
+    ]
+GRID_SX_KIVA = (-25, -15, -5, 5, 15)
 # 寄せ方の格子（39.2）: 左の股関節の内転 L（足首は逆に L で足裏を床に平らに）、胴の左右の傾き sz、前後の傾き sx
 GRID_L = range(0, 25, 2)
 GRID_SZ = range(-25, 1, 5)
@@ -74,9 +85,13 @@ def balance(q, L, sz, sx=None, both=True):
 
 
 class Study:
-    def __init__(self, mass=70.0, tol=0.01):
+    def __init__(self, mass=70.0, tol=0.01, hip_flex=None):
         self.rig, self.fl = make_rig(mass)
         self.tol = tol
+        if hip_flex is not None:       # 柔らかい人: 右の股関節の前への曲げの範囲を広げる [°]
+            for j in self.rig.joints:
+                if j.name == "rightUpperLeg.x":
+                    j.lo = -D(hip_flex)
 
     def stand(self, q):
         return statics.stand(self.rig, self.rig.clamp(q), floor=self.fl, tol=self.tol)
@@ -87,25 +102,25 @@ class Study:
     def min_margin(self, a, b, n=6):
         return min(r["margin"] for r in self.seg(a, b, n))
 
-    def sequence(self, shift):
-        keys = [("休め", {}), ("腰を落とす", CROUCH)]
-        prev, picks = CROUCH, []
+    def sequence(self, shift, start=CROUCH, start_name="腰を落とす", leg_keys=LEG_KEYS, grid_sx=GRID_SX):
+        keys = [("休め", {}), (start_name, start)]
+        prev, picks = start, []
         if shift:
             best = None
             for L, sz in itertools.product(GRID_L, GRID_SZ):
-                k = balance(CROUCH, L, sz)
-                # 両足のまま寄せる区間と、次に右ひざを上げた姿勢の、両方の余裕の小さい方を大きく
-                s = min(self.min_margin(CROUCH, k), self.stand(add(k, **LEG_KEYS[0][1]))["margin"])
+                k = balance(start, L, sz)
+                # 両足のまま寄せる区間と、次に右足を上げた姿勢の、両方の余裕の小さい方を大きく
+                s = min(self.min_margin(start, k), self.stand(add(k, **leg_keys[0][1]))["margin"])
                 if best is None or s > best[0]:
                     best = (s, L, sz)
-            prev = balance(CROUCH, best[1], best[2])
+            prev = balance(start, best[1], best[2])
             keys.append(("左足へ寄せる", prev))
-            picks.append({"key": "左足へ寄せる", "L": best[1], "sz": best[2], "sx": 15})
-        for name, kw in LEG_KEYS:
+            picks.append({"key": "左足へ寄せる", "L": best[1], "sz": best[2]})
+        for name, kw in leg_keys:
             k = add(prev, **kw)
             if shift:
                 best = None
-                for L, sz, sx in itertools.product(GRID_L, GRID_SZ, GRID_SX):
+                for L, sz, sx in itertools.product(GRID_L, GRID_SZ, grid_sx):
                     kk = add(balance(prev, L, sz, sx, both=False), **kw)
                     s = self.min_margin(prev, kk)
                     if best is None or s > best[0] + 1e-9:
@@ -144,8 +159,19 @@ class Study:
             out[j.name] = {"tau": tau, "limit": j.torque, "ratio": abs(tau) / j.torque}
         return out
 
-    def run(self, shift):
-        keys, picks = self.sequence(shift)
+    def foot_head(self, q):
+        """右足の一番高い点と、頭のてっぺんの、床からの高さ [m]."""
+        q = self.rig.clamp(q)
+        P = forward(self.rig, q)
+        cps = contact_points(self.rig, P)
+        low = min(p[1] for p, _, _ in cps)
+        foot = max(p[1] + 2 * r for p, r, nm in cps if nm in ("rightFoot", "rightToes")) - low
+        head = max(p[1] + 2 * r for p, r, nm in cps if nm == "head") - low
+        return foot, head
+
+    def run(self, shift, **kw):
+        keys, picks = self.sequence(shift, **kw)
+        start = kw.get("start", CROUCH)
         rows, segs = [], []
         for (n0, a), (n1, b) in zip(keys, keys[1:]):
             st = self.seg(a, b)
@@ -158,13 +184,14 @@ class Study:
                         tq[nm] = v
             segs.append({"from": n0, "to": n1, "min_margin": min(ms), "end_margin": ms[-1],
                          "margins": ms, "contacts_end": st[-1]["contacts"],
+                         "foot_head": self.foot_head(b),
                          "com": [r["com"] for r in st], "stance_worst": max(tq.items(), key=lambda kv: kv[1]["ratio"]) if tq else None})
             rows.append(st)
         first_out = next((s["to"] for s in segs if s["min_margin"] < 0), None)
         def to_left(q):   # 重心の、左の足首からの横の距離（右が負）
             q = self.rig.clamp(q)
             return self.stand(q)["com"][0] - forward(self.rig, q).P["leftFoot"][0]
-        gap0 = to_left(CROUCH)
+        gap0 = to_left(start)
         gap1 = to_left(keys[2][1] if shift else keys[1][1])
         return {"keys": [[n, {k: float(v) for k, v in sorted(q.items()) if abs(v) > 1e-12}] for n, q in keys],
                 "picks": picks, "segments": segs, "first_out": first_out,
@@ -207,6 +234,20 @@ def main(mode="run"):
             for i, (n, q) in enumerate(out[tag]["keys"]):
                 to_pose_file(n, q, POSES / f"{tag}_{i}.json")
         (OUTD / "summary.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    elif mode == "kiva":
+        out = {}
+        for tag, hip, top in (("K_std", None, 118), ("K_soft", 150, 148)):
+            st = Study(hip_flex=hip)
+            out[tag] = st.run(True, start=KIVA_START, start_name="構え", leg_keys=kiva_keys(top), grid_sx=GRID_SX_KIVA)
+            out[tag]["hip_flex_limit"] = hip or 120
+            report(tag, out[tag])
+            for sgm in out[tag]["segments"]:
+                print(f"     {sgm['to']}: 右足の高さ {sgm['foot_head'][0]:.2f} m / 頭 {sgm['foot_head'][1]:.2f} m")
+        POSES.mkdir(parents=True, exist_ok=True)
+        for tag in out:
+            for i, (n, q) in enumerate(out[tag]["keys"]):
+                to_pose_file(n, q, POSES / f"{tag}_{i}.json")
+        (OUTD / "kiva.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     elif mode == "sys":
         res = {}
         for mass, tol in ((60.0, 0.01), (80.0, 0.01), (70.0, 0.005), (70.0, 0.02)):

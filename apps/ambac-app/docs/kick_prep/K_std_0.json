@@ -1,0 +1,8 @@
+{
+  "format": "ambac-pose",
+  "version": 1,
+  "model": "mannequin",
+  "label": "休め",
+  "angles": {},
+  "bones": {}
+}
