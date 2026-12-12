@@ -78,6 +78,7 @@ godot --path . -- --model C:/models/my_model.glb
 ```
 godot --headless --path . --script res://tests/smoke_test.gd     # 同梱モデルが読めて人型ボーンがそろうか
 godot --headless --path . --script res://tests/gizmo_test.gd     # 輪のドラッグの角度、関節の軸
+godot --headless --path . --script res://tests/autorig_test.gd   # 骨組みアシスタント（骨のない像に骨を入れる）
 godot --headless --path . --script res://tests/backend_test.gd   # バックエンドとつないで、可動域・立てるか・保てるか
 godot --path . -- --target leftUpperArm z -150 --screenshot out.png   # 姿勢を入れて、判定が出たら画面を保存して終了
 godot --path . -- --pose leftUpperLeg:x:-70,leftLowerLeg:x:70 --screenshot out.png   # 複数の関節
@@ -98,6 +99,8 @@ scripts/rig_bridge.gd     Skeleton3D ⇔ 契約の形（ボーン構造、関節
 scripts/client/           AmbacClient（PC は子プロセス + WebSocket、スマホでは C ABI に差し替え）
 scripts/ui/joint_panel.gd 関節パネル
 scripts/ui/judge_view.gd  判定の表示（支えの範囲・重心・関節の玉）
+scripts/ui/rig_assistant.gd 骨組みアシスタントの画面
+scripts/auto_rig.gd       骨のないモデルに骨を入れる
 scripts/ui/rotate_gizmo.gd 関節を選んで輪で回す
 scripts/pose_file.gd      ポーズの保存・読み込み
 assets/models/            同梱モデルと SOURCES.md（出典・ライセンス）
@@ -111,10 +114,16 @@ tests/smoke_test.gd       読み込みの確認
   可動域の余裕は、休み姿勢からその端までの距離に対して残りが 10 % 未満なら赤、30 % 未満なら黄です（まっすぐのひざ・ひじは赤にしません）。
   コマンドラインでは `-- --color rom`。
 - CI で macOS（Apple Silicon）でも読み込みと輪の計算を確かめています。
+- **骨組みアシスタント**：自分で撮影した 3D モデルなど、骨のないモデルを開くと出ます。T ポーズのモデルで、頭のてっぺん・首の付け根・
+  肩・ひじ・手首・脚の付け根・ひざ・足首の 14 か所を順にクリックし、「骨を入れて保存」で GLB に保存すると、そのまま動かせます。
+  モデルは上が +Y、正面が +Z（こちら向き）で置いてください。撮影したモデルは重いので、先に Blender などでポリゴンを減らすのがおすすめです。
+
+![骨組みアシスタント：クリックした所の体の中心に印が付く](docs/images/v02_rig_assistant.png)
+![骨を入れた像をポーズさせたところ](docs/images/v02_rig_posed.png)
 
 ![可動域の余裕：左ひじを 135° 曲げると赤（あと 10°）、右手首は黄](docs/images/v02_rom_margin.png)
 
-このあと：2D キャラクター、IK の検討。重力ありで「手を離す」再生は、立ち続けるためのバランス制御が要るので後回しにしました（`docs/DEVLOG.md` の F216）。
+このあと：モデルの体積から体の各部分の重さを出す、2D キャラクター、IK の検討。重力ありで「手を離す」再生は、立ち続けるためのバランス制御が要るので後回しにしました（`docs/DEVLOG.md` の F216）。
 その後、ambac-cpp の C ABI を GDExtension で包んで Android へ書き出します。
 
 ## ライセンス
