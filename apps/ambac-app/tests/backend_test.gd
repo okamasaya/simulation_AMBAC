@@ -2,6 +2,7 @@ extends SceneTree
 ## Checks with the real backend (contract v0.2):
 ## P1: a target past the range stops at the range end (dynamics, track mode).
 ## P2: pose.set + check.stand on two feet / one foot / one foot leaning over it; check.hold.
+## v0.2: weight shift from two feet to one foot, all joints together vs the trunk first.
 ## Needs a Python with ambac_py[server]:
 ##   godot --headless --path . --script res://tests/backend_test.gd -- --python <python>
 ## Exit 0 = pass, 1 = fail, 2 = skipped (backend not available).
@@ -88,6 +89,27 @@ func _run() -> void:
 		failed += 1
 	else:
 		print("OK   check.hold: worst %s %.0f%%" % [hd["result"]["worst"]["name"], 100.0 * hd["result"]["worst"]["ratio"]])
+	# Weight shift (Next plan step 1): rest -> one leg leaning over it. Lifting the leg while the
+	# trunk is still upright leaves the body unsupported; the trunk first keeps it on its feet.
+	var shift := WeightShift.new()
+	root.add_child(shift)
+	var humanoid_of := {}
+	for b in r["result"]["bones"]:
+		if b.get("humanoid") != null:
+			humanoid_of[b["name"]] = b["humanoid"]
+	var end_pose := {}
+	end_pose.merge(one)
+	end_pose.merge(lean)
+	var falls := {}
+	for o in ["together", "upper_first"]:
+		var res := await shift.compute(client, bridge, ["leftUpperLeg", "leftLowerLeg", "spine", "chest"], {}, end_pose, 20, o, humanoid_of)
+		var sm := WeightShift.summary(res)
+		falls[o] = sm["falls"]
+		print("     path %s: %d steps, first on one foot %d, out %d, min margin %+.3f m" % [o, res.size(), sm["first_single"], sm["falls"], sm["min_margin"]])
+	var ok_path: bool = falls["together"] > 0 and falls["upper_first"] == 0
+	print("%s weight shift: together falls, trunk first stays on its feet" % ["OK  " if ok_path else "FAIL"])
+	if not ok_path:
+		failed += 1
 	_end(client, 1 if failed else 0)
 
 

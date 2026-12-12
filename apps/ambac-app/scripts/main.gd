@@ -15,6 +15,11 @@ extends Node3D
 ##   --rig-points <json>   rig assistant: landmarks {"headTop": [x, y, z], ...} instead of clicks
 ##   --rig-out <glb>       rig assistant: once all 14 are in, save here and open it (no dialog)
 ##   --mass volume|table   body part masses from the model's volume, or the average-person table
+##   --path-from <json|rest>  weight shift: start pose (a pose file, or the rest pose)
+##   --path-to <json>         weight shift: end pose; the path is computed after connecting
+##   --path-order together|upper_first|legs_first  which order to show (default: the best)
+##   --path-show <i|fall|single|end>  show this step of the path (default: the first fall, else the end)
+##   --camera <yaw>,<pitch>,<dist>  camera angles in degrees and distance (pictures)
 ##   --screenshot <png>    save one picture and quit (after the pose settles)
 
 const DEFAULT_MODEL := "res://assets/models/mannequin.glb"
@@ -28,6 +33,19 @@ var panel: JointPanel
 var judge: JudgeView
 var gizmo: RotateGizmo
 var rigger: RigAssistant
+var shift: WeightShift
+var _path_a = null               # start pose (angles) or null = not recorded (rest pose)
+var _path_b = null
+var _path_row: HBoxContainer
+var _path_slider: HSlider
+var _path_label: Label
+var _order_btn: Button
+var _path_note := ""
+var _path_busy := false
+var _path_playing := false
+var _path_runs := {}             # order -> results
+var _path_order := "together"
+var humanoid_of := {}            # bone -> humanoid name (from model.load)
 var _rig_btns: Array[Button] = []
 var model_name := ""
 var _dialog: FileDialog
@@ -67,6 +85,8 @@ func _ready() -> void:
 	gizmo.angle_dragged.connect(_on_angle_dragged)
 	add_child(gizmo)
 	panel.bone_selected.connect(func(b: String) -> void: gizmo.select(b))
+	shift = WeightShift.new()
+	add_child(shift)
 	rigger = RigAssistant.new()
 	rigger.camera = _cam
 	rigger.visible = false
@@ -78,6 +98,13 @@ func _ready() -> void:
 	mass_mode = _arg(args, "--mass", "table")
 	_update_mass_btn()
 	_update_color_btn()
+	var cam := _arg(args, "--camera", "")
+	if cam != "":
+		var c := cam.split(",")
+		_yaw = deg_to_rad(float(c[0]))
+		_pitch = deg_to_rad(float(c[1]))
+		_dist = float(c[2])
+		_update_camera()
 	var path := _arg(args, "--model", DEFAULT_MODEL)
 	open_model(path)
 	if skeleton and not args.has("--no-server"):
@@ -127,6 +154,7 @@ func open_model(path: String) -> void:
 	add_child(model)
 	model_name = path.get_file().get_basename()
 	skeleton = ModelLoader.find_skeleton(model)
+	_clear_path()
 	_show_rig_buttons(skeleton == null)
 	panel.visible = skeleton != null
 	if skeleton == null:
@@ -181,6 +209,22 @@ func _on_connected(hello: Dictionary) -> void:
 			_on_angles_changed(b, panel.targets[b])
 		panel.show_bone(panel.current_bone())
 	_check_timer.start()
+	var pt := _arg(args, "--path-to", "")
+	if pt != "":
+		var pf := _arg(args, "--path-from", "rest")
+		_path_a = {} if pf == "rest" else PoseFile.load_file(pf).get("angles", {})
+		_path_b = PoseFile.load_file(pt).get("angles", {})
+		await _run_path()
+		var show := _arg(args, "--path-show", "")
+		var sm := WeightShift.summary(shift.results)
+		var idx: int = shift.results.size() - 1
+		if show == "fall" or (show == "" and sm["first_fall"] >= 0):
+			idx = sm["first_fall"] if sm["first_fall"] >= 0 else idx
+		elif show == "single":
+			idx = sm["first_single"] if sm["first_single"] >= 0 else idx
+		elif show.is_valid_int():
+			idx = clampi(int(show), 0, shift.results.size() - 1)
+		_path_slider.value = idx
 
 
 ## Send the current model to the backend; true when it was accepted.
@@ -208,6 +252,10 @@ func _send_model() -> bool:
 	var res: Dictionary = reply["result"]
 	panel.targets.clear()
 	panel.set_joints(res["joints"])
+	humanoid_of.clear()
+	for b in res.get("bones", []):
+		if b.get("humanoid") != null:
+			humanoid_of[b["name"]] = b["humanoid"]
 	gizmo.bones = PackedStringArray(panel.joints_by_bone.keys())
 	gizmo.axes_of.clear()
 	for b in panel.joints_by_bone:
@@ -271,6 +319,125 @@ func open_model_and_send(path: String) -> void:
 		_ensure_client()
 
 
+# ---- weight shift (Next plan step 1) ------------------------------------------------------------
+
+func _record_path(which: int) -> void:
+	var ang: Dictionary = panel.targets.duplicate(true)
+	if which == 0:
+		_path_a = ang
+	else:
+		_path_b = ang
+	_set_status("%sのポーズを記録しました。%s" % ["始め" if which == 0 else "終わり",
+		"「荷重移動を見る」で間の道すじを調べます。" if _path_b != null else "次に終わりのポーズを作って「終わりに記録」を押してください。"])
+
+
+func _run_path() -> void:
+	if not (client and client.is_open() and skeleton):
+		_set_status("バックエンドにつながってから使えます。")
+		return
+	if _path_b == null:
+		_set_status("終わりのポーズを記録してください（始めを記録しなければ、休み姿勢から始めます）。")
+		return
+	if _path_busy:
+		return
+	_path_busy = true
+	_check_timer.stop()
+	_set_status("荷重移動を調べています…")
+	var a: Dictionary = _path_a if _path_a != null else {}
+	_path_runs.clear()
+	var best := ""
+	var best_key := Vector2(INF, INF)
+	var lines: Array[String] = []
+	for o in WeightShift.ORDERS:
+		var res := await shift.compute(client, bridge, panel.joints_by_bone.keys(), a, _path_b, 40, o[0], humanoid_of)
+		if res.is_empty():
+			continue
+		_path_runs[o[0]] = res
+		var sm := WeightShift.summary(res)
+		var key := Vector2(sm["falls"], -sm["min_margin"])
+		if key.x < best_key.x or (key.x == best_key.x and key.y < best_key.y):
+			best_key = key
+			best = o[0]
+		lines.append("%s：はみ出し %d/%d 歩・最小 %+.1f cm" % [o[1], sm["falls"], res.size(), 100.0 * sm["min_margin"]])
+		print("AMBAC_POSE path order=%s steps=%d first_single=%d first_fall=%d falls=%d min_margin=%.4f" % [
+			o[0], res.size(), sm["first_single"], sm["first_fall"], sm["falls"], sm["min_margin"]])
+	_path_busy = false
+	if best == "":
+		_set_status("荷重移動を調べられませんでした。")
+		return
+	_path_compare = "、".join(lines)
+	var want := _arg(OS.get_cmdline_user_args(), "--path-order", "")
+	_select_order(want if _path_runs.has(want) else best, best)
+
+
+var _path_compare := ""
+
+
+## Show one order's path (track, slider, summary). best = the order with the fewest steps out.
+func _select_order(order: String, best := "") -> void:
+	_path_order = order
+	var res: Array = _path_runs[order]
+	shift.results = res
+	shift.draw(res)
+	var sm := WeightShift.summary(res)
+	var name := ""
+	for o in WeightShift.ORDERS:
+		if o[0] == order:
+			name = o[1]
+	var single := "片足に乗るのは %d%% の所" % roundi(100.0 * res[sm["first_single"]]["t"]) if sm["first_single"] >= 0 else "最後まで両足"
+	var fall := "はみ出すのは %d%% から" % roundi(100.0 * res[sm["first_fall"]]["t"]) if sm["first_fall"] >= 0 else "最後まで支えの中"
+	_path_summary = "%s（%s、%s）。比較：%s" % [name, single, fall, _path_compare]
+	if best != "" and best == order:
+		_path_summary = "一番よいのは" + _path_summary
+	_order_btn.text = "動かし方：" + name
+	_path_row.visible = true
+	_path_slider.max_value = res.size() - 1
+	_path_slider.set_value_no_signal(0)
+	_show_path(0)
+
+
+func _next_order() -> void:
+	if _path_runs.is_empty():
+		return
+	var keys := []
+	for o in WeightShift.ORDERS:
+		if _path_runs.has(o[0]):
+			keys.append(o[0])
+	_select_order(keys[(keys.find(_path_order) + 1) % keys.size()])
+
+
+var _path_summary := ""
+
+
+func _show_path(i: int) -> void:
+	if i < 0 or i >= shift.results.size():
+		return
+	var r: Dictionary = shift.results[i]
+	_path_label.text = "%d%%" % roundi(100.0 * r["t"])
+	_path_note = "【荷重移動 %d%%：%s】\n" % [roundi(100.0 * r["t"]), _path_summary]
+	panel.targets = (r["angles"] as Dictionary).duplicate(true)
+	panel.show_bone(panel.current_bone())
+	_send_all_targets()
+
+
+func _play_path() -> void:
+	if _path_playing or shift.results.is_empty():
+		return
+	_path_playing = true
+	for i in shift.results.size():
+		_path_slider.value = i
+		await get_tree().create_timer(0.12).timeout
+	_path_playing = false
+
+
+func _clear_path() -> void:
+	if shift:
+		shift.clear()
+	if _path_row:
+		_path_row.visible = false
+	_path_note = ""
+
+
 # ---- rig assistant ------------------------------------------------------------------------------
 
 func _on_ready_to_rig() -> void:
@@ -316,6 +483,7 @@ func _show_rig_buttons(on: bool) -> void:
 func _on_angles_changed(bone: String, angles: Dictionary) -> void:
 	if not (client and client.is_open()):
 		return
+	_path_note = ""                 # the pose is no longer a step of the path
 	client.request("pose.set", {"bones": {bone: bridge.local_rotation(bone, angles)}},
 		func(msg: Dictionary) -> void:
 			if msg.has("result"):
@@ -340,7 +508,7 @@ func _run_checks() -> void:
 		var joint_note := _paint_joints()
 		checks_done += 1
 		var w: Dictionary = h.get("worst", {})
-		_set_status(joint_note + "%s（重心の余裕 %+.1f cm、床に触れているもの：%s）　一番きつい関節：%s %d%%%s" % [
+		_set_status(joint_note + _path_note + "%s（重心の余裕 %+.1f cm、床に触れているもの：%s）　一番きつい関節：%s %d%%%s" % [
 			"立てる" if s["standing"] else "倒れる", 100.0 * s["margin"], "、".join(s["contacts"]),
 			w.get("name", "-"), roundi(100.0 * w.get("ratio", 0.0)), "（保てない）" if not h["ok"] else ""])
 		print("AMBAC_POSE stand=%s margin=%.4f hold_ok=%s worst=%s" % [s["standing"], s["margin"], h["ok"], w.get("name", "")])
@@ -464,6 +632,12 @@ func _build_ui() -> void:
 		rb.visible = false
 		top.add_child(rb)
 		_rig_btns.append(rb)
+	for item in [["始めに記録", func() -> void: _record_path(0)], ["終わりに記録", func() -> void: _record_path(1)],
+			["荷重移動を見る", func() -> void: _run_path()]]:
+		var pb := Button.new()
+		pb.text = item[0]
+		pb.pressed.connect(item[1])
+		top.add_child(pb)
 	_mass_btn = Button.new()
 	_mass_btn.pressed.connect(_toggle_mass)
 	top.add_child(_mass_btn)
@@ -486,10 +660,28 @@ func _build_ui() -> void:
 	panel = JointPanel.new()
 	panel.angles_changed.connect(_on_angles_changed)
 	row.add_child(panel)
+	_path_row = HBoxContainer.new()
+	_path_row.visible = false
+	root.add_child(_path_row)
+	_order_btn = Button.new()
+	_order_btn.pressed.connect(_next_order)
+	_path_row.add_child(_order_btn)
+	var play := Button.new()
+	play.text = "再生"
+	play.pressed.connect(_play_path)
+	_path_row.add_child(play)
+	_path_slider = HSlider.new()
+	_path_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_path_slider.step = 1
+	_path_slider.value_changed.connect(func(v: float) -> void: _show_path(int(v)))
+	_path_row.add_child(_path_slider)
+	_path_label = Label.new()
+	_path_row.add_child(_path_label)
 	var bar := PanelContainer.new()
 	root.add_child(bar)
 	status = Label.new()
 	status.text = ""
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # long lines must not push the panel off
 	bar.add_child(status)
 
 
