@@ -4,7 +4,9 @@
 > 追加の予約（2026-12-11、同じく確認済み）：F216〜F217。どちらも使用。
 > 追加の予約（2026-12-12、同じく確認済み）：F218〜F219。どちらも使用。
 > 追加の予約（2026-12-12、同じく確認済み）：F220。使用。
-> F221〜F230 は番外編 16（simulation_AMBAC docs/39）で使用。次は F231。
+> F221〜F230 は番外編 16（simulation_AMBAC docs/39）で使用。
+> F231〜F235（2026-12-12 予約、simulation_AMBAC・ambac-py の main と開いている PR を確認済み）は見本の写真から姿勢を写す件で使用、記録は ambac-py spec/records/2026-12-12_F231-F235_photo_pose.md。
+> F236〜F238（2026-12-12 予約、同じく確認済み）は Windows ドラフト版で使用、下の「Windows ドラフト版」。次は F239。
 
 うまくいかなかったことも、理由と一緒に残します。
 
@@ -149,3 +151,52 @@ x 方向は交点のとおりの長さで足すようにし、線の間隔を 0.
 - `--limits <json>`：キーを再生する前に関節の範囲を変える（契約の `limits.set`）。例 `docs/kick_prep/K_soft_limits.json`（右の股関節を 150° まで）。
 - 結果と失敗（F221〜F230）は simulation_AMBAC の docs/39_kick_prep.md。
 
+
+## v0.4：見本の写真から姿勢を写す（2026-12-12、ambac-py 契約 v0.4 `pose.from_image`）
+
+- 上の「見本の写真から」で JPEG / PNG を選ぶ（コマンドラインでは `-- --photo <画像>`）。バックエンドが MediaPipe Pose で写真の人の 33 点を読み、
+  手足の向きが同じになる関節の角度を可動域の中で求めて、そのまま置く。あとは今までどおり、立てるか・保てるかの判定が出る。
+- 左上に写真を出し、読んだ点を重ねて描く（体の左は水色、右は橙、よく見えなかった点は灰色）。
+- 状態表示に、向きのずれの平均、一番ずれた手足、可動域の端で止まった関節、見えなかった手足（角度はそのまま）を出す。これを見て手で直す。
+- 写真で両足が床にあれば、モデルの両足の高さをそろえる（向きだけだと片足が浮いて倒れた、F233）。
+- 試しの写真（ヨガの戦士のポーズ II、MediaPipe の試験用画像。使用条件が分からないのでリポジトリには入れない）：
+  腕・胴は 0.1〜0.7° のずれ、股関節は既定の可動域の端（45°）で止まり脚が 5〜7° ずれる（F235）、両足で立てる（余裕 +4.4 cm）。
+  頭の横向きは浅く出る（F234）。
+- 確認：`tests/backend_test.gd` に、合成の 33 点（`tests/data/landmarks_knee_up.json`、マネキンの右ひざを上げた姿勢から作ったもの、写真なし）
+  で写すと、ひざが 70° に戻り、片足で傾けずに立つので倒れる、を足した。
+- 失敗と理由（F231〜F235）は ambac-py の spec/records/2026-12-12_F231-F235_photo_pose.md。
+- まだ：動画（コマごとに写して、前のコマから始める）、2 方向の写真、手で直した結果を写真と比べる表示。スマホでは MediaPipe をアプリ側で動かし、
+  33 点を `landmarks` で渡す（契約はそのまま使える）。
+
+## Windows ドラフト版（2026-12-12）
+
+- ユーザーの言葉：「ダウンロードして使える形のドラフト版を作り切る。とりあえず Windows 版」。
+- 形：zip 1 つ（展開して `AMBAC Pose.exe` をダブルクリック）。Python は要らない。中身は
+  Godot の書き出し（`export_presets.cfg` の "Windows Desktop"）＋ `backend/ambac-server.exe`（ambac-py の
+  バックエンドを PyInstaller で固めたもの、MediaPipe のモデル同梱でネット不要）＋ `samples/`（見本のポーズ）＋
+  `LICENSES/` ＋ `README_JA.txt`（`dist/windows/README_JA.txt`）。
+- アプリは、自分の exe の隣に `backend/ambac-server.exe` があればそれを起動する（`AmbacClient.bundled_server`）。
+  `--python` か `AMBAC_PYTHON` があれば今までどおり自分の Python を使う。
+- 作る場所：ambac-py（非公開）の `.github/workflows/windows-app.yml`。zip には非公開のバックエンドが入るので、公開リポジトリ（ここ）では作らず、
+  非公開の Actions の成果物として置く（30 日）。アプリは、ここの同じ名前のブランチ（なければ main）から取る。
+- `--smoke`：画面なしで起動して、最初の判定（と `--photo` の写し）が来たら終わる（exit 0）。CI で書き出した exe を確かめるのに使う。
+
+### F236：書き出しに使った Godot の隣に古い .pck があると、プロジェクトではなくその .pck を開いて「書き出し」た
+
+- 何が起きたか：書き出したアプリを試すために Godot 本体を `ambac-pose` という名前で .pck の隣に置き、その本体で次の書き出しをしたら、
+  .gdc が読めないエラーが並び、3 KB の空に近い .pck ができた。
+- なぜ：Godot は、自分と同じ名前の .pck が隣にあると、`--path` よりもそれを先に読む（書き出したアプリの起動の仕組み）。
+- どう直したか：書き出しは別の場所の本体で行う。CI では書き出し用と試験用の場所を分けている。
+
+### F237：固めたバックエンドが 690 MB になった
+
+- なぜ：MediaPipe が OpenCV（contrib 版、約 300 MB）と matplotlib を道連れにする。どちらも MediaPipe の「描く」部品（drawing_utils）の先頭で読み込まれるだけで、
+  バックエンドは使っていない。
+- どう直したか：PyInstaller で OpenCV・matplotlib・Pillow・sounddevice を外し、入口（`tools/windows_app/ambac_server_entry.py`）で、
+  入っていないときだけ中身のない代わりのモジュールを置く。338 MB。ライブラリ本体は変えていない。
+
+### F238：代わりのモジュールを置いたら、バックエンドが起動直後に落ちた
+
+- なぜ：`importlib.util.find_spec("matplotlib.pyplot")` は、親の `matplotlib` が `sys.modules` にあって `__spec__` を持たないと ValueError になる。
+  親を先に置いてから子を調べていた。
+- どう直したか：親の名前だけを調べて、なければ親と子をまとめて置く。Linux で固めたもので、写真から写すまで（`tools/windows_app/smoke_backend.py`）通ることを確かめた。
