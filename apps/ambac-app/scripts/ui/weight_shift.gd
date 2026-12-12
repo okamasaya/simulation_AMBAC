@@ -96,6 +96,25 @@ func compute(client: AmbacClient, bridge: RigBridge, bones: Array, a: Dictionary
 	return results
 
 
+## A path through several key poses (a motion such as "crouch, then swing the right leg round"):
+## each pair of neighbours is one leg of the path, all joints together, `steps` steps each.
+## Every result also carries `key` = the name of the key pose it is heading for.
+func compute_keys(client: AmbacClient, bridge: RigBridge, bones: Array, keys: Array, names: Array, steps := 10) -> Array:
+	var all: Array = []
+	var n := keys.size() - 1
+	for s in n:
+		var part := await compute(client, bridge, bones, keys[s], keys[s + 1], steps)
+		for i in part.size():
+			if s > 0 and i == 0:
+				continue                  # the first step of a leg is the last of the one before
+			var r: Dictionary = part[i]
+			r["t"] = (s + float(r["t"])) / n
+			r["key"] = names[s + 1] if s + 1 < names.size() else ""
+			all.append(r)
+	results = all
+	return all
+
+
 ## {first_single: index where the body is first on one foot (-1 = never), first_fall: index where
 ##  the CoM first leaves the feet (-1 = never), min_margin, min_index, falls: number of steps out}.
 static func summary(res: Array) -> Dictionary:

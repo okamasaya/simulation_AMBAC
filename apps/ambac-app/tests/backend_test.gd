@@ -110,6 +110,32 @@ func _run() -> void:
 	print("%s weight shift: together falls, trunk first stays on its feet" % ["OK  " if ok_path else "FAIL"])
 	if not ok_path:
 		failed += 1
+	# Key poses (番外編16, docs/kick_prep): crouch, then the right leg back, out and up. Lifting the
+	# foot straight away leaves the body unsupported; shifting onto the left foot first does not.
+	var kick := {}
+	for v in ["A_none", "B_shift"]:
+		var keys: Array = []
+		var names: Array = []
+		var used := {}
+		for b in humanoid_of:
+			used[b] = true
+		var i := 0
+		while FileAccess.file_exists("res://docs/kick_prep/%s_%d.json" % [v, i]):
+			var f := "res://docs/kick_prep/%s_%d.json" % [v, i]
+			var ang: Dictionary = PoseFile.load_file(f)["angles"]
+			keys.append(ang)
+			names.append(JSON.parse_string(FileAccess.get_file_as_string(f))["label"])
+			for b in ang:
+				used[b] = true
+			i += 1
+		var res := await shift.compute_keys(client, bridge, used.keys(), keys, names, 10)
+		var sm := WeightShift.summary(res)
+		kick[v] = [sm["falls"], res[sm["first_fall"]]["key"] if sm["first_fall"] >= 0 else ""]
+		print("     keys %s: %d keys, %d steps, out %d, first out at %s, min margin %+.3f m" % [v, keys.size(), res.size(), sm["falls"], kick[v][1], sm["min_margin"]])
+	var ok_kick: bool = kick["A_none"][1] == "右ひざを上げる" and kick["B_shift"][0] == 0
+	print("%s kick prep: straight away falls at the knee lift, shifting first stays on its feet" % ["OK  " if ok_kick else "FAIL"])
+	if not ok_kick:
+		failed += 1
 	_end(client, 1 if failed else 0)
 
 

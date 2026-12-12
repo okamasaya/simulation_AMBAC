@@ -1,0 +1,31 @@
+{
+  "format": "ambac-pose",
+  "version": 1,
+  "model": "mannequin",
+  "label": "前に振り上げる",
+  "angles": {
+    "leftFoot": {
+      "x": -0.3490658503988659
+    },
+    "leftLowerLeg": {
+      "x": 1.0471975511965976
+    },
+    "leftUpperLeg": {
+      "x": -0.6981317007977318
+    },
+    "rightFoot": {
+      "x": 0.3490658503988659
+    },
+    "rightLowerLeg": {
+      "x": 0.08726646259971647
+    },
+    "rightUpperLeg": {
+      "x": -1.9198621771937625,
+      "z": -0.08726646259971647
+    },
+    "spine": {
+      "x": 0.2617993877991494
+    }
+  },
+  "bones": {}
+}
