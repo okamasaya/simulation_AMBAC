@@ -4,7 +4,7 @@
 > 追加の予約（2026-12-11、同じく確認済み）：F216〜F217。どちらも使用。
 > 追加の予約（2026-12-12、同じく確認済み）：F218〜F219。どちらも使用。
 > 追加の予約（2026-12-12、同じく確認済み）：F220。使用。
-> F221〜F225 は番外編 16（simulation_AMBAC docs/39）で使用。次は F226。
+> F221〜F227 は番外編 16（simulation_AMBAC docs/39）で使用。次は F228。
 
 うまくいかなかったことも、理由と一緒に残します。
 
@@ -147,5 +147,5 @@ x 方向は交点のとおりの長さで足すようにし、線の間隔を 0.
 - オプション `--path-keys rest,a.json,b.json,...` で順に再生し、`--record <dir>` で 1 歩ごとに PNG を保存して終わる（ffmpeg で GIF / MP4 にする）。
 - 例のキー：`docs/kick_prep/`（A＝そのまま、B＝先に左足へ寄せる）。`tests/backend_test.gd` で、A は「右ひざを上げる」で外へ出て、B は最後まで立つことを確かめる。
 - `--limits <json>`：キーを再生する前に関節の範囲を変える（契約の `limits.set`）。例 `docs/kick_prep/K_soft_limits.json`（右の股関節を 150° まで）。
-- 結果と失敗（F221〜F225）は simulation_AMBAC の docs/39_kick_prep.md。
+- 結果と失敗（F221〜F227）は simulation_AMBAC の docs/39_kick_prep.md。
 
