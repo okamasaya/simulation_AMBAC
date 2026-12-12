@@ -85,6 +85,8 @@ godot --path . -- --target leftUpperArm z -150 --screenshot out.png   # 姿勢�
 godot --path . -- --pose leftUpperLeg:x:-70,leftLowerLeg:x:70 --screenshot out.png   # 複数の関節
 godot --path . -- --pose ... --save-pose p.json      # 最初の判定のあとに保存
 godot --path . -- --load-pose p.json --screenshot out.png
+godot --path . -- --path-keys rest,docs/kick_prep/B_shift_1.json,docs/kick_prep/B_shift_2.json --record frames/   # キーの列を再生して 1 歩ごとに PNG
+ffmpeg -framerate 8 -i frames/frame_%03d.png -pix_fmt yuv420p motion.mp4   # PNG を動画に
 ```
 
 CI（`.github/workflows/ambac-app.yml`）は 1〜2 行目を Linux で回します。3 行目は ambac-py（private）が要るので、今は手元で回します。

@@ -209,6 +209,28 @@ func _on_connected(hello: Dictionary) -> void:
 			_on_angles_changed(b, panel.targets[b])
 		panel.show_bone(panel.current_bone())
 	_check_timer.start()
+	var lf := _arg(args, "--limits", "")
+	if lf != "":
+		var lj: Variant = JSON.parse_string(FileAccess.get_file_as_string(lf))
+		var lr := await client.call_async("limits.set", {"joints": lj if lj is Dictionary else {}})
+		print("AMBAC_POSE limits=%s %s" % [lf, lr.get("result", lr.get("error"))])
+	var pk := _arg(args, "--path-keys", "")
+	if pk != "":
+		var keys: Array = []
+		var names: Array = []
+		for f in pk.split(","):
+			if f == "rest":
+				keys.append({})
+				names.append("休め")
+			else:
+				var r := PoseFile.load_file(f)
+				keys.append(r.get("angles", {}))
+				var j: Variant = JSON.parse_string(FileAccess.get_file_as_string(f))
+				names.append(j.get("label", f.get_file().get_basename()) if j is Dictionary else f.get_file())
+		await _run_keys(keys, names)
+		var rec := _arg(args, "--record", "")
+		if rec != "":
+			await _record_frames(rec)
 	var pt := _arg(args, "--path-to", "")
 	if pt != "":
 		var pf := _arg(args, "--path-from", "rest")
@@ -373,6 +395,51 @@ func _run_path() -> void:
 var _path_compare := ""
 
 
+## A motion through several key poses (WeightShift.compute_keys); shown with the same slider.
+func _run_keys(keys: Array, names: Array) -> void:
+	if not (client and client.is_open() and skeleton) or _path_busy:
+		return
+	_path_busy = true
+	_check_timer.stop()
+	_set_status("動きを調べています…")
+	var res := await shift.compute_keys(client, bridge, panel.joints_by_bone.keys(), keys, names, 10)
+	_path_busy = false
+	if res.is_empty():
+		_set_status("動きを調べられませんでした。")
+		return
+	_path_runs.clear()
+	_path_runs["keys"] = res
+	_path_order = "keys"
+	shift.draw(res)
+	var sm := WeightShift.summary(res)
+	var fall := "はみ出すのは「%s」から" % res[sm["first_fall"]]["key"] if sm["first_fall"] >= 0 else "最後まで支えの中"
+	_path_summary = "%s、最小の余裕 %+.1f cm" % [fall, 100.0 * sm["min_margin"]]
+	print("AMBAC_POSE keys=%d steps=%d first_single=%d first_fall=%d falls=%d min_margin=%.4f" % [
+		keys.size(), res.size(), sm["first_single"], sm["first_fall"], sm["falls"], sm["min_margin"]])
+	_order_btn.text = "動き"
+	_path_row.visible = true
+	_path_slider.max_value = res.size() - 1
+	_path_slider.set_value_no_signal(0)
+	_show_path(0)
+
+
+## Save one PNG per step of the shown path into dir (for a GIF/MP4 made with ffmpeg), then quit.
+func _record_frames(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	for i in shift.results.size():
+		var before := checks_done
+		_path_slider.value = i
+		var t0 := Time.get_ticks_msec()
+		while checks_done == before and Time.get_ticks_msec() - t0 < 5000:
+			await get_tree().process_frame
+		for k in 3:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join("frame_%03d.png" % i))
+	print("AMBAC_POSE record=%s frames=%d" % [dir, shift.results.size()])
+	get_tree().quit()
+
+
 ## Show one order's path (track, slider, summary). best = the order with the fewest steps out.
 func _select_order(order: String, best := "") -> void:
 	_path_order = order
@@ -397,7 +464,7 @@ func _select_order(order: String, best := "") -> void:
 
 
 func _next_order() -> void:
-	if _path_runs.is_empty():
+	if _path_runs.is_empty() or _path_runs.has("keys"):
 		return
 	var keys := []
 	for o in WeightShift.ORDERS:
@@ -415,6 +482,8 @@ func _show_path(i: int) -> void:
 	var r: Dictionary = shift.results[i]
 	_path_label.text = "%d%%" % roundi(100.0 * r["t"])
 	_path_note = "【荷重移動 %d%%：%s】\n" % [roundi(100.0 * r["t"]), _path_summary]
+	if r.has("key"):
+		_path_note = "【動き %d/%d「%s」へ：%s】\n" % [i, shift.results.size() - 1, r["key"], _path_summary]
 	panel.targets = (r["angles"] as Dictionary).duplicate(true)
 	panel.show_bone(panel.current_bone())
 	_send_all_targets()

@@ -229,7 +229,18 @@ def build(style, s=1.0, mass=M0, tau_mul=1.0, extra=None):
     </body>
   </worldbody>
 </mujoco>'''
+    if _NO_SOLMIX:      # MuJoCo 4.1 は solmix を読まない（F224、番外編 16 で発見）。外して動かす。数値は 4.0.1 の記録と少し違う
+        xml = xml.replace(' solmix="1e-6"', '')
     return xml
+
+
+def _mj_ver():
+    return tuple(int(x) for x in mujoco.__version__.split(".")[:2])
+
+
+_NO_SOLMIX = _mj_ver() >= (4, 1)
+if _NO_SOLMIX:
+    print(f"注意: MuJoCo {mujoco.__version__} では solmix を外して動かします。記録（data/bangai15）は MuJoCo 4.0.1 の値です（F224）", file=sys.stderr)
 
 
 JOINTS = ["lb", "hpL", "knL", "apL", "hpT", "knT", "apT", "shA", "elA", "wrA", "shB"]
@@ -458,6 +469,7 @@ def run(style, h, s=1.0, mass=M0, tau_mul=1.0, extra=None, pert=None, vx=0.0, t_
         if t_stop is not None and d.time - tc > t_stop + T_AFTER:
             break                      # 判定の窓: 重心の沈みが止まってから T_AFTER まで（そのあとのつり合いは見ない）
         # 骨・関節の圧縮 = 反力の軸の成分 + 筋の力
+        cur = {}                       # この時刻の圧縮 [kN]（trace="geom" の絵だけで使う。番外編 16）
         for p, (bc, bp, j) in bodies.items():
             if bc < 0:
                 continue
@@ -472,6 +484,7 @@ def run(style, h, s=1.0, mass=M0, tau_mul=1.0, extra=None, pert=None, vx=0.0, t_
             pkR[p] = max(pkR[p], fr / 1000); pkM[p] = max(pkM[p], fm / 1000)
             comp = fr + fm
             comp_kN = comp / 1000.0
+            cur[p] = comp_kN
             if comp_kN > pk[p]:
                 pk[p] = comp_kN; pk_t[p] = t - tc
             if first_over[p] is None and comp_kN > tol[p] * (hero.s ** 2 if extra.get("bone_scale", True) else 1.0):
@@ -511,6 +524,13 @@ def run(style, h, s=1.0, mass=M0, tau_mul=1.0, extra=None, pert=None, vx=0.0, t_
         if trace and i % 10 == 0:
             tr_rows.append(dict(t=t - tc, grf=grf, tau={j: round(tau[j]) for j in JOINTS}, q={j: float(D(d.qpos[hero.qa[j]])) for j in JOINTS},
                                 x=float(d.qpos[hero.qa["rx"]]), z=float(d.qpos[hero.qa["rz"]]), pitch=float(D(d.qpos[hero.qa["pitch"]]))))
+            if trace == "geom":        # 絵のための形（番外編 16）。計算の結果は変えない
+                cur["patella"] = fpat / 1000
+                tr_rows[-1]["load"] = dict(cur)
+                tr_rows[-1]["com"] = [float(d.subtree_com[pel][0]), float(d.subtree_com[pel][2])]
+                tr_rows[-1]["geoms"] = [[int(m.geom_type[g]), float(m.geom_size[g][0]), float(m.geom_size[g][1]), float(m.geom_size[g][2]),
+                                         [float(v) for v in d.geom_xpos[g]], [float(v) for v in d.geom_xmat[g]]]
+                                        for g in range(m.ngeom) if m.geom_bodyid[g] > 0 and m.geom_rgba[g][3] > 0 and g not in hero.floor_like]
         apz.append(float(d.qvel[hero.va["rz"]]))
         if t - tc > t_end - 0.05:
             break
