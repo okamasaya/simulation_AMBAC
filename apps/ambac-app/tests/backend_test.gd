@@ -3,7 +3,8 @@ extends SceneTree
 ## P1: a target past the range stops at the range end (dynamics, track mode).
 ## P2: pose.set + check.stand on two feet / one foot / one foot leaning over it; check.hold.
 ## v0.2: weight shift from two feet to one foot, all joints together vs the trunk first.
-## v0.4: pose.from_image with synthetic landmarks (tests/data, no photo) puts the body in the posed shape.
+## v0.4: pose.from_image with synthetic landmarks (tests/data, no photo) puts the body in the posed shape;
+##       pose.from_video with synthetic landmarks per frame judges every frame.
 ## Needs a Python with ambac_py[server]:
 ##   godot --headless --path . --script res://tests/backend_test.gd -- --python <python>
 ## Exit 0 = pass, 1 = fail, 2 = skipped (backend not available).
@@ -154,6 +155,23 @@ func _run() -> void:
 		print("     photo: ", pr.get("error"))
 	print("%s photo landmarks put the body in the posed shape" % ["OK  " if ok_photo else "FAIL"])
 	if not ok_photo:
+		failed += 1
+	# video -> poses (contract v0.4): synthetic landmarks per frame, rest -> Ryuki stance with normal ranges
+	var vd: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/data/landmarks_video_ryuki.json"))
+	var vr := await client.call_async("pose.from_video", {"landmarks": vd["frames"], "smooth": 0.3})
+	var ok_video := false
+	if vr.has("result"):
+		var vs: Dictionary = vr["result"]["summary"]
+		var vf: Array = vr["result"]["frames"]
+		# rest stands; the wide stance with the normal ranges falls (docs/39 39.9: -3.1 cm)
+		ok_video = vs["frames"] == 31 and vs["found"] == 31 and vf[0]["stand"]["standing"] \
+			and not vf[-1]["stand"]["standing"] and vs["jitter_deg"] < 2.0
+		print("     video: %d frames, falls %d, first %+.3f m, last %+.3f m, jitter %.2f deg" % [vs["frames"], vs["falls"],
+			vf[0]["stand"]["margin"], vf[-1]["stand"]["margin"], vs["jitter_deg"]])
+	else:
+		print("     video: ", vr.get("error"))
+	print("%s video landmarks: rest stands, the wide stance with normal ranges falls" % ["OK  " if ok_video else "FAIL"])
+	if not ok_video:
 		failed += 1
 	_end(client, 1 if failed else 0)
 

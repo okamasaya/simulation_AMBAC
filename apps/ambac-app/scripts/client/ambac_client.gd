@@ -102,7 +102,7 @@ func _process(_delta: float) -> void:
 		_mutex.unlock()
 		if u != "" and u != url:
 			url = u
-			_ws.inbound_buffer_size = 1 << 22
+			_ws.inbound_buffer_size = 1 << 26   # pose.from_video sends every frame with a thumbnail
 			_ws.outbound_buffer_size = 1 << 20
 			var err := _ws.connect_to_url(url)
 			if err != OK:

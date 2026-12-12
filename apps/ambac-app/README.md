@@ -147,6 +147,9 @@ Python なしで動く zip を、ambac-py（非公開）の GitHub Actions「win
   コマンドラインでは `-- --photo <画像>`。バックエンドに `pip install "ambac-py[photo]"`（ambac-py の約束 v0.4 以降）が要ります。
   Linux では `apt install libegl1 libgles2` も要ります。初回は MediaPipe のモデルファイル（9 MB）を取りに行きます。
   1 枚の写真なので、奥行き・隠れた手足・腕のねじれは読めません（`docs/DEVLOG.md` の v0.4）。
+- **見本の動画から**（v0.4）：動画を選ぶと、1 秒に 10 コマずつ姿勢を写し、コマごとに「立てるか」を判定します。下の「動画」の
+  再生バーでコマを動かせます（左上に動画のコマ）。点の揺れは前後 0.3 秒でならします。1 コマ約 1 秒かかります（10 秒の動画で 2 分ほど）。
+  コマンドラインでは `-- --video <動画>`。
 
 ![荷重移動：上体を先に動かすと、最後まで支えの中で片足立ちになれる](docs/images/v02_shift_upper_first.png)
 ![骨組みアシスタント：クリックした所の体の中心に印が付く](docs/images/v02_rig_assistant.png)
