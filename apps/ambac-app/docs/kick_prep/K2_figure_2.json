@@ -1,0 +1,21 @@
+{
+  "format": "ambac-pose",
+  "version": 1,
+  "model": "mannequin",
+  "label": "左足へ寄せる",
+  "angles": {
+    "leftFoot": {
+      "z": 0.06981317007977318
+    },
+    "leftUpperLeg": {
+      "z": -0.06981317007977318
+    },
+    "rightFoot": {
+      "z": 0.06981317007977318
+    },
+    "rightUpperLeg": {
+      "z": -0.06981317007977318
+    }
+  },
+  "bones": {}
+}
