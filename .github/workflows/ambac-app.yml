@@ -52,3 +52,7 @@ jobs:
         timeout-minutes: 2
         run: |
           "$GODOT" --headless --path . --script res://tests/autorig_test.gd
+      - name: Mass from volume test
+        timeout-minutes: 2
+        run: |
+          "$GODOT" --headless --path . --script res://tests/massprops_test.gd

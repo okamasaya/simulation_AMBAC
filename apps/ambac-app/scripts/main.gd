@@ -14,9 +14,11 @@ extends Node3D
 ##   --color rom|hold      joint ball colours: margin to the range end, or torque ratio (default)
 ##   --rig-points <json>   rig assistant: landmarks {"headTop": [x, y, z], ...} instead of clicks
 ##   --rig-out <glb>       rig assistant: once all 14 are in, save here and open it (no dialog)
+##   --mass volume|table   body part masses from the model's volume, or the average-person table
 ##   --screenshot <png>    save one picture and quit (after the pose settles)
 
 const DEFAULT_MODEL := "res://assets/models/mannequin.glb"
+const DENSITY := 1000.0          # kg/m3, a body is about this (1010-1070 for people)
 
 var model: Node3D
 var skeleton: Skeleton3D
@@ -37,6 +39,9 @@ var _checking := false
 var _check_again := false
 var _last_hold := {}
 var _color_btn: Button
+var _mass_btn: Button
+var mass_mode := "table"        # "table" (average person, from the height) or "volume" (the mesh)
+var _mass_note := ""
 
 var _cam: Camera3D
 var _yaw := 0.15
@@ -70,6 +75,8 @@ func _ready() -> void:
 	add_child(rigger)
 	var args := OS.get_cmdline_user_args()
 	judge.mode = _arg(args, "--color", "hold")
+	mass_mode = _arg(args, "--mass", "table")
+	_update_mass_btn()
 	_update_color_btn()
 	var path := _arg(args, "--model", DEFAULT_MODEL)
 	open_model(path)
@@ -178,9 +185,22 @@ func _on_connected(hello: Dictionary) -> void:
 
 ## Send the current model to the backend; true when it was accepted.
 func _send_model() -> bool:
+	var options := {"root": "fixed", "floor": true, "facing": "+z"}
+	_mass_note = ""
+	if mass_mode == "volume":
+		var mp := MassProps.measure(AutoRig.triangles(model), MassProps.segments_of(skeleton, model))
+		var rows: int = mp["rows"] + mp["odd_rows"]
+		print("AMBAC_POSE mass volume=%.5f rows=%d odd=%d" % [mp["volume"], rows, mp["odd_rows"]])
+		if mp["props"].is_empty() or mp["odd_rows"] > 0.05 * rows:
+			_mass_note = "（体積を測れませんでした：表面に穴があるようです。平均値を使います）"
+		else:
+			options["mass_props"] = mp["props"]
+			options["density"] = DENSITY
+			if mp["odd_rows"] > 0:
+				_mass_note = "（表面の穴のため %d 列を除いて測りました）" % mp["odd_rows"]
 	var reply := await client.call_async("model.load", {
 		"skeleton": bridge.skeleton_json(model),
-		"options": {"root": "fixed", "floor": true, "facing": "+z"},
+		"options": options,
 	})
 	if reply.has("error"):
 		_set_status("model.load でエラー: %s" % reply["error"].get("message", ""))
@@ -195,7 +215,8 @@ func _send_model() -> bool:
 	gizmo.select(panel.current_bone())
 	await client.call_async("sim.set_mode", {"mode": "track"})
 	await client.call_async("sim.play", {"speed": 1.0})
-	_set_status("準備できました：%s（%.1f kg、関節 %d）" % [res.get("name", ""), res.get("total_mass", 0.0), res["joints"].size()])
+	var src := "体積から" if res.get("mass_source", "table") == "volume" else "身長からの平均値"
+	_set_status("準備できました：%s（%.1f kg、%s、関節 %d）%s" % [model_name, res.get("total_mass", 0.0), src, res["joints"].size(), _mass_note])
 	print("AMBAC_POSE connected joints=%d" % res["joints"].size())
 	_check_timer.start()
 	return true
@@ -277,6 +298,8 @@ func _rig_save(path: String) -> void:
 		_set_status("保存できません（%d）：%s" % [err, path])
 		return
 	print("AMBAC_POSE rigged=%s" % path)
+	mass_mode = "volume"            # a scan is one closed surface: its own masses are better
+	_update_mass_btn()
 	_set_status("骨を入れて保存しました：%s" % path)
 	open_model_and_send(path)
 
@@ -357,6 +380,22 @@ func _toggle_color() -> void:
 		_check_timer.start()
 
 
+func _toggle_mass() -> void:
+	mass_mode = "volume" if mass_mode == "table" else "table"
+	_update_mass_btn()
+	if client and client.is_open() and skeleton:
+		var keep: Dictionary = panel.targets.duplicate(true)
+		if await _send_model():
+			panel.targets = keep
+			panel.show_bone(panel.current_bone())
+			await _send_all_targets()
+
+
+func _update_mass_btn() -> void:
+	if _mass_btn:
+		_mass_btn.text = "重さ：体積から" if mass_mode == "volume" else "重さ：平均値"
+
+
 func _update_color_btn() -> void:
 	if _color_btn:
 		_color_btn.text = "関節の色：可動域の余裕" if judge.mode == "rom" else "関節の色：トルクの負担"
@@ -425,6 +464,9 @@ func _build_ui() -> void:
 		rb.visible = false
 		top.add_child(rb)
 		_rig_btns.append(rb)
+	_mass_btn = Button.new()
+	_mass_btn.pressed.connect(_toggle_mass)
+	top.add_child(_mass_btn)
 	_color_btn = Button.new()
 	_color_btn.pressed.connect(_toggle_color)
 	top.add_child(_color_btn)
