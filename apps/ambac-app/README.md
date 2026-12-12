@@ -113,7 +113,15 @@ assets/models/            同梱モデルと SOURCES.md（出典・ライセン�
 tools/make_mannequin.py   マネキンの生成（標準ライブラリだけ）
 tests/smoke_test.gd       読み込みの確認
 tests/data/               試験用の合成データ（写真から作ったものは入れない）
+export_presets.cfg        Windows の書き出し設定
+dist/windows/             Windows 版の zip に入れる説明（README_JA.txt）
 ```
+
+## Windows ドラフト版（zip）
+
+Python なしで動く zip を、ambac-py（非公開）の GitHub Actions「windows-app」が作ります（Actions の画面の成果物
+`AMBAC_Pose_windows_draft`、30 日）。展開して `AMBAC Pose.exe` を起動します。使い方は zip の中の `README_JA.txt`
+（`dist/windows/README_JA.txt`）。アプリは隣の `backend/ambac-server.exe` を自動で使います。
 
 ## v0.2（作業中）
 

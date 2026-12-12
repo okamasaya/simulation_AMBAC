@@ -199,4 +199,4 @@ AMBAC の物理と、校正・誤差評価・推定の方法。ほかの棚は�
 
 F207〜F220 は ambac-py（spec/records）と ambac-app（apps/ambac-app/docs/DEVLOG.md）で使用。
 
-次の番号（2026-12-12 時点）：docs 40、段階 40、番外編 17、F236（F231〜F235 は見本の写真から姿勢を写す件、ambac-py spec/records と apps/ambac-app/docs/DEVLOG.md）。
+次の番号（2026-12-12 時点）：docs 40、段階 40、番外編 17、F239（F231〜F235 は見本の写真から姿勢を写す件で ambac-py spec/records、F236〜F238 は Windows ドラフト版で apps/ambac-app/docs/DEVLOG.md）。

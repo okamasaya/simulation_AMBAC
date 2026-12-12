@@ -22,6 +22,7 @@ extends Node3D
 ##   --photo <jpg|png>     copy the pose of the person in this photo (MediaPipe, contract v0.4)
 ##   --camera <yaw>,<pitch>,<dist>  camera angles in degrees and distance (pictures)
 ##   --screenshot <png>    save one picture and quit (after the pose settles)
+##   --smoke               quit after the first check, exit 0 if it came (packaged-app check, works with --headless)
 
 const DEFAULT_MODEL := "res://assets/models/mannequin.glb"
 const DENSITY := 1000.0          # kg/m3, a body is about this (1010-1070 for people)
@@ -123,6 +124,8 @@ func _ready() -> void:
 	var shot := _arg(args, "--screenshot", "")
 	if shot != "":
 		_save_screenshot_and_quit(shot)
+	elif args.has("--smoke"):
+		_smoke_and_quit()
 
 
 func _ensure_client() -> void:
@@ -341,7 +344,7 @@ func pose_from_photo(path: String) -> void:
 	if not (client and client.is_open()):
 		_set_status("写真から写すにはバックエンドが要ります")
 		return
-	_set_status("写真の人の姿勢を読んでいます…（初回は MediaPipe のモデルを取りに行きます）")
+	_set_status("写真の人の姿勢を読んでいます…")
 	var msg := await client.call_async("pose.from_image", {"path": path})
 	if not msg.has("result"):
 		var e: Dictionary = msg.get("error", {})
@@ -892,6 +895,21 @@ func _orbit(rel: Vector2) -> void:
 	_yaw -= rel.x * 0.008
 	_pitch = clamp(_pitch - rel.y * 0.008, -1.3, 1.3)
 	_update_camera()
+
+
+## Packaged-app check without a screen: the bundled backend started, the model went over,
+## the checks came back (and a --photo was copied). Exit 0, else 1 after 120 s.
+func _smoke_and_quit() -> void:
+	var t0 := Time.get_ticks_msec()
+	var want_photo := _arg(OS.get_cmdline_user_args(), "--photo", "") != ""
+	while Time.get_ticks_msec() - t0 < 120000:
+		await get_tree().process_frame
+		if checks_done >= 1 and (not want_photo or _photo_note != ""):
+			print("AMBAC_POSE smoke=ok checks=%d photo=%s" % [checks_done, _photo_note != ""])
+			get_tree().quit(0)
+			return
+	print("AMBAC_POSE smoke=timeout")
+	get_tree().quit(1)
 
 
 ## For checks without a person: wait until the pose has settled (about 2 s of

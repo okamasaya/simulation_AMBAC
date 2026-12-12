@@ -44,14 +44,31 @@ static func default_python() -> String:
 	return "python" if OS.get_name() == "Windows" else "python3"
 
 
+## The backend bundled next to the exported app (Windows draft: backend/ambac-server.exe), or "".
+## `--python` / $AMBAC_PYTHON still win, so a developer can use their own Python.
+static func bundled_server() -> String:
+	if OS.get_cmdline_user_args().has("--python") or OS.get_environment("AMBAC_PYTHON") != "":
+		return ""
+	var dir := OS.get_executable_path().get_base_dir()
+	for name in ["ambac-server.exe", "ambac-server"]:
+		var p := dir.path_join("backend").path_join(name)
+		if FileAccess.file_exists(p):
+			return p
+	return ""
+
+
 ## Start the backend and connect when it prints its READY line.
 func start_server(python: String = "") -> void:
+	var exe := bundled_server() if python == "" else ""
 	if python == "":
 		python = default_python()
-	var args := PackedStringArray(["-u", "-m", "ambac_py.server", "--host", "127.0.0.1", "--port", "0"])
-	var info := OS.execute_with_pipe(python, args)
+	var cmd := exe if exe != "" else python
+	var args := PackedStringArray(["--host", "127.0.0.1", "--port", "0"])
+	if exe == "":
+		args = PackedStringArray(["-u", "-m", "ambac_py.server"]) + args
+	var info := OS.execute_with_pipe(cmd, args)
 	if info.is_empty():
-		failed.emit("バックエンドを起動できません: %s -m ambac_py.server" % python)
+		failed.emit("バックエンドを起動できません: %s" % (exe if exe != "" else python + " -m ambac_py.server"))
 		return
 	server_pid = info["pid"]
 	_reader = Thread.new()
