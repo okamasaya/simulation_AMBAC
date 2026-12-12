@@ -80,7 +80,7 @@ godot --headless --path . --script res://tests/smoke_test.gd     # 同梱モデ�
 godot --headless --path . --script res://tests/gizmo_test.gd     # 輪のドラッグの角度、関節の軸
 godot --headless --path . --script res://tests/autorig_test.gd   # 骨組みアシスタント（骨のない像に骨を入れる）
 godot --headless --path . --script res://tests/massprops_test.gd # 体積・重心・慣性の測り方
-godot --headless --path . --script res://tests/backend_test.gd   # バックエンドとつないで、可動域・立てるか・保てるか
+godot --headless --path . --script res://tests/backend_test.gd   # バックエンドとつないで、可動域・立てるか・保てるか・荷重移動
 godot --path . -- --target leftUpperArm z -150 --screenshot out.png   # 姿勢を入れて、判定が出たら画面を保存して終了
 godot --path . -- --pose leftUpperLeg:x:-70,leftLowerLeg:x:70 --screenshot out.png   # 複数の関節
 godot --path . -- --pose ... --save-pose p.json      # 最初の判定のあとに保存
@@ -103,6 +103,7 @@ scripts/ui/judge_view.gd  判定の表示（支えの範囲・重心・関節の
 scripts/ui/rig_assistant.gd 骨組みアシスタントの画面
 scripts/auto_rig.gd       骨のないモデルに骨を入れる
 scripts/mass_props.gd     体積から骨ごとの重さ・重心・慣性を測る
+scripts/ui/weight_shift.gd 荷重移動の道すじ（2 つのポーズの間）
 scripts/ui/rotate_gizmo.gd 関節を選んで輪で回す
 scripts/pose_file.gd      ポーズの保存・読み込み
 assets/models/            同梱モデルと SOURCES.md（出典・ライセンス）
@@ -124,6 +125,12 @@ tests/smoke_test.gd       読み込みの確認
   骨組みアシスタントで骨を入れたモデルは、自動で「体積から」になります。表面に穴が多いモデルは測れないので、平均値に戻ります。
   コマンドラインでは `-- --mass volume`。バックエンドは ambac-py の約束 v0.3 以降が必要です。
 
+- **荷重移動の道すじ**：始めと終わりのポーズを「始めに記録」「終わりに記録」で残し（始めを記録しなければ休み姿勢から）、
+  「荷重移動を見る」を押すと、間を 40 歩に区切って立てるかを調べます。全部を同時に動かす／上体を先に／脚を先に、の 3 通りを比べ、
+  はみ出しが一番少ない動かし方を見せます。床に重心の道すじ（緑・赤）、片足に乗った所（青い輪）、はみ出し始めた所（赤い×）を描きます。
+  下のつまみと「再生」で動かせます。勢いはまだ入っていません（止まった姿勢の連なり）。
+
+![荷重移動：上体を先に動かすと、最後まで支えの中で片足立ちになれる](docs/images/v02_shift_upper_first.png)
 ![骨組みアシスタント：クリックした所の体の中心に印が付く](docs/images/v02_rig_assistant.png)
 ![骨を入れた像をポーズさせたところ](docs/images/v02_rig_posed.png)
 ![同じポーズでも、体積から測ると立てる（平均値では倒れる）](docs/images/v02_mass_volume.png)

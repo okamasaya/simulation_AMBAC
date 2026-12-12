@@ -91,4 +91,16 @@ func _run() -> void:
 	m = JudgeView.rom_margins(lim, {})
 	_check("rest end (straight elbow) is not a strain", m["leftLowerArm"]["share"] == 1.0 and m["leftUpperArm"]["share"] == 1.0)
 	_check("rom colours", JudgeView.rom_color(0.05) == JudgeView.RED and JudgeView.rom_color(0.2) == JudgeView.YELLOW and JudgeView.rom_color(0.8) == JudgeView.GREEN)
+	# 5. weight shift orders: the upper body goes in the first half, the legs in the second
+	var pa := {}
+	var pb := {"spine": {"z": 0.4}, "leftUpperLeg": {"x": -1.2}}
+	var hum := {"spine": "spine", "leftUpperLeg": "leftUpperLeg"}
+	var mid := WeightShift.interpolate(pa, pb, 0.5)
+	_check("shift together halfway", is_equal_approx(mid["spine"]["z"], 0.2) and is_equal_approx(mid["leftUpperLeg"]["x"], -0.6))
+	var q1 := WeightShift.interpolate_order(pa, pb, 0.25, "upper_first", hum)
+	var q3 := WeightShift.interpolate_order(pa, pb, 0.75, "upper_first", hum)
+	_check("shift upper first", is_equal_approx(q1["spine"]["z"], 0.2) and is_zero_approx(q1["leftUpperLeg"]["x"]) \
+		and is_equal_approx(q3["spine"]["z"], 0.4) and is_equal_approx(q3["leftUpperLeg"]["x"], -0.6))
+	var l1 := WeightShift.interpolate_order(pa, pb, 0.25, "legs_first", hum)
+	_check("shift legs first", is_zero_approx(l1["spine"]["z"]) and is_equal_approx(l1["leftUpperLeg"]["x"], -0.6))
 	quit(1 if failed else 0)
