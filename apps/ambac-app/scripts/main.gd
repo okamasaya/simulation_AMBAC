@@ -12,6 +12,8 @@ extends Node3D
 ##   --load-pose <json>    load a pose file after connecting
 ##   --save-pose <json>    save the pose after the first check (tests)
 ##   --color rom|hold      joint ball colours: margin to the range end, or torque ratio (default)
+##   --rig-points <json>   rig assistant: landmarks {"headTop": [x, y, z], ...} instead of clicks
+##   --rig-out <glb>       rig assistant: once all 14 are in, save here and open it (no dialog)
 ##   --screenshot <png>    save one picture and quit (after the pose settles)
 
 const DEFAULT_MODEL := "res://assets/models/mannequin.glb"
@@ -23,6 +25,8 @@ var client: AmbacClient
 var panel: JointPanel
 var judge: JudgeView
 var gizmo: RotateGizmo
+var rigger: RigAssistant
+var _rig_btns: Array[Button] = []
 var model_name := ""
 var _dialog: FileDialog
 var status: Label
@@ -58,26 +62,47 @@ func _ready() -> void:
 	gizmo.angle_dragged.connect(_on_angle_dragged)
 	add_child(gizmo)
 	panel.bone_selected.connect(func(b: String) -> void: gizmo.select(b))
+	rigger = RigAssistant.new()
+	rigger.camera = _cam
+	rigger.visible = false
+	rigger.progress.connect(_set_status)
+	rigger.ready_to_rig.connect(_on_ready_to_rig)
+	add_child(rigger)
 	var args := OS.get_cmdline_user_args()
 	judge.mode = _arg(args, "--color", "hold")
 	_update_color_btn()
 	var path := _arg(args, "--model", DEFAULT_MODEL)
 	open_model(path)
 	if skeleton and not args.has("--no-server"):
-		client = AmbacClient.new()
-		add_child(client)
-		client.connected.connect(_on_connected)
-		client.notified.connect(_on_notified)
-		client.failed.connect(func(m: String) -> void: _set_status(m))
-		var server := _arg(args, "--server", "")
-		if server != "":
-			client.connect_to(server)
-		else:
-			client.start_server()
-		_set_status("バックエンドを起動しています…")
+		_ensure_client()
+	var rp := _arg(args, "--rig-points", "")
+	if rp != "" and rigger.active():
+		var pts: Variant = JSON.parse_string(FileAccess.get_file_as_string(rp))
+		if pts is Dictionary:
+			for lm in AutoRig.LANDMARKS:
+				if pts.has(lm[0]):
+					var a: Array = pts[lm[0]]
+					rigger.add_point(lm[0], Vector3(a[0], a[1], a[2]))
 	var shot := _arg(args, "--screenshot", "")
 	if shot != "":
 		_save_screenshot_and_quit(shot)
+
+
+func _ensure_client() -> void:
+	if client:
+		return
+	var args := OS.get_cmdline_user_args()
+	client = AmbacClient.new()
+	add_child(client)
+	client.connected.connect(_on_connected)
+	client.notified.connect(_on_notified)
+	client.failed.connect(func(m: String) -> void: _set_status(m))
+	var server := _arg(args, "--server", "")
+	if server != "":
+		client.connect_to(server)
+	else:
+		client.start_server()
+	_set_status("バックエンドを起動しています…")
 
 
 func _arg(args: PackedStringArray, key: String, fallback: String) -> String:
@@ -93,13 +118,26 @@ func open_model(path: String) -> void:
 		_set_status("モデルを読めません: %s" % path)
 		return
 	add_child(model)
+	model_name = path.get_file().get_basename()
 	skeleton = ModelLoader.find_skeleton(model)
+	_show_rig_buttons(skeleton == null)
+	panel.visible = skeleton != null
 	if skeleton == null:
-		_set_status("ボーンがありません: %s" % path)
+		# no bones (a photo scan, a statue): the rig assistant puts them in
+		bridge = null
+		gizmo.bridge = null
+		gizmo.bones = PackedStringArray()
+		judge.visible = false
+		judge.clear_balls()
+		_yaw = 0.0
+		_pitch = -0.05
+		_update_camera()
+		rigger.start(model)
+		print("AMBAC_POSE model=%s bones=0 rig_assistant=on" % path)
 		return
+	rigger.stop()
 	bridge = RigBridge.new(skeleton)
 	gizmo.bridge = bridge
-	model_name = path.get_file().get_basename()
 	var missing := ModelLoader.missing_humanoid(skeleton)
 	print("AMBAC_POSE model=%s bones=%d missing=%s" % [path, skeleton.get_bone_count(), ",".join(missing)])
 
@@ -202,10 +240,52 @@ func load_pose(path: String) -> void:
 
 func open_model_and_send(path: String) -> void:
 	open_model(path)
-	if client and client.is_open() and skeleton:
+	if not skeleton:
+		return
+	if client and client.is_open():
 		judge.visible = false
 		judge.clear_balls()
 		await _send_model()
+	elif not OS.get_cmdline_user_args().has("--no-server"):
+		_ensure_client()
+
+
+# ---- rig assistant ------------------------------------------------------------------------------
+
+func _on_ready_to_rig() -> void:
+	for b in _rig_btns:
+		b.disabled = false
+	var out := _arg(OS.get_cmdline_user_args(), "--rig-out", "")
+	if out != "":
+		_rig_save.call_deferred(out)
+
+
+func _ask_rig_save() -> void:
+	if rigger.points.size() < AutoRig.LANDMARKS.size():
+		_set_status("まだ %d か所です。14 か所クリックしてから保存してください。" % rigger.points.size())
+		return
+	_file_dialog(FileDialog.FILE_MODE_SAVE_FILE, ["*.glb ; glTF バイナリ"], _rig_save)
+
+
+func _rig_save(path: String) -> void:
+	if not path.get_extension().to_lower() in ["glb", "gltf"]:
+		path += ".glb"
+	var scene := rigger.build(model_name + "_rigged")
+	var err := AutoRig.save_glb(scene, path)
+	scene.free()
+	if err != OK:
+		_set_status("保存できません（%d）：%s" % [err, path])
+		return
+	print("AMBAC_POSE rigged=%s" % path)
+	_set_status("骨を入れて保存しました：%s" % path)
+	open_model_and_send(path)
+
+
+func _show_rig_buttons(on: bool) -> void:
+	for b in _rig_btns:
+		b.visible = on
+	if on and _rig_btns.size() > 1:
+		_rig_btns[1].disabled = true
 
 
 ## Posing is still: the pose is placed at once (pose.set, clamped to the ranges),
@@ -338,6 +418,13 @@ func _build_ui() -> void:
 		btn.text = item[0]
 		btn.pressed.connect(item[1])
 		top.add_child(btn)
+	for item in [["一つ戻る", func() -> void: rigger.undo()], ["骨を入れて保存", _ask_rig_save]]:
+		var rb := Button.new()
+		rb.text = item[0]
+		rb.pressed.connect(item[1])
+		rb.visible = false
+		top.add_child(rb)
+		_rig_btns.append(rb)
 	_color_btn = Button.new()
 	_color_btn.pressed.connect(_toggle_color)
 	top.add_child(_color_btn)
@@ -422,6 +509,11 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if rigger and rigger.active() and event is InputEventMouseButton and event.pressed \
+			and event.button_index == MOUSE_BUTTON_LEFT:
+		if rigger.click(event.position):
+			get_viewport().set_input_as_handled()
+			return
 	if gizmo and gizmo.handle_input(event):
 		get_viewport().set_input_as_handled()
 		return
