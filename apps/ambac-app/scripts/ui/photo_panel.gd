@@ -28,6 +28,25 @@ func show_photo(path: String, image: Dictionary) -> bool:
 	return true
 
 
+## One frame of a video: a PNG thumbnail (base64, from pose.from_video) and its landmarks (may be empty).
+func show_frame(png_b64: String, image: Dictionary) -> bool:
+	if png_b64 != "":
+		var img := Image.new()
+		if img.load_png_from_buffer(Marshalls.base64_to_raw(png_b64)) != OK:
+			return false
+		if tex == null or tex.get_size() != Vector2(img.get_size()):
+			tex = ImageTexture.create_from_image(img)
+		else:
+			(tex as ImageTexture).update(img)
+		custom_minimum_size = Vector2(WIDTH, WIDTH * img.get_height() / max(1.0, float(img.get_width())))
+		size = custom_minimum_size
+	points = image.get("points", [])
+	vis = image.get("visibility", [])
+	visible = tex != null
+	queue_redraw()
+	return true
+
+
 func _draw() -> void:
 	if tex == null:
 		return

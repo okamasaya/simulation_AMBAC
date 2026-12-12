@@ -20,6 +20,9 @@ extends Node3D
 ##   --path-order together|upper_first|legs_first  which order to show (default: the best)
 ##   --path-show <i|fall|single|end>  show this step of the path (default: the first fall, else the end)
 ##   --photo <jpg|png>     copy the pose of the person in this photo (MediaPipe, contract v0.4)
+##   --video <mp4|mov|...|json>  copy the pose frame by frame from this video (contract v0.4 pose.from_video);
+##                         a .json is landmarks per frame ({"frames": [{t, world, visibility}]}, tests)
+##   --video-show <i>      show this frame of the video (pictures)
 ##   --camera <yaw>,<pitch>,<dist>  camera angles in degrees and distance (pictures)
 ##   --screenshot <png>    save one picture and quit (after the pose settles)
 ##   --smoke               quit after the first check, exit 0 if it came (packaged-app check, works with --headless)
@@ -64,6 +67,13 @@ var _mass_btn: Button
 var mass_mode := "table"        # "table" (average person, from the height) or "volume" (the mesh)
 var _mass_note := ""
 var _photo_note := ""            # what the photo fit could not follow, shown with the checks
+var _video_frames: Array = []    # pose.from_video frames
+var _video_summary := {}
+var _video_row: HBoxContainer
+var _video_slider: HSlider
+var _video_label: Label
+var _video_playing := false
+var _video_busy := false
 
 var _cam: Camera3D
 var _yaw := 0.15
@@ -223,6 +233,15 @@ func _on_connected(hello: Dictionary) -> void:
 	var ph := _arg(args, "--photo", "")
 	if ph != "":
 		await pose_from_photo(ph)
+	var vd := _arg(args, "--video", "")
+	if vd != "":
+		await pose_from_video(vd)
+		var vs := _arg(args, "--video-show", "")
+		if vs.is_valid_int() and not _video_frames.is_empty():
+			_video_slider.value = clampi(int(vs), 0, _video_frames.size() - 1)
+		var vrec := _arg(args, "--record", "")
+		if vrec != "":
+			await _record_video(vrec)
 	var pk := _arg(args, "--path-keys", "")
 	if pk != "":
 		var keys: Array = []
@@ -375,6 +394,114 @@ func pose_from_photo(path: String) -> void:
 	print("AMBAC_POSE photo rms=%s worst=%s at_limit=%s hidden=%s planted=%s" % [
 		f.get("rms_deg"), f.get("worst"), ",".join(f["at_limit"]), ",".join(f["hidden"]), ",".join(f.get("planted", []))])
 	_check_timer.start()
+
+
+## Copy the pose frame by frame from a video. The frames come back all at once (with the stand check per
+## frame); the bar under the stage moves through them, and every frame can still be fixed by hand.
+func pose_from_video(path: String) -> void:
+	var params := {"path": path, "fps": 10, "smooth": 0.3, "thumb_width": 240}
+	if path.get_extension().to_lower() == "json":      # landmarks per frame (tests, or a phone that ran MediaPipe)
+		var j: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		params = {"landmarks": j.get("frames", []) if j is Dictionary else [], "smooth": 0.3}
+	await _pose_from_video(params)
+
+
+func _pose_from_video(params: Dictionary) -> void:
+	if not (client and client.is_open()):
+		_set_status("動画から写すにはバックエンドが要ります")
+		return
+	if _video_busy:
+		return
+	_video_busy = true
+	_set_status("動画の人の姿勢を 1 秒に 10 コマ読んでいます…（1 コマ 1 秒ほどかかります。10 秒の動画で 2 分ほど）")
+	var msg := await client.call_async("pose.from_video", params)
+	_video_busy = false
+	if not msg.has("result"):
+		var e: Dictionary = msg.get("error", {})
+		_set_status("動画から写せません：%s" % e.get("message", str(msg)))
+		print("AMBAC_POSE video error=%s" % e.get("message", ""))
+		return
+	var r: Dictionary = msg["result"]
+	_video_frames = r["frames"]
+	_video_summary = r["summary"]
+	var sm: Dictionary = _video_summary
+	print("AMBAC_POSE video frames=%d found=%d falls=%d min_margin=%.4f jitter=%.3f smooth=%d" % [
+		sm["frames"], sm["found"], sm["falls"], sm["min_margin"], sm["jitter_deg"], r.get("smooth_frames", 0)])
+	_video_slider.max_value = _video_frames.size() - 1
+	_video_row.visible = true
+	_video_slider.set_value_no_signal(0)
+	_show_video(0)
+
+
+func _show_video(i: int) -> void:
+	if i < 0 or i >= _video_frames.size():
+		return
+	var f: Dictionary = _video_frames[i]
+	var st: Dictionary = f["stand"]
+	var sm: Dictionary = _video_summary
+	_video_label.text = "%.1f 秒（%d/%d）" % [f["t"], i + 1, _video_frames.size()]
+	var parts := []
+	if not f["found"]:
+		parts.append("このコマは人が見つからない（前のコマのまま）")
+	elif f.has("fit"):
+		var fit: Dictionary = f["fit"]
+		parts.append("向きのずれ %.1f°" % fit.get("rms_deg", 0.0))
+		if not fit["hidden"].is_empty():
+			parts.append("見えない所：%s" % "、".join(fit["hidden"]))
+	_photo_note = "【動画 %.1f 秒：%s（%+.1f cm）／全 %d コマ中 倒れる %d コマ%s】\n" % [f["t"],
+		"立てる" if st["standing"] else "倒れる", 100.0 * st["margin"], sm["frames"], sm["falls"],
+		"、" + "、".join(parts) if not parts.is_empty() else ""]
+	photo.show_frame(f.get("thumb_png", ""), f.get("image", {}))
+	panel.targets = {}
+	var ang: Dictionary = f["angles"]
+	for b in ang:
+		panel.targets[b] = {}
+		for a in ang[b]:
+			panel.targets[b][a] = float(ang[b][a])
+	panel.show_bone(panel.current_bone())
+	var note := _photo_note
+	client.request("pose.set", {"bones": f["bones"]}, func(m: Dictionary) -> void:
+		if m.has("result"):
+			bridge.apply_frame(m["result"])
+			_photo_note = note
+			_check_timer.start())
+
+
+func _play_video() -> void:
+	if _video_playing or _video_frames.is_empty():
+		return
+	_video_playing = true
+	var start := 0 if int(_video_slider.value) >= _video_frames.size() - 1 else int(_video_slider.value)
+	for i in range(start, _video_frames.size()):
+		if not _video_playing:
+			break
+		_video_slider.value = i
+		var dt := 0.1
+		if i + 1 < _video_frames.size():
+			dt = float(_video_frames[i + 1]["t"]) - float(_video_frames[i]["t"])
+		await get_tree().create_timer(maxf(dt, 0.05)).timeout
+	_video_playing = false
+
+
+## --record with --video: one PNG per frame, after its checks came back.
+func _record_video(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	for i in _video_frames.size():
+		_video_slider.value = i
+		var c0 := checks_done
+		var t0 := Time.get_ticks_msec()
+		while checks_done == c0 and Time.get_ticks_msec() - t0 < 5000:
+			await get_tree().process_frame
+		for k in 3:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join("frame_%04d.png" % i))
+	print("AMBAC_POSE recorded=%d dir=%s" % [_video_frames.size(), dir])
+	get_tree().quit()
+
+
+func _ask_video() -> void:
+	_file_dialog(FileDialog.FILE_MODE_OPEN_FILE, ["*.mp4, *.mov, *.webm, *.avi, *.mkv, *.m4v ; 動画"], pose_from_video)
 
 
 func _ask_photo() -> void:
@@ -742,7 +869,7 @@ func _build_ui() -> void:
 	layer.add_child(root)
 	var top := HBoxContainer.new()
 	root.add_child(top)
-	for item in [["モデルを開く", _ask_model], ["ポーズを保存", _ask_save], ["ポーズを読み込む", _ask_load], ["見本の写真から", _ask_photo], ["素材の出典", _show_credits]]:
+	for item in [["モデルを開く", _ask_model], ["ポーズを保存", _ask_save], ["ポーズを読み込む", _ask_load], ["見本の写真から", _ask_photo], ["見本の動画から", _ask_video], ["素材の出典", _show_credits]]:
 		var btn := Button.new()
 		btn.text = item[0]
 		btn.pressed.connect(item[1])
@@ -804,6 +931,24 @@ func _build_ui() -> void:
 	_path_row.add_child(_path_slider)
 	_path_label = Label.new()
 	_path_row.add_child(_path_label)
+	_video_row = HBoxContainer.new()
+	_video_row.visible = false
+	root.add_child(_video_row)
+	var vlab := Label.new()
+	vlab.text = "動画"
+	_video_row.add_child(vlab)
+	for item in [["再生", _play_video], ["止める", func() -> void: _video_playing = false]]:
+		var vb := Button.new()
+		vb.text = item[0]
+		vb.pressed.connect(item[1])
+		_video_row.add_child(vb)
+	_video_slider = HSlider.new()
+	_video_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_video_slider.step = 1
+	_video_slider.value_changed.connect(func(v: float) -> void: _show_video(int(v)))
+	_video_row.add_child(_video_slider)
+	_video_label = Label.new()
+	_video_row.add_child(_video_label)
 	var bar := PanelContainer.new()
 	root.add_child(bar)
 	status = Label.new()
@@ -916,10 +1061,22 @@ func _smoke_and_quit() -> void:
 ## frames when a backend is used), save a PNG, quit.
 func _save_screenshot_and_quit(out_path: String) -> void:
 	var t0 := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t0 < 20000:
+	var video := _arg(OS.get_cmdline_user_args(), "--video", "") != ""
+	var limit := 300000 if video else 20000
+	var c_video := -1
+	while Time.get_ticks_msec() - t0 < limit:
 		await get_tree().process_frame
 		if client == null and Time.get_ticks_msec() - t0 > 300:
 			break
+		if video:
+			if _video_frames.is_empty():
+				continue
+			if c_video < 0:
+				c_video = checks_done
+				frames = 0
+			if checks_done > c_video and frames >= 60:
+				break
+			continue
 		if client != null and checks_done >= 1 and frames >= 90:
 			break
 	await RenderingServer.frame_post_draw
