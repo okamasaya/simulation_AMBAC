@@ -4,7 +4,7 @@ English versions of the Zenn posts (Japanese originals live in `articles/` and `
 
 **Position of the series (2026-12-06, revised)**: the three outlets split by reader. Zenn (Japanese) = research and
 proof-of-concept stories; Qiita (Japanese) = introducing the package and how to use it; **dev.to (English) = both in one
-series** (`AMBAC: Physical AI on a CPU`): the proof-of-concept log 01–13 now, the package articles later in the same series.
+series** (`AMBAC: Physical AI on a CPU`): the proof-of-concept log 01–15 now, the package articles later in the same series.
 Stance until release: the package is planned for distribution and still being verified, so it is **not named** in posts;
 comments and opinions are invited. Each article starts with the same "About this series" note saying so.
 
@@ -13,7 +13,7 @@ and these articles use them (Zenn keeps the Japanese originals). Make them again
 `python tools/make_en_figures.py` (redraws from the saved results in `data/`, no simulation is re-run;
 the label translations are in `tools/figure_text_en.py`, and the tool stops if a Japanese label has none).
 
-**Links between articles**: written as `DEVTO_URL_01` … `DEVTO_URL_13` (the article's number). Once an
+**Links between articles**: written as `DEVTO_URL_01` … `DEVTO_URL_15` (the article's number). Once an
 article is published on dev.to, replace its placeholder in every file, for example
 `sed -i 's#DEVTO_URL_02#https://dev.to/<user>/<slug>#g' docs/Dev_Comminuty/[01]*.md`.
 All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows the series navigation by itself.
@@ -33,6 +33,8 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 | `DEVTO_URL_11` | 11 superhero landing | (not yet) |
 | `DEVTO_URL_12` | 12 sharing out the braking | (not yet) |
 | `DEVTO_URL_13` | 13 tank braking and the waist | (not yet) |
+| `DEVTO_URL_14` | 14 Ryuki / Kiva poses and All Might landing (side story 16) | (not yet) |
+| `DEVTO_URL_15` | 15 pose from a photo or video | (not yet) |
 
 | # | English file | Japanese original (Zenn) | Status |
 |---|---|---|---|
@@ -49,6 +51,8 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 | 11 | [11_side_story_hero_landing.md](11_side_story_hero_landing.md) | `articles/ambac-11-bangai-hero-landing.md` (side story 15, docs/35) | done (links TODO) |
 | 12 | [12_brake_allocation.md](12_brake_allocation.md) | `articles/ambac-12-brake-allocation.md` (step 37, docs/36) | done (links TODO) |
 | 13 | [13_tank_brake_and_waist.md](13_tank_brake_and_waist.md) | `articles/ambac-13-tank-brake-waist.md` (steps 38–39, docs/37–38) | done (links TODO) |
+| 14 | [14_side_story_kick_prep_hero_landing.md](14_side_story_kick_prep_hero_landing.md) | `articles/ambac-14-bangai-kick-prep-hero-landing.md` (side story 16, docs/39) | done (links TODO) |
+| 15 | [15_pose_from_photo_video.md](15_pose_from_photo_video.md) | `articles/ambac-15-pose-from-photo-video.md` (pose app: photo / video → pose, F231–F241) | done (links TODO) |
 | — | (book, 14 chapters) | `books/ambac-cpu-simulation/` | not translated yet |
 
 ## Zenn の投稿順（2026-12-04）
@@ -70,6 +74,8 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 | 11 | `ambac-11-bangai-hero-landing.md` | 番外編 15：ヒーロー着地 | 準備完了 |
 | 12 | `ambac-12-brake-allocation.md` | 段階 37：止める動作の割り振り（パッケージの最初の部品） | 準備完了 |
 | 13 | `ambac-13-tank-brake-waist.md` | 段階 38・39：戦車型の自然な止まり方と、ブレーキ中の腰 | 準備完了 |
+| 14 | `ambac-14-bangai-kick-prep-hero-landing.md` | 番外編 16：龍騎の構え・キバの振り上げ・オールマイトの着地の境界条件 | 準備完了 |
+| 15 | `ambac-15-pose-from-photo-video.md` | 写真・動画から姿勢を写して「立てるか」を判定する（ポーズアプリ） | 準備完了 |
 
 ファイル名は Zenn の記事の slug（URL）になります。公開後に変えると URL が変わるので、公開した記事のファイル名は変えないこと。
 
@@ -98,3 +104,4 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 - 2026-12-06: Zenn 08–11 added (step 36 beyond limits, side story 12 hammer throw, 13–14 Trans-Am and V-MAX, 15 superhero landing; detailed, all failures F142–F180 listed). English 08–11 added too (`bangai12_hammer_en.png` made; the other new figures already had English labels).
 - 2026-12-06: Zenn 12 and English 12 (step 37, sharing out the braking, docs/36, F181–F193). New figure `sims/field37_figure.py` draws from data/field37 (Japanese + `_en`).
 - 2026-12-07: Zenn 13 and English 13 (steps 38–39, tank-type natural braking and the waist during braking, docs/37–38, F194–F206), one article for both steps. Figures `field38_tank_brake(_en).png` and `field39_tank_waist(_en).png` copied from `figures/` to `images/ambac/`.
+- 2026-12-12: Zenn 14 and English 14 (side story 16, docs/39: Ryuki's stance, Kiva's leg raise, All Might's landing boundary, F221–F230) and Zenn 15 and English 15 (pose from a photo / video in the pose-check app, F231–F241). Figures copied to `images/ambac/`; English versions made by `tools/make_en_figures_bangai16.py` (app screenshots: Japanese status bar cut, titles replaced; hero boundary redrawn). The photo/video figures are synthetic (no test photo is used, its terms are unknown).
