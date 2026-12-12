@@ -19,6 +19,7 @@ extends Node3D
 ##   --path-to <json>         weight shift: end pose; the path is computed after connecting
 ##   --path-order together|upper_first|legs_first  which order to show (default: the best)
 ##   --path-show <i|fall|single|end>  show this step of the path (default: the first fall, else the end)
+##   --photo <jpg|png>     copy the pose of the person in this photo (MediaPipe, contract v0.4)
 ##   --camera <yaw>,<pitch>,<dist>  camera angles in degrees and distance (pictures)
 ##   --screenshot <png>    save one picture and quit (after the pose settles)
 
@@ -34,6 +35,7 @@ var judge: JudgeView
 var gizmo: RotateGizmo
 var rigger: RigAssistant
 var shift: WeightShift
+var photo: PhotoPanel
 var _path_a = null               # start pose (angles) or null = not recorded (rest pose)
 var _path_b = null
 var _path_row: HBoxContainer
@@ -60,6 +62,7 @@ var _color_btn: Button
 var _mass_btn: Button
 var mass_mode := "table"        # "table" (average person, from the height) or "volume" (the mesh)
 var _mass_note := ""
+var _photo_note := ""            # what the photo fit could not follow, shown with the checks
 
 var _cam: Camera3D
 var _yaw := 0.15
@@ -214,6 +217,9 @@ func _on_connected(hello: Dictionary) -> void:
 		var lj: Variant = JSON.parse_string(FileAccess.get_file_as_string(lf))
 		var lr := await client.call_async("limits.set", {"joints": lj if lj is Dictionary else {}})
 		print("AMBAC_POSE limits=%s %s" % [lf, lr.get("result", lr.get("error"))])
+	var ph := _arg(args, "--photo", "")
+	if ph != "":
+		await pose_from_photo(ph)
 	var pk := _arg(args, "--path-keys", "")
 	if pk != "":
 		var keys: Array = []
@@ -327,6 +333,49 @@ func load_pose(path: String) -> void:
 	await _send_all_targets()
 	var note := "" if r["model"] in ["", model_name] else "（%s 用のファイル）" % r["model"]
 	_set_status("ポーズを読み込みました%s：%s" % [note, path])
+
+
+## Copy the pose of the person in a photo onto the model (MediaPipe in the backend, then fitted
+## inside the joint ranges). The photo stays in the corner with the landmarks drawn on it.
+func pose_from_photo(path: String) -> void:
+	if not (client and client.is_open()):
+		_set_status("写真から写すにはバックエンドが要ります")
+		return
+	_set_status("写真の人の姿勢を読んでいます…（初回は MediaPipe のモデルを取りに行きます）")
+	var msg := await client.call_async("pose.from_image", {"path": path})
+	if not msg.has("result"):
+		var e: Dictionary = msg.get("error", {})
+		_set_status("写真から写せません：%s" % e.get("message", str(msg)))
+		print("AMBAC_POSE photo error=%s" % e.get("message", ""))
+		return
+	var r: Dictionary = msg["result"]
+	_path_note = ""
+	panel.targets = {}
+	var ang: Dictionary = r.get("angles", {})
+	for b in ang:
+		panel.targets[b] = {}
+		for a in ang[b]:
+			panel.targets[b][a] = float(ang[b][a])
+	panel.show_bone(panel.current_bone())
+	bridge.apply_frame(r)
+	photo.show_photo(path, r.get("image", {}))
+	var f: Dictionary = r["fit"]
+	var parts := []
+	if f.get("worst") != null:
+		parts.append("一番ずれた所 %s %.0f°" % [f["worst"], f["limb_error_deg"][f["worst"]]])
+	if not f["at_limit"].is_empty():
+		parts.append("可動域の端：%s" % "、".join(f["at_limit"]))
+	if not f["hidden"].is_empty():
+		parts.append("見えない所（そのまま）：%s" % "、".join(f["hidden"]))
+	_photo_note = "写真から写しました（向きのずれ 平均 %.1f°%s）。" % [f.get("rms_deg", 0.0),
+		"、" + "、".join(parts) if not parts.is_empty() else ""]
+	print("AMBAC_POSE photo rms=%s worst=%s at_limit=%s hidden=%s planted=%s" % [
+		f.get("rms_deg"), f.get("worst"), ",".join(f["at_limit"]), ",".join(f["hidden"]), ",".join(f.get("planted", []))])
+	_check_timer.start()
+
+
+func _ask_photo() -> void:
+	_file_dialog(FileDialog.FILE_MODE_OPEN_FILE, ["*.jpg, *.jpeg, *.png ; 写真"], pose_from_photo)
 
 
 func open_model_and_send(path: String) -> void:
@@ -553,6 +602,7 @@ func _on_angles_changed(bone: String, angles: Dictionary) -> void:
 	if not (client and client.is_open()):
 		return
 	_path_note = ""                 # the pose is no longer a step of the path
+	_photo_note = ""
 	client.request("pose.set", {"bones": {bone: bridge.local_rotation(bone, angles)}},
 		func(msg: Dictionary) -> void:
 			if msg.has("result"):
@@ -577,7 +627,7 @@ func _run_checks() -> void:
 		var joint_note := _paint_joints()
 		checks_done += 1
 		var w: Dictionary = h.get("worst", {})
-		_set_status(joint_note + _path_note + "%s（重心の余裕 %+.1f cm、床に触れているもの：%s）　一番きつい関節：%s %d%%%s" % [
+		_set_status(_photo_note + joint_note + _path_note + "%s（重心の余裕 %+.1f cm、床に触れているもの：%s）　一番きつい関節：%s %d%%%s" % [
 			"立てる" if s["standing"] else "倒れる", 100.0 * s["margin"], "、".join(s["contacts"]),
 			w.get("name", "-"), roundi(100.0 * w.get("ratio", 0.0)), "（保てない）" if not h["ok"] else ""])
 		print("AMBAC_POSE stand=%s margin=%.4f hold_ok=%s worst=%s" % [s["standing"], s["margin"], h["ok"], w.get("name", "")])
@@ -689,7 +739,7 @@ func _build_ui() -> void:
 	layer.add_child(root)
 	var top := HBoxContainer.new()
 	root.add_child(top)
-	for item in [["モデルを開く", _ask_model], ["ポーズを保存", _ask_save], ["ポーズを読み込む", _ask_load], ["素材の出典", _show_credits]]:
+	for item in [["モデルを開く", _ask_model], ["ポーズを保存", _ask_save], ["ポーズを読み込む", _ask_load], ["見本の写真から", _ask_photo], ["素材の出典", _show_credits]]:
 		var btn := Button.new()
 		btn.text = item[0]
 		btn.pressed.connect(item[1])
@@ -722,10 +772,15 @@ func _build_ui() -> void:
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(row)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(spacer)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(left)
+	photo = PhotoPanel.new()
+	photo.visible = false
+	photo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_child(photo)
 	panel = JointPanel.new()
 	panel.angles_changed.connect(_on_angles_changed)
 	row.add_child(panel)

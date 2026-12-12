@@ -3,6 +3,7 @@ extends SceneTree
 ## P1: a target past the range stops at the range end (dynamics, track mode).
 ## P2: pose.set + check.stand on two feet / one foot / one foot leaning over it; check.hold.
 ## v0.2: weight shift from two feet to one foot, all joints together vs the trunk first.
+## v0.4: pose.from_image with synthetic landmarks (tests/data, no photo) puts the body in the posed shape.
 ## Needs a Python with ambac_py[server]:
 ##   godot --headless --path . --script res://tests/backend_test.gd -- --python <python>
 ## Exit 0 = pass, 1 = fail, 2 = skipped (backend not available).
@@ -135,6 +136,24 @@ func _run() -> void:
 	var ok_kick: bool = kick["A_none"][1] == "右ひざを上げる" and kick["B_shift"][0] == 0
 	print("%s kick prep: straight away falls at the knee lift, shifting first stays on its feet" % ["OK  " if ok_kick else "FAIL"])
 	if not ok_kick:
+		failed += 1
+	# photo -> pose (contract v0.4): synthetic landmarks of the mannequin with the right knee up
+	var lmd: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/data/landmarks_knee_up.json"))
+	var pr := await client.call_async("pose.from_image", {"landmarks": {"world": lmd["world"], "visibility": lmd["visibility"]}})
+	var ok_photo := false
+	if pr.has("result"):
+		var fr: Dictionary = pr["result"]["fit"]
+		var knee: float = rad_to_deg(pr["result"]["angles"]["rightLowerLeg"]["x"])
+		var st2 := await client.call_async("check.stand", {"use": "target"})
+		var s2: Dictionary = st2.get("result", {})
+		# on the left foot with the right knee up and no lean: it falls, as 片足 above does
+		ok_photo = fr["rms_deg"] < 1.0 and absf(knee - 70.0) < 3.0 and not s2.get("standing", true) \
+			and s2.get("contacts", []) == ["leftFoot"]
+		print("     photo: rms %.2f deg, right knee %.1f deg (posed 70), stands %s on %s" % [fr["rms_deg"], knee, s2.get("standing"), s2.get("contacts")])
+	else:
+		print("     photo: ", pr.get("error"))
+	print("%s photo landmarks put the body in the posed shape" % ["OK  " if ok_photo else "FAIL"])
+	if not ok_photo:
 		failed += 1
 	_end(client, 1 if failed else 0)
 

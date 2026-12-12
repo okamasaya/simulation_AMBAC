@@ -106,11 +106,13 @@ scripts/ui/rig_assistant.gd 骨組みアシスタントの画面
 scripts/auto_rig.gd       骨のないモデルに骨を入れる
 scripts/mass_props.gd     体積から骨ごとの重さ・重心・慣性を測る
 scripts/ui/weight_shift.gd 荷重移動の道すじ（2 つのポーズの間）
+scripts/ui/photo_panel.gd  見本の写真と、読んだ点の表示（v0.4）
 scripts/ui/rotate_gizmo.gd 関節を選んで輪で回す
 scripts/pose_file.gd      ポーズの保存・読み込み
 assets/models/            同梱モデルと SOURCES.md（出典・ライセンス）
 tools/make_mannequin.py   マネキンの生成（標準ライブラリだけ）
 tests/smoke_test.gd       読み込みの確認
+tests/data/               試験用の合成データ（写真から作ったものは入れない）
 ```
 
 ## v0.2（作業中）
@@ -131,6 +133,12 @@ tests/smoke_test.gd       読み込みの確認
   「荷重移動を見る」を押すと、間を 40 歩に区切って立てるかを調べます。全部を同時に動かす／上体を先に／脚を先に、の 3 通りを比べ、
   はみ出しが一番少ない動かし方を見せます。床に重心の道すじ（緑・赤）、片足に乗った所（青い輪）、はみ出し始めた所（赤い×）を描きます。
   下のつまみと「再生」で動かせます。勢いはまだ入っていません（止まった姿勢の連なり）。
+
+- **見本の写真から**（v0.4）：上の「見本の写真から」で人の写っている写真を選ぶと、その姿勢をモデルに写します（MediaPipe Pose）。
+  左上に写真と読んだ点が出て、下に「どこがどれだけずれたか」「可動域の端で止まった関節」「見えなかった手足」が出ます。そこから手で直してください。
+  コマンドラインでは `-- --photo <画像>`。バックエンドに `pip install "ambac-py[photo]"`（ambac-py の約束 v0.4 以降）が要ります。
+  Linux では `apt install libegl1 libgles2` も要ります。初回は MediaPipe のモデルファイル（9 MB）を取りに行きます。
+  1 枚の写真なので、奥行き・隠れた手足・腕のねじれは読めません（`docs/DEVLOG.md` の v0.4）。
 
 ![荷重移動：上体を先に動かすと、最後まで支えの中で片足立ちになれる](docs/images/v02_shift_upper_first.png)
 ![骨組みアシスタント：クリックした所の体の中心に印が付く](docs/images/v02_rig_assistant.png)
