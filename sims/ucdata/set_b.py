@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 # ---------------------------------------------------------------- B1
-def make_b1(rows, seed, dt=15.0):
+def make_b1(rows, seed, dt=15.0, measure_idle=False):
     """ボールねじ直動軸（ストローク 400 mm、鋼ねじ）。2 節点の熱回路（モータ・ねじ）。
 
     計測: 軸が一定速度で 300 mm を通過する瞬間の位置をレーザー干渉計で測る（理論値 = 300 mm）。
@@ -64,11 +64,13 @@ def make_b1(rows, seed, dt=15.0):
         thermal = alpha * L * (Ts - T0) * 1e6           # µm
         lag = -lag_coef * mu * feed[k]                  # µm（動いていないときは 0）
         moving = feed[k] > 0
-        meas_err = thermal + lag + rng.normal(0, 0.8) if moving else np.nan  # 止まっている間は計測しない
+        # 止まっている間は計測しない（measure_idle=True なら止めたまま測る: 追従遅れなし。GUI 用）
+        measured = moving or measure_idle
+        meas_err = thermal + lag + rng.normal(0, 0.8) if measured else np.nan
         cur = (0.4 + 0.012 * feed[k] * (0.7 + 0.3 * mu)) if moving else 0.0
         out.append({
             "time_s": t[k], "time_min": t[k] / 60, "phase": phase[k], "feed_mm_s": feed[k],
-            "cmd_pos_mm": 300.0, "meas_pos_mm": 300.0 + meas_err / 1000 if moving else np.nan,
+            "cmd_pos_mm": 300.0, "meas_pos_mm": 300.0 + meas_err / 1000 if measured else np.nan,
             "err_um": meas_err, "motor_current_A": cur + (rng.normal(0, 0.02) if moving else 0.0),
             "temp_ambient_C": Ta[k] + rng.normal(0, 0.05),
             "temp_motor_C": Tm_s + rng.normal(0, 0.1), "temp_screw_nut_C": Ts_s + rng.normal(0, 0.1),
@@ -132,7 +134,7 @@ def make_b2(rows, seed):
 
 
 # ---------------------------------------------------------------- B3
-def make_b3(rows, seed, dt=0.1, cam_delay_frames=0):
+def make_b3(rows, seed, dt=0.1, cam_delay_frames=0, cam_dropout=0.02):
     """2 リンクアーム（physics.ArmParams の寸法）でピック＆プレース。内部エンコーダはモータ側で正確。
 
     実際の先端 = 順運動学(エンコーダ角) + 関節のねじれ（減速機のばね、トルク/剛性）+ リンクのたわみ（片持ち梁）。
@@ -181,7 +183,7 @@ def make_b3(rows, seed, dt=0.1, cam_delay_frames=0):
         cam_now = cam_scale * R @ true_xy + cam_off + rng.normal(0, 0.3e-3, 2)
         cam_hist.append(cam_now)
         cam = cam_hist[max(0, len(cam_hist) - 1 - cam_delay_frames)]
-        if rng.random() < 0.02:
+        if rng.random() < cam_dropout:
             cam = np.array([np.nan, np.nan])
         laser = true_xy[1] + rng.normal(0, 0.02e-3) if abs(true_xy[0] - 0.40) < 0.08 else np.nan
         out.append({

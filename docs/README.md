@@ -197,8 +197,8 @@ AMBAC の物理と、校正・誤差評価・推定の方法。ほかの棚は�
 | 37 | 段階 38 | ビークル | F194〜F202 |
 | 38 | 段階 39 | ビークル（→ 人の棚へつなぐ） | F203〜F206 |
 | 39 | 番外編 16 | 人・フィクション（ambac-app） | F221〜F230 |
-| 40 | −（UC-AutoMaiL 用サンプルデータ） | 基礎理論と方法 | F243〜F247 |
+| 40 | −（UC-AutoMaiL 用サンプルデータ） | 基礎理論と方法 | F243〜F248 |
 
 F207〜F220 は ambac-py（spec/records）と ambac-app（apps/ambac-app/docs/DEVLOG.md）で使用。
 
-次の番号（2026-12-14 時点）：docs 41、段階 40、番外編 17、F248（F231〜F235・F239〜F240 は写真・動画から姿勢を写す件で ambac-py spec/records、F236〜F238・F241 は apps/ambac-app/docs/DEVLOG.md、F242 は欠番、F243〜F247 は docs/40）。
+次の番号（2026-12-14 時点）：docs 41、段階 40、番外編 17、F249（F231〜F235・F239〜F240 は写真・動画から姿勢を写す件で ambac-py spec/records、F236〜F238・F241 は apps/ambac-app/docs/DEVLOG.md、F242 は欠番、F243〜F248 は docs/40）。

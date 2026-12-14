@@ -7,6 +7,8 @@
 - 物理の検算: `python sims/ucdata/check_mujoco.py`（2 リンクアームの numpy 実装が MuJoCo 4.1.0 と 1.6e-11 rad で一致）
 - 依存: numpy・pandas（生成）、scikit-learn・UC-AutoMaiL（答え合わせのみ）。MuJoCo は検算だけで使う
 
+**デスクトップ版（GUI）で試すなら [gui/](gui/README.md) の CSV を使ってください**（このフォルダの CSV は Python の API 向けで、GUI では教師あり・時系列が止まります）。
+
 **列名の約束: `true_` で始まる列は「隠れた正解」**。特徴量に入れず、答え合わせだけに使ってください（入れると答えが漏れます）。A2 の正解は別ファイル `ucA2_labels.csv` に分けてあります。
 
 ## ファイル一覧
