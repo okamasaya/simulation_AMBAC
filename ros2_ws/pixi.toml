@@ -1,0 +1,21 @@
+# Windows に直接（WSL なしで）ROS 2 Jazzy を入れるための定義。手順は docs/ROS2_SETUP.md
+[workspace]
+name = "ambac_ros2"
+channels = ["https://prefix.dev/robostack-jazzy", "https://prefix.dev/conda-forge"]
+platforms = ["win-64"]
+
+[dependencies]
+ros-jazzy-desktop = "*"
+colcon-common-extensions = "*"
+numpy = "*"
+scipy = "*"
+
+[pypi-dependencies]
+mujoco = ">=4.0"   # conda-forge の Windows 用は 4.0 未満しかない（2026-12-18）
+
+[activation]
+scripts = ["ambac_env.bat"]
+
+[activation.env]
+PYTHONUTF8 = "1"
+ROS_AUTOMATIC_DISCOVERY_RANGE = "LOCALHOST"   # 通信をこの PC の中だけにする
