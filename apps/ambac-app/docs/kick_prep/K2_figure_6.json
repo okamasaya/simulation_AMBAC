@@ -1,0 +1,22 @@
+{
+  "format": "ambac-pose",
+  "version": 1,
+  "model": "mannequin",
+  "label": "頭の上へ",
+  "angles": {
+    "leftFoot": {
+      "z": 0.10471975511965978
+    },
+    "leftUpperLeg": {
+      "z": -0.10471975511965978
+    },
+    "rightFoot": {
+      "x": 0.3490658503988659,
+      "z": 0.06981317007977318
+    },
+    "rightUpperLeg": {
+      "x": -2.8797932657906435
+    }
+  },
+  "bones": {}
+}

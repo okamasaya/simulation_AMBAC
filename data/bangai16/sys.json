@@ -1,0 +1,42 @@
+{
+ "A_none_m60_tol0.01": {
+  "first_out": "右ひざを上げる",
+  "min_margin": -0.09051792406966028,
+  "shift_x_cm": 0.0
+ },
+ "B_shift_m60_tol0.01": {
+  "first_out": null,
+  "min_margin": 0.00306657433961592,
+  "shift_x_cm": 10.464627172642432
+ },
+ "A_none_m80_tol0.01": {
+  "first_out": "右ひざを上げる",
+  "min_margin": -0.0905179240696603,
+  "shift_x_cm": 0.0
+ },
+ "B_shift_m80_tol0.01": {
+  "first_out": null,
+  "min_margin": 0.003066574339615931,
+  "shift_x_cm": 10.464627172642432
+ },
+ "A_none_m70_tol0.005": {
+  "first_out": "右ひざを上げる",
+  "min_margin": -0.09051792406966029,
+  "shift_x_cm": 0.0
+ },
+ "B_shift_m70_tol0.005": {
+  "first_out": null,
+  "min_margin": 0.003066574339615941,
+  "shift_x_cm": 10.464627172642432
+ },
+ "A_none_m70_tol0.02": {
+  "first_out": "右ひざを上げる",
+  "min_margin": -0.09051792406966029,
+  "shift_x_cm": 0.0
+ },
+ "B_shift_m70_tol0.02": {
+  "first_out": null,
+  "min_margin": 0.003066574339615941,
+  "shift_x_cm": 10.464627172642432
+ }
+}

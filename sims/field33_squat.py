@@ -405,6 +405,12 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
             rec["cop"].append(cop); rec["tilt"].append(tilt); rec["heel"].append(hz)
             rec["toe_tau"].append(f[toe_act].copy() if toe_act else np.zeros(2))
             rec["knee"].append(rb.knee_total(d.qpos)); rec["ap"].append(d.qpos[rb.qa["apL"]]); rec["corr"].append(corr.copy())
+            if record == "geom":       # 絵のための形と、関節ごとのトルク（番外編 16）。計算の結果は変えない
+                rec.setdefault("geoms", []).append([[int(m.geom_type[g]), [float(v) for v in m.geom_size[g]], [float(v) for v in d.geom_xpos[g]],
+                                                      [float(v) for v in d.geom_xmat[g]]] for g in range(m.ngeom) if m.geom_bodyid[g] > 0])
+                rec.setdefault("act", []).append({j: (float(f[act[n]]), float(tau_lim[n]) if np.ndim(tau_lim) else float(tau_lim))
+                                                  for n, j in enumerate(jn)})
+                rec.setdefault("q", []).append({j: float(D(d.qpos[rb.qa[j]])) for j in rb.joints})
         if tilt_e > 45 or not np.isfinite(d.qpos).all() or d.qpos[2] < P["zmin"] - 0.3:
             fell = True; break
     mujoco.mj_subtreeVel(m, d)
@@ -421,6 +427,9 @@ def execute_squat(c: W.Cfg, sq: dict, P=None, record=False, K=1.0, dmax=0.06, dt
         out["probe"] = dict(lim=pr_lim, hit=pr_hit, w=pr_w, srv=pr_srv, g_max=g_max, g_t=g_t, t_end=float(d.time))
     if record:
         out["rec"] = {k: np.array(v) for k, v in rec.items() if k in ("t", "root", "com", "cop", "tilt", "heel", "toe_tau", "knee", "ap", "corr")}
+        for k in ("geoms", "act", "q"):
+            if k in rec:
+                out["rec"][k] = rec[k]
     return out
 
 

@@ -1,0 +1,58 @@
+name: ambac-app
+
+on:
+  push:
+    paths: ["apps/ambac-app/**", ".github/workflows/ambac-app.yml"]
+  pull_request:
+    paths: ["apps/ambac-app/**", ".github/workflows/ambac-app.yml"]
+
+jobs:
+  smoke:
+    # macOS: Godot 4.8 ships macOS as an arm64 build (no universal zip), and macos-latest is arm64.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: linux.x86_64
+            bin: Godot_v4.8-stable_linux.x86_64
+          - os: macos-latest
+            asset: macos.arm64
+            bin: Godot.app/Contents/MacOS/Godot
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: apps/ambac-app
+    env:
+      GODOT_VERSION: "4.8-stable"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get Godot
+        run: |
+          curl -sSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_${{ matrix.asset }}.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          echo "GODOT=/tmp/godot/${{ matrix.bin }}" >> "$GITHUB_ENV"
+      - name: Mannequin is reproducible
+        run: |
+          python3 tools/make_mannequin.py /tmp/mannequin.glb
+          cmp /tmp/mannequin.glb assets/models/mannequin.glb
+      - name: Import
+        timeout-minutes: 5
+        run: |
+          "$GODOT" --headless --path . --import || true
+      - name: Smoke test
+        timeout-minutes: 2
+        run: |
+          "$GODOT" --headless --path . --script res://tests/smoke_test.gd
+      - name: Gizmo test
+        timeout-minutes: 2
+        run: |
+          "$GODOT" --headless --path . --script res://tests/gizmo_test.gd
+      - name: Rig assistant test
+        timeout-minutes: 2
+        run: |
+          "$GODOT" --headless --path . --script res://tests/autorig_test.gd
+      - name: Mass from volume test
+        timeout-minutes: 2
+        run: |
+          "$GODOT" --headless --path . --script res://tests/massprops_test.gd

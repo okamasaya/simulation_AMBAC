@@ -1,0 +1,75 @@
+[
+ {
+  "label": "人・両足・1 m",
+  "ok": true,
+  "over": [],
+  "ratio": {
+   "ankle": 0.6857333576566309,
+   "knee": 0.5809775798193149,
+   "hip": 0.3548596245508614,
+   "lumbar": 0.6773338615268202,
+   "wrist": 0.04866696670729816,
+   "patella": 0.0
+  },
+  "first_over": {
+   "ankle": null,
+   "knee": null,
+   "hip": null,
+   "lumbar": null,
+   "wrist": null,
+   "patella": null
+  }
+ },
+ {
+  "label": "人・3 点（膝＋拳）・1 m",
+  "ok": false,
+  "over": [
+   "wrist",
+   "patella"
+  ],
+  "ratio": {
+   "ankle": 0.688870113761887,
+   "knee": 0.5405354970351478,
+   "hip": 0.3689557108397314,
+   "lumbar": 0.631894528127409,
+   "wrist": 2.476447730277098,
+   "patella": 2.132485236264746
+  },
+  "first_over": {
+   "ankle": null,
+   "knee": null,
+   "hip": null,
+   "lumbar": null,
+   "wrist": 0.004599999999999997,
+   "patella": 0.0033999999999999994
+  }
+ },
+ {
+  "label": "オールマイト・3 点・30 m（10 階）",
+  "ok": false,
+  "over": [
+   "ankle",
+   "knee",
+   "hip",
+   "lumbar",
+   "wrist",
+   "patella"
+  ],
+  "ratio": {
+   "ankle": 4.215136093161232,
+   "knee": 3.8639083113084047,
+   "hip": 2.443933264973755,
+   "lumbar": 5.35505144428722,
+   "wrist": 25.239441077774043,
+   "patella": 20.869970686712346
+  },
+  "first_over": {
+   "ankle": 0.0,
+   "knee": 0.0,
+   "hip": 0.0010000000000000002,
+   "lumbar": 0.0010000000000000002,
+   "wrist": 0.0014000000000000004,
+   "patella": 0.0010000000000000002
+  }
+ }
+]
