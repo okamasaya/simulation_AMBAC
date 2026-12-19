@@ -8,6 +8,7 @@ Part A: 段差 0.05〜0.30 m × 腕の姿勢（下ろす / 前 / 後ろ上方 / 
 Part B: 上り坂 15〜34° × 腕の姿勢
 Part C: 機体の形を変える（重心を下げる 0.30 → 0.15 m、履帯を長くする 0.8 → 1.2 m、両方）× 段差 0.20〜0.30 m × 腕（下ろす / 能動）
 4 並列で計算する（1 回の試行は実時間の約 2.6 倍）。
+注意: 腕と荷物には当たり判定がなく、「下ろす」と「能動」では段と車体にめり込む。この 2 つの段差の結果は実際には取れない姿勢の値（確認と訂正は field10_arm_clearance.py）。
 """
 import os
 os.environ.setdefault("MUJOCO_GL", "osmesa"); os.environ.setdefault("PYOPENGL_PLATFORM", "osmesa")
