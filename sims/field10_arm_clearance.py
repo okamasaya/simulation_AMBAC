@@ -2,7 +2,7 @@
 
 腕と荷物には当たり判定がないため、「下ろす」「能動」の姿勢では、段と車体にめり込んだまま走っていた。
 元の走行を再現してすき間を測り、さらに、めり込まない「前に伸ばす」と、低めに出す low20（肩 −20°、肘 0°）で、機体の形を変えた段差を段の位置 3 通りで試す。
-実行: cd sims && python field10_arm_clearance.py（10 並列で約 100 分） / 表だけ: python field10_arm_clearance.py report
+実行: cd sims && python field10_arm_clearance.py（10 並列で約 2 時間） / 表だけ: python field10_arm_clearance.py report
 出力: data/field10_arm_clearance.json（すき間は cm。負ならめり込み。50 は 50 cm 以上）
 """
 import os, sys, json, time
@@ -74,6 +74,9 @@ def jobs():
     J += [("asis", 10, "step", h, "forward", sh, dx) for sh in ["base"] + SH for h in (0.15, 0.20, 0.25, 0.30) for dx in (0.0, 0.013, 0.027) if not (sh == "base" and dx == 0)]
     J += [("asis", 8, "step", h, "low20", "base", 0.0) for h in H8]
     J += [("asis", 10, "step", h, "low20", sh, dx) for sh in ["base"] + SH for h in (0.15, 0.20, 0.25, 0.30) for dx in (0.0, 0.013, 0.027)]
+    FINE = {"base": (0.16, 0.17, 0.18), "lowcom": (0.21, 0.22, 0.23, 0.24), "long": (0.26, 0.27, 0.28, 0.29, 0.295), "long+lowcom": (0.26, 0.27, 0.28, 0.29, 0.295)}
+    J += [("asis", 10, "step", h, "forward", sh, dx) for sh, H in FINE.items() for h in H for dx in (0.0, 0.013, 0.027)]      # 境目を細かく
+    J += [("asis", 8, "step", 0.125, "forward", "base", s * dx) for dx in (1e-9, 1e-6, 1e-4, 1e-3, 0.005, 0.01) for s in (1, -1)]   # 段の位置をわずかに変えたときの揺れ
     return J
 
 def report():

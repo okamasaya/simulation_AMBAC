@@ -135,7 +135,7 @@ Game physics engines sometimes do not conserve angular momentum exactly because 
 |---|---|---|
 | 6 | Optimizing the hip strategy | Carrying time cut by up to 65 %, at 3× the torque |
 | 9 | Biped vs tank-type | The biped cannot carry the load without a waist; even with one it is ~30 % slower than the tank-type |
-| 8, 10 | Steps and slopes (linked-plate tracks) | Longer tracks raise the step height about 1.7× (0.15 → 0.25 m). Short machines "see-saw" and flip backward |
+| 8, 10 | Steps and slopes (linked-plate tracks) | Longer tracks raise the step height about 1.7× (0.17 → 0.29 m). Short machines "see-saw" and flip backward |
 | 11 | Turning with two tracks | Matches the reference model within 0–11 %. Long tracks need 1.6× the force to turn |
 | 12 | Arm swing and heading control | Asymmetric back-and-forth of the arm turns the body (ground AMBAC) |
 | 13 | Countermeasures against arm reaction | The body turns when the arm *stops*. Compliance makes it worse; a counter-rotating weight works |
