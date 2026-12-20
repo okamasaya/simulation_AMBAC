@@ -1,0 +1,5 @@
+{"name": "space_arm2", "note": "space_arm1 に左腕を足したもの（2 軸の肩 × 2 = 4 軸）",
+ "base": {"type": "floating", "mass": 60.0, "size": [0.25, 0.4, 1.0], "com": [0, 0, 0]},
+ "arms": [{"name": "armR", "mount": [0, -0.27, 0.35], "shoulder": "yaw_pitch", "links": [{"length": 0.7, "mass": 4.0}], "payload": 0},
+          {"name": "armL", "mount": [0, 0.27, 0.35], "shoulder": "yaw_pitch", "links": [{"length": 0.7, "mass": 4.0}], "payload": 0}],
+ "actuator": {"kp": 800, "kv": 40}}

@@ -33,9 +33,10 @@ class Replay(StateNode):
             stage, self.result = json.loads(str(z["stage"])), str(z["result"])
             robot, strat = str(z["robot"]), str(z["strat"])
         self.sim = Simulator(robot, stage)
-        ob = stage["obstacles"][0]
-        what = f"step_{ob['height'] * 100:g}cm" if ob["type"] == "step" else f"slope_{ob['angle']:g}deg"
-        self.title = f"{robot}\n{what}\narm_{strat}"   # RViz2 は空白を広く描くので、行を分ける
+        ob = (stage["obstacles"] or [{"type": "space"}])[0]
+        what = {"step": lambda: f"step_{ob['height'] * 100:g}cm\narm_", "slope": lambda: f"slope_{ob['angle']:g}deg\narm_",
+                "space": lambda: "target_"}[ob["type"]]()
+        self.title = f"{robot}\n{what}{strat}"   # RViz2 は空白を広く描くので、行を分ける
 
     def show(self, k):
         s = self.sim

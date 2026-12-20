@@ -1,0 +1,147 @@
+"""段階 41: 周回で姿勢を変える計画の改良（段階 40 の attitude.Cyclic は変えずに残す）.
+
+1. 時間で選ぶ  : 1 周の回転の大きさではなく、「かかる時間 ＋ 残りを回すのに要る時間の見積もり」を小さくする
+2. 2 周先を読む: 候補の 1 周のあと、一番良い次の 1 周まで調べて選ぶ（四元数の内積の行列で、全部の組を一度に比べる）
+3. 両腕を同時に: 左右の円錐の組も候補に入れる（腕 2 本の機体）
+4. 振れの制限  : 周の途中で胴体が振れる角度が limit を超える候補を使わない
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+from scipy.optimize import minimize
+from scipy.spatial.transform import Rotation
+
+from .attitude import Body, Cyclic, cone_path, duration
+
+
+def swing_of(Rs):
+    """周の途中の振れ [rad]: 各時刻の姿勢と、周の始め・終わりの姿勢のうち近い方との角度の最大"""
+    return float(np.minimum(Rs.magnitude(), (Rs[-1].inv() * Rs).magnitude()).max())
+
+
+class Planner:
+    def __init__(self, body, pairs=True, swing=None, look=2, n_random=2500, seed=0, cache=None):
+        """swing: 途中の振れの上限 [rad]。look: 何周先まで読むか（1 か 2）"""
+        self.b = body; self.swing = np.inf if swing is None else swing; self.look = look
+        sides = [np.sign(a["mount"][1]) for a in body.robot["arms"]]; self.k = body.n_arm
+        self.home = np.ravel([[s * np.radians(50), 0.0] for s in sides])
+        self.moves, Q, self.travel, self.sw = self._library(sides, pairs and self.k == 2, n_random, seed, cache)
+        keep = self.sw <= self.swing
+        self.moves = [m for m, ok in zip(self.moves, keep) if ok]; self.turns = Rotation.from_quat(Q[keep]); self.travel = self.travel[keep]; self.sw = self.sw[keep]
+
+    def path(self, move):
+        """move: 腕ごとの円錐 (軸の方位角, 仰角, 半頂角, 向き) か None（home のまま）。腕は同時に動く"""
+        q = None
+        for i, p in enumerate(move):
+            if p is None:
+                continue
+            c = cone_path(self.home[2 * i:2 * i + 2], p)
+            if c is None:
+                return None
+            if q is None:
+                q = np.tile(self.home, (len(c), 1))
+            q[:, 2 * i:2 * i + 2] = c
+        return q
+
+    def turn_all(self, path):
+        """経路の各点での胴体の姿勢（始めの機体座標から見た Rotation の列）"""
+        dR = [Rotation.identity()]
+        for a, b in zip(path[:-1], path[1:]):
+            dR.append(dR[-1] * Rotation.from_rotvec(-self.b.M((a + b) / 2) @ (b - a)))
+        return Rotation.concatenate(dR)
+
+    def _through_home(self, arm, side):
+        """home の腕の向きをそのまま通る円錐（入口まで運ぶ動きがないので、途中の振れが小さい）"""
+        yaw, pitch = self.home[2 * arm:2 * arm + 2]; u = np.array([np.cos(pitch) * np.cos(yaw), np.cos(pitch) * np.sin(yaw), np.sin(pitch)])
+        e1 = side * np.array([-np.sin(yaw), np.cos(yaw), 0.0]); e2 = np.array([0.0, 0.0, 1.0]); out = []
+        for beta in np.radians([4, 7, 10, 14, 19, 25, 32, 40]):
+            for ch in np.radians(np.arange(0, 360, 20)):
+                a = np.cos(beta) * u + np.sin(beta) * (np.cos(ch) * e1 + np.sin(ch) * e2)
+                out.append((float(np.arctan2(a[1], a[0])), float(np.arcsin(a[2])), float(beta)))
+        return out
+
+    def _library(self, sides, pairs, n_random, seed, cache):
+        key = hashlib.sha1(json.dumps([self.b.robot, pairs, n_random, seed, "v2"], sort_keys=True).encode()).hexdigest()[:12]
+        f = Path(cache) / f"lib_{key}.npz" if cache else None
+        if f and f.exists():
+            z = np.load(f); mv = [tuple(None if np.isnan(p[0]) else tuple(p) for p in m) for m in z["moves"]]
+            return mv, z["Q"], z["travel"], z["sw"]
+        shapes = []
+        for arm in range(self.k):
+            S = []
+            for az in np.radians(np.arange(0, 181, 15)) * sides[arm]:
+                for el in np.radians(np.arange(-75, 76, 15)):
+                    for beta in np.radians(np.arange(10, 71, 10)):
+                        m = [None] * self.k; m[arm] = (az, el, beta, 1); path = self.path(m)
+                        if path is not None and self.b.allowed(path):
+                            S.append((az, el, beta))
+            for p in self._through_home(arm, sides[arm]):
+                m = [None] * self.k; m[arm] = (*p, 1); path = self.path(m)
+                if path is not None and self.b.allowed(path):
+                    S.append(p)
+            shapes.append(S)
+        cand = [tuple((*p, s) if i == arm else None for i in range(self.k)) for arm in range(self.k) for p in shapes[arm] for s in (1, -1)]
+        if pairs:
+            rng = np.random.default_rng(seed); other = {(round(-a, 6), round(e, 6), round(b, 6)) for a, e, b in shapes[0]}
+            for p in shapes[1]:            # 左右対称の形
+                if (round(p[0], 6), round(p[1], 6), round(p[2], 6)) in other:
+                    cand += [((-p[0], p[1], p[2], s), (*p, t)) for s in (1, -1) for t in (1, -1)]
+            for _ in range(n_random):
+                cand.append(tuple((*S[rng.integers(len(S))], int(rng.choice([1, -1]))) for S in shapes))
+        moves, Q, T, W = [], [], [], []
+        for m in cand:
+            path = self.path(m)
+            if sum(p is not None for p in m) > 1 and not self.b.allowed(path):
+                continue
+            Rs = self.turn_all(path); moves.append(m); Q.append(Rs[-1].as_quat()); T.append(duration(path, 1.0, 0.0)); W.append(swing_of(Rs))
+        out = np.array(Q), np.array(T), np.array(W)
+        if f:
+            arr = np.array([[(np.nan,) * 4 if p is None else p for p in m] for m in moves])
+            f.parent.mkdir(parents=True, exist_ok=True); np.savez_compressed(f, moves=arr, Q=out[0], travel=out[1], sw=out[2])
+        return (moves, *out)
+
+    def choose(self, e, w=None, rate=3.0, settle=0.3, good=np.radians(0.35), near=np.radians(6)):
+        """次の 1 周。戻り値は Cyclic.choose と同じ形。w: 腕を止めているときの胴体の角速度（1 周の間の流れを見込む）"""
+        T = Rotation.from_rotvec(e); w = np.zeros(3) if w is None else np.asarray(w); now = np.linalg.norm(e)
+        drift = lambda sec: Rotation.from_rotvec(np.multiply.outer(sec, w)); t = self.travel / rate + settle
+        step = self.turns * drift(t); rest = step.inv() * T; r1 = rest.magnitude()
+        # 残りを回す速さ = 今の向きに 1 周で実際に出せる一番の速さ。楽観的すぎると、動かないのが一番得に見えてしまう（F252）
+        v = max(((now - r1) / t).max(), np.radians(0.2)); score = t + r1 / v
+        if self.look == 2:
+            S = step.as_quat(); E = rest.as_quat(); best2 = np.empty(len(t))
+            for a in range(0, len(t), 512):
+                ang = 2 * np.arccos(np.clip(np.abs(E[a:a + 512] @ S.T), 0, 1)); best2[a:a + 512] = (ang / v + t).min(1)
+            score = t + np.minimum(r1 / v, best2)
+        order = np.argsort(score); mv, pred = self.moves[order[0]], step[order[0]]
+        if r1.min() < near:      # 1 周で届くかもしれないときは、円錐の形を連続に調整して試す
+            best, found = good, None
+            for k in np.argsort(r1)[:5]:
+                m0 = self.moves[k]; idx = [(i, j) for i, p in enumerate(m0) if p is not None for j in range(3)]
+
+                def move(x):
+                    m = [None if p is None else list(p) for p in m0]
+                    for (i, j), a in zip(idx, x):
+                        m[i][j] = a
+                    return tuple(None if p is None else tuple(p) for p in m)
+
+                def cost(x):
+                    path = self.path(move(x))
+                    if path is None or any(not 0.02 < a < 1.3 for a in x[2::3]):
+                        return 10.0
+                    return ((self.b.turn(path) * drift(duration(path, rate, settle))).inv() * T).magnitude()
+                x0 = np.array([m0[i][j] for i, j in idx])
+                s = minimize(cost, x0, method="Nelder-Mead", options=dict(maxfev=45 * len(x0) // 3 * 2, fatol=np.radians(0.02), xatol=1e-3,
+                             initial_simplex=x0 + np.vstack([np.zeros(len(x0)), 0.12 * np.eye(len(x0))])))
+                if s.fun < best:
+                    path = self.path(move(s.x))
+                    if self.b.allowed(path) and swing_of(self.turn_all(path)) <= self.swing * 1.05:
+                        best, found = s.fun, move(s.x)
+                        if best < np.radians(0.1):
+                            break
+            if found:
+                path = self.path(found); return path, self.b.turn(path) * drift(duration(path, rate, settle)), found
+        return self.path(mv), pred, mv
