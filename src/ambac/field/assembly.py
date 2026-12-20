@@ -232,9 +232,9 @@ def build(robot, stage, timestep=5e-4):
         acts += f'<position name="{j}" joint="{j}" kp="{kpj}" kv="{kvj}"{fr}/>'
     if wheels:
         tr = b.get("track", {}); R = tr.get("wheel_radius", 0.08)
-        fw = tr.get("drive_force", 2000.0) * R / len(wheels)     # 転輪 1 個あたりのトルクの上限
+        tq_w = tr.get("drive_force", 2000.0) * R / len(wheels)     # 転輪 1 個あたりのトルクの上限
         for wn in wheels:
-            acts += f'<velocity name="drive_{wn}" joint="{wn}" kv="{tr.get("kv", 30.0)}" forcelimited="true" forcerange="{-fw} {fw}"/>'
+            acts += f'<velocity name="drive_{wn}" joint="{wn}" kv="{tr.get("kv", 30.0)}" forcelimited="true" forcerange="{-tq_w} {tq_w}"/>'
         # 履帯のベルト: すべての転輪を同じ回転にそろえる（駆動力が、接触しているどの転輪にも伝わる）
         equality = "<equality>" + "".join(f'<joint joint1="{wn}" joint2="{wheels[0]}" polycoef="0 1 0 0 0"/>' for wn in wheels[1:]) + "</equality>"
     if b["type"] == "linked_track":

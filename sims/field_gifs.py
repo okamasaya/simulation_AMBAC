@@ -4,8 +4,8 @@
   01_space_loop.gif        宇宙：腕と脚のループで向きを変える（段階 1、Sim02）
   02_pick_place_waist.gif  荷物運び：補正なし（転倒） vs 腰の補正（段階 6）
   03_biped_vs_tank.gif     二本脚：腰なし（転倒） / 腰あり vs 戦車型＋腰（段階 9）
-  04_track_step.gif        履帯で 0.15 m の段差：腕を後ろ（転倒） vs 能動の腕（段階 10）
-  05_track_length.gif      短い履帯で 0.20 m（転倒） vs 長い履帯で 0.30 m（段階 10）
+  04_track_step.gif        履帯で 0.15 m の段差：腕を後ろ（転倒） vs 前に伸ばす（段階 10）
+  05_track_length.gif      短い履帯で 0.20 m（転倒） vs 長い履帯で 0.25 m（どちらも腕は前に伸ばす。段階 10）
   06_turning.gif           その場旋回と、腕を速く振ると車体が回る（段階 11）
   07_ground_ambac_ratchet.gif  腕の非対称な往復で車体を回す / その場旋回できない長い履帯を、腕の往復で回す（段階 12）
   08_arm_reaction_countermeasures.gif  腕の反作用への対策：硬い肩 / しなり / 逆回転するおもり（1 s・0.6 s）（段階 13）
@@ -32,7 +32,7 @@ try:
     FONT = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 14)
     FONT_S = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 12)
 except OSError:
-    FONT = FONT_S = ImageFont.load_default()
+    FONT, FONT_S = ImageFont.load_default(14), ImageFont.load_default(12)
 
 
 class Scene:
@@ -190,6 +190,7 @@ def gif_biped():
     record("03_biped_vs_tank", [s1, s2, s3], T=0.5 + Tb + 1.5, fps=12, speed=0.25, size=(300, 280))
 
 
+# 腕は「前に伸ばす」を使う。「下ろす」「能動」は、腕と荷物が段と車体にめり込む（当たり判定がないため。docs/11 段階 10 の訂正）
 # ---- 4・5. 履帯で段差 ---------------------------------------------------------------------------
 def track_scene(robot, h, strat, title):
     import field10_linked_track as f10
@@ -214,14 +215,14 @@ def track_scene(robot, h, strat, title):
 def gif_track_step():
     import field10_linked_track as f10
     s1 = track_scene(f10.ROBOT, 0.15, "back", "0.15 m step, arm folded back")
-    s2 = track_scene(f10.ROBOT, 0.15, "active", "0.15 m step, active arm (ground AMBAC)")
+    s2 = track_scene(f10.ROBOT, 0.15, "forward", "0.15 m step, arm stretched forward")
     record("04_track_step", [s1, s2], T=14.0, fps=10, speed=2.0)
 
 
 def gif_track_length():
     import field10_linked_track as f10
-    s1 = track_scene(f10.ROBOT, 0.20, "active", "Track 0.8 m, 0.20 m step")
-    s2 = track_scene(f10.variant("long"), 0.30, "active", "Track 1.2 m, 0.30 m step")
+    s1 = track_scene(f10.ROBOT, 0.20, "forward", "Track 0.8 m, 0.20 m step")
+    s2 = track_scene(f10.variant("long"), 0.25, "forward", "Track 1.2 m, 0.25 m step")
     record("05_track_length", [s1, s2], T=18.0, fps=10, speed=2.0)
 
 
