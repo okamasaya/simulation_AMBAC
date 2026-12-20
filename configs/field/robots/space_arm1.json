@@ -1,0 +1,4 @@
+{"name": "space_arm1", "note": "Sim07 と同じ人間大の胴体＋右腕 1 本（2 軸の肩）。胴体に当たらずに回せるよう、肩を胴体の面から 7 cm 離した",
+ "base": {"type": "floating", "mass": 60.0, "size": [0.25, 0.4, 1.0], "com": [0, 0, 0]},
+ "arms": [{"name": "armR", "mount": [0, -0.27, 0.35], "shoulder": "yaw_pitch", "links": [{"length": 0.7, "mass": 4.0}], "payload": 0}],
+ "actuator": {"kp": 800, "kv": 40}}
