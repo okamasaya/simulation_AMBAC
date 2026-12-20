@@ -227,6 +227,8 @@ def slew(plan, plant, R_target, tol=np.radians(0.5), rate=3.0, max_cycles=200, s
     sense = sense or (lambda R: R)
     log = [np.degrees(np.linalg.norm(error_body(plant.R, R_target)))]; pred = []; moves = []
     reason = "周の上限"; t_ok = None; kept = []
+    if hasattr(plan, "begin"):      # 始めと目標を知らせる（段階 42: 道筋からの外れを測るため）
+        plan.begin(sense(plant.R), R_target)
     while len(pred) < max_cycles:
         e = error_body(sense(plant.R), R_target)
         if t_ok is not None:

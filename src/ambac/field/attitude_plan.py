@@ -33,6 +33,14 @@ class Planner:
         keep = self.sw <= self.swing
         self.moves = [m for m, ok in zip(self.moves, keep) if ok]; self.turns = Rotation.from_quat(Q[keep]); self.travel = self.travel[keep]; self.sw = self.sw[keep]
 
+    def penalty(self, e):
+        """候補ごとに点数へ足す値 [s]（段階 42 の Corridor が使う。ここでは 0）"""
+        return 0.0
+
+    def path_ok(self, e, path):
+        """形を微調整した経路を使ってよいか（段階 42 の Corridor が使う）"""
+        return True
+
     def path(self, move):
         """move: 腕ごとの円錐 (軸の方位角, 仰角, 半頂角, 向き) か None（home のまま）。腕は同時に動く"""
         q = None
@@ -110,12 +118,14 @@ class Planner:
         drift = lambda sec: Rotation.from_rotvec(np.multiply.outer(sec, w)); t = self.travel / rate + settle
         step = self.turns * drift(t); rest = step.inv() * T; r1 = rest.magnitude()
         # 残りを回す速さ = 今の向きに 1 周で実際に出せる一番の速さ。楽観的すぎると、動かないのが一番得に見えてしまう（F252）
-        v = max(((now - r1) / t).max(), np.radians(0.2)); score = t + r1 / v
+        pen = self.penalty(e) + np.zeros(len(t)); free = pen == 0     # 制限を超える候補は、速さの見積もりと 2 周目にも入れない（F253）
+        v = max(((now - r1) / t)[free].max(initial=0.0), np.radians(0.2)); score = t + r1 / v
         if self.look == 2:
             S = step.as_quat(); E = rest.as_quat(); best2 = np.empty(len(t))
-            for a in range(0, len(t), 512):
-                ang = 2 * np.arccos(np.clip(np.abs(E[a:a + 512] @ S.T), 0, 1)); best2[a:a + 512] = (ang / v + t).min(1)
+            for a in range(0, len(t), 512):        # 2 周目の制限は、今の姿勢で測った値で近似する
+                ang = 2 * np.arccos(np.clip(np.abs(E[a:a + 512] @ S.T), 0, 1)); best2[a:a + 512] = (ang / v + t + pen).min(1)
             score = t + np.minimum(r1 / v, best2)
+        score = score + pen
         order = np.argsort(score); mv, pred = self.moves[order[0]], step[order[0]]
         if r1.min() < near:      # 1 周で届くかもしれないときは、円錐の形を連続に調整して試す
             best, found = good, None
@@ -138,7 +148,7 @@ class Planner:
                              initial_simplex=x0 + np.vstack([np.zeros(len(x0)), 0.12 * np.eye(len(x0))])))
                 if s.fun < best:
                     path = self.path(move(s.x))
-                    if self.b.allowed(path) and swing_of(self.turn_all(path)) <= self.swing * 1.05:
+                    if self.b.allowed(path) and swing_of(self.turn_all(path)) <= self.swing * 1.05 and self.path_ok(e, path):
                         best, found = s.fun, move(s.x)
                         if best < np.radians(0.1):
                             break

@@ -1,4 +1,4 @@
-"""段階 40・41 の姿勢制御の記録を左右に並べた GIF にする（計算し直さず、記録した姿勢を描くだけ）.
+"""段階 40〜42 の姿勢制御の記録を 2×2 に並べた GIF にする（計算し直さず、記録した姿勢を描くだけ）.
 
   python field41_gif.py [yaw90|roll90|pitch90 ...]   → figures/field/gifs/field41_*.gif（ラベルは英語）
 記録は ros2_ws/tools/record_attitude.py で作る。半透明の緑の箱 = 目標の姿勢。残りの角度も数字で出す。
@@ -20,7 +20,8 @@ from ambac.field.assembly import build, load
 from ambac.field.attitude import Body
 
 AXIS = {"roll90": "x", "pitch90": "y", "yaw90": "z"}
-KINDS = [("", "Stage 40: one arm at a time"), ("_both", "Both arms together"), ("_both_swing5", "Both arms, swing <= 5 deg/cycle")]
+KINDS = [("", "Stage 40: one arm at a time"), ("_both", "Both arms together"), ("_both_swing5", "Both arms, swing <= 5 deg/cycle"),
+         ("_both_path5", "Stage 42: off the direct path <= 5 deg")]
 SIZE, FPS, SPEED = (320, 270), 10, 2.0
 F, FS = ImageFont.load_default(14), ImageFont.load_default(12)
 
@@ -51,7 +52,7 @@ def main(name):
     frames = []
     for f in range(int((end / SPEED + 1.5) * FPS)):
         t = f * SPEED / FPS
-        canvas = Image.new("RGB", (SIZE[0] * 3 + 8, SIZE[1]), (200, 200, 200))
+        canvas = Image.new("RGB", (SIZE[0] * 2 + 4, SIZE[1] * 2 + 4), (200, 200, 200))
         for i, (title, q, dt, err, m, d, r) in enumerate(panels):
             k = min(int(t / dt), len(q) - 1); done = k == len(q) - 1
             d.qpos[:] = q[k]; mujoco.mj_forward(m, d)
@@ -62,15 +63,15 @@ def main(name):
             dr.rectangle([0, 0, SIZE[0], 38], fill=(255, 255, 255))
             dr.text((6, 3), title, fill=(0, 0, 0), font=F)
             dr.text((6, 21), f"t = {k * dt:4.1f} s   error {err[k]:4.1f} deg" + ("   DONE" if done else ""), fill=(0, 120, 0) if done else (60, 60, 60), font=FS)
-            canvas.paste(im, (i * (SIZE[0] + 4), 0))
+            canvas.paste(im, ((i % 2) * (SIZE[0] + 4), (i // 2) * (SIZE[1] + 4)))
         frames.append(canvas.quantize(96))
     for p in panels:
         p[-1].close()
     out = FIG / "field" / "gifs" / f"field41_{name}.gif"
     frames[0].save(out, save_all=True, append_images=frames[1:], duration=int(1000 / FPS), loop=0, optimize=True)
-    sheet = Image.new("RGB", (frames[0].width, frames[0].height * 4))
+    sheet = Image.new("RGB", (frames[0].width * 2, frames[0].height * 2))
     for j, u in enumerate((0, 0.2, 0.5, 1)):
-        sheet.paste(frames[int(u * (len(frames) - 1))].convert("RGB"), (0, j * frames[0].height))
+        sheet.paste(frames[int(u * (len(frames) - 1))].convert("RGB"), ((j % 2) * frames[0].width, (j // 2) * frames[0].height))
     if "--sheet" in sys.argv:
         sheet.save(out.with_suffix(".png"))
     print(out, len(frames), f"{out.stat().st_size / 1e6:.1f} MB", flush=True)
