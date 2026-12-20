@@ -220,9 +220,10 @@ class Plant:
             raise RuntimeError(f"角運動量が保存していない（{self.momentum()}）")
 
 
-def slew(plan, plant, R_target, tol=np.radians(0.5), rate=3.0, max_cycles=200, settle=0.3, sense=None, drift=True, keep=0.0):
+def slew(plan, plant, R_target, tol=np.radians(0.5), rate=3.0, max_cycles=200, settle=0.3, sense=None, drift=True, keep=0.0, hold_plan=None):
     """1 周ごとに姿勢を測って目標へ向ける。drift: 残っている回転（ジャイロの値）を見込むか
-    keep: 届いた後、この時間 [s] だけ目標を保ち続ける（ずれが tol を超えたら 1 周する）。戻り値: 記録の辞書"""
+    keep: 届いた後、この時間 [s] だけ目標を保ち続ける（ずれが tol を超えたら 1 周する）
+    hold_plan: 保つ間だけ使う計画（省略時は plan）。戻り値: 記録の辞書"""
     sense = sense or (lambda R: R)
     log = [np.degrees(np.linalg.norm(error_body(plant.R, R_target)))]; pred = []; moves = []
     reason = "周の上限"; t_ok = None; kept = []
@@ -238,7 +239,7 @@ def slew(plan, plant, R_target, tol=np.radians(0.5), rate=3.0, max_cycles=200, s
         if t_ok is not None and plant.d.time - t_ok >= keep:
             break
         w = plant.d.qvel[3:6].copy() if drift else np.zeros(3)
-        c = plan.choose(e, w if np.linalg.norm(w) > np.radians(0.02) else None, rate, settle)
+        c = (hold_plan if hold_plan and t_ok is not None else plan).choose(e, w if np.linalg.norm(w) > np.radians(0.02) else None, rate, settle)
         if c is None:
             reason = "これ以上減らせない"; break
         path, R, mv = c; before = plant.R
