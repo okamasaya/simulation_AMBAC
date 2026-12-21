@@ -65,12 +65,25 @@ class Body:
             return False
         return all(self.clearance(q) >= CLEAR for q in path)
 
+    def turn_quats(self, path):
+        """経路の各点での胴体の姿勢（始めの機体座標から見た四元数 xyzw の列、始めは単位）。
+        Rotation を 1 歩ずつ作ると遅いので、四元数のまま掛ける（段階 43。結果は Rotation の掛け算と丸め誤差の範囲で同じ）"""
+        H = np.empty((len(path) - 1, 3, self.m.nv))
+        for i, q in enumerate((path[:-1] + path[1:]) / 2):      # M を 1 つずつ解かず、まとめて解く
+            self._set(q); mujoco.mj_angmomMat(self.m, self.d, H[i], 0)
+        r = -np.linalg.solve(H[:, :, 3:6], np.einsum("nij,nj->ni", H[:, :, 6:], np.diff(path, axis=0))[..., None])[..., 0]
+        th = np.linalg.norm(r, axis=1); k = np.where(th > 1e-12, np.sin(th / 2) / np.maximum(th, 1e-300), 0.5)
+        dq = np.c_[r * k[:, None], np.cos(th / 2)]; out = np.empty((len(path), 4)); out[0] = (0, 0, 0, 1)
+        x, y, z, w = 0.0, 0.0, 0.0, 1.0
+        for i, (b1, b2, b3, b0) in enumerate(dq.tolist(), 1):     # q ← q ⊗ dq（右から掛ける = Rotation の R * dR）
+            x, y, z, w = (w * b1 + x * b0 + y * b3 - z * b2, w * b2 - x * b3 + y * b0 + z * b1,
+                          w * b3 + x * b2 - y * b1 + z * b0, w * b0 - x * b1 - y * b2 - z * b3)
+            out[i] = (x, y, z, w)
+        return out
+
     def turn(self, path):
         """関節がこの経路をたどったときの、胴体の回転（Rotation、始めの機体座標から見た終わりの姿勢）。速さによらない"""
-        R = Rotation.identity()
-        for a, b in zip(path[:-1], path[1:]):
-            R = R * Rotation.from_rotvec(-self.M((a + b) / 2) @ (b - a))
-        return R
+        return Rotation.from_quat(self.turn_quats(path)[-1])
 
 
 def duration(path, rate, settle):

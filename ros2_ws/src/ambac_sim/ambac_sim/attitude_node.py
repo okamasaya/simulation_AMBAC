@@ -1,0 +1,114 @@
+"""宇宙の姿勢制御の ROS 2 ノード（段階 43）. sim_node（space_arm2、宇宙）と組み合わせて使う.
+
+受ける : target_attitude（geometry_msgs/QuaternionStamped、世界座標の目標の向き）、odom（胴体の姿勢と角速度）、joint_states
+出す   : joint_command（sensor_msgs/JointState）、~/status（std_msgs/String）、~/error_deg（std_msgs/Float64）、
+         markers（目標の向きの半透明の箱）
+1 周ずつ、測った姿勢から計画して動かす（ambac_sim.attitude_ctrl）。計画は別スレッドで計算し、その間は腕を止めて待つ。
+
+  ros2 launch ambac_sim attitude.launch.py
+  ros2 topic pub --once /target_attitude geometry_msgs/msg/QuaternionStamped "{header: {frame_id: world}, quaternion: {z: 0.7071068, w: 0.7071068}}"
+"""
+import numpy as np
+import rclpy
+from geometry_msgs.msg import QuaternionStamped
+from nav_msgs.msg import Odometry
+from rclpy.executors import ExternalShutdownException
+from rclpy.node import Node
+from scipy.spatial.transform import Rotation
+from sensor_msgs.msg import JointState
+from std_msgs.msg import Float64, String
+from visualization_msgs.msg import Marker, MarkerArray
+
+from .attitude_ctrl import AttitudeController
+
+BOX = (0.25, 0.4, 1.0)      # space_arm2 の胴体の寸法 [m]（目標の箱の表示用）
+
+
+class AttitudeNode(Node):
+    def __init__(self):
+        super().__init__("ambac_attitude")
+        robot = self.declare_parameter("robot", "space_arm2").value
+        corridor = self.declare_parameter("corridor_deg", 5.0).value
+        tol = self.declare_parameter("tol_deg", 0.5).value
+        self.get_logger().info("候補の表を読み込む（初回は作るので数分かかる）")
+        self.ctrl = AttitudeController(robot, corridor_deg=corridor, tol_deg=tol)
+        self.odom = None; self.q = None; self.last_state = None; self.box = None
+        self.pub_cmd = self.create_publisher(JointState, "joint_command", 10)
+        self.pub_status = self.create_publisher(String, "~/status", 10)
+        self.pub_err = self.create_publisher(Float64, "~/error_deg", 10)
+        self.pub_mk = self.create_publisher(MarkerArray, "markers", 1)
+        self.create_subscription(QuaternionStamped, "target_attitude", self.on_target, 10)
+        self.create_subscription(Odometry, "odom", self.on_odom, 10)
+        self.create_subscription(JointState, "joint_states", self.on_joints, 10)
+        self.get_logger().info(f"robot={robot} 道筋の上限={corridor}° 合格={tol}°。target_attitude を待つ")
+
+    def on_target(self, msg):
+        q = msg.quaternion; n = np.linalg.norm([q.x, q.y, q.z, q.w])
+        if not np.isfinite(n) or n < 1e-6:
+            self.get_logger().warning("目標の四元数が不正"); return
+        if msg.header.frame_id not in ("", "world"):
+            self.get_logger().warning(f"frame_id '{msg.header.frame_id}' は扱えない（world だけ）"); return
+        R = Rotation.from_quat([q.x, q.y, q.z, q.w])
+        self.ctrl.set_target(R); self.box = R
+        self.get_logger().info(f"新しい目標（今から {self.ctrl.error_deg(self._R()):.1f}°）" if self.odom else "新しい目標")
+
+    def on_odom(self, msg):
+        self.odom = msg
+
+    def _R(self):
+        o = self.odom.pose.pose.orientation
+        return Rotation.from_quat([o.x, o.y, o.z, o.w])
+
+    def on_joints(self, msg):
+        """sim_node の joint_states（100 Hz、シミュレーションの時刻）ごとに 1 回進める"""
+        if self.odom is None or self.ctrl.target is None:
+            return
+        try:
+            q = np.array([msg.position[list(msg.name).index(j)] for j in self.ctrl.joints])
+        except ValueError:
+            self.get_logger().error(f"関節の名前が合わない（機体が違う？ 要るもの: {self.ctrl.joints}）", once=True); return
+        t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        a = self.odom.twist.twist.angular; R = self._R()
+        cmd = self.ctrl.update(t, R, [a.x, a.y, a.z], q)
+        if cmd is not None:
+            self.pub_cmd.publish(JointState(name=self.ctrl.joints, position=[float(x) for x in cmd]))
+        err = self.ctrl.error_deg(R); self.pub_err.publish(Float64(data=err))
+        if self.ctrl.state != self.last_state:
+            self.last_state = self.ctrl.state
+            text = {"to_home": "腕を始めの形へ", "planning": f"{self.ctrl.cycles + 1} 周目を計画中", "follow": f"{self.ctrl.cycles} 周目",
+                    "done": self.ctrl.message, "failed": "失敗: " + self.ctrl.message}.get(self.ctrl.state)
+            if text:
+                self.pub_status.publish(String(data=text if self.ctrl.state == "done" else f"{text}（残り {err:.1f}°）"))
+                if self.ctrl.state in ("done", "failed", "planning"):
+                    pt = self.ctrl.plan_times
+                    extra = f"、前の計画 {pt[-1]:.2f} s" if pt and self.ctrl.state == "planning" else ""
+                    self.get_logger().info(text if self.ctrl.state == "done" else f"{text}（残り {err:.2f}°{extra}）")
+        if self.box is not None and int(t * 100) % 10 == 0:
+            self.pub_mk.publish(self.marker())
+
+    def marker(self):
+        p = self.odom.pose.pose.position; x, y, z, w = self.box.as_quat()
+        mk = Marker(ns="target", id=0, type=Marker.CUBE, action=Marker.ADD); mk.header.frame_id = "world"
+        mk.pose.position.x, mk.pose.position.y, mk.pose.position.z = p.x, p.y, p.z
+        mk.pose.orientation.x, mk.pose.orientation.y, mk.pose.orientation.z, mk.pose.orientation.w = map(float, (x, y, z, w))
+        mk.scale.x, mk.scale.y, mk.scale.z = BOX
+        mk.color.r, mk.color.g, mk.color.b, mk.color.a = 0.2, 0.9, 0.3, 0.35
+        return MarkerArray(markers=[mk])
+
+
+def main():
+    rclpy.init()
+    node = None
+    try:
+        node = AttitudeNode()
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        if node is not None:
+            node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()

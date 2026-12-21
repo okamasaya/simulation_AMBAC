@@ -1,0 +1,30 @@
+"""宇宙の姿勢制御（段階 43）：sim_node（space_arm2）＋ attitude_node ＋ RViz2.
+
+  ros2 launch ambac_sim attitude.launch.py
+  ros2 topic pub --once /target_attitude geometry_msgs/msg/QuaternionStamped "{header: {frame_id: world}, quaternion: {z: 0.7071068, w: 0.7071068}}"
+"""
+import sys
+
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, Shutdown
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+from launch_ros.substitutions import FindPackageShare
+
+
+def generate_launch_description():
+    cfg = LaunchConfiguration
+    return LaunchDescription([
+        DeclareLaunchArgument("corridor_deg", default_value="5.0", description="道筋からの外れの上限 [deg]。0 で制限なし"),
+        DeclareLaunchArgument("rviz", default_value="true"),
+        # sim_node と同じく、Windows では Python を直接起動する（sim.launch.py の注を参照）
+        Node(executable=sys.executable, arguments=["-m", "ambac_sim.sim_node"], name="ambac_sim", output="screen",
+             parameters=[{"robot": "space_arm2", "stage": "space", "demo": False, "max_joint_rate": 4.0}]),   # 経路の速さの最大 3 rad/s を削らない
+        Node(executable=sys.executable, arguments=["-m", "ambac_sim.attitude_node"], name="ambac_attitude", output="screen",
+             parameters=[{"robot": "space_arm2", "corridor_deg": ParameterValue(cfg("corridor_deg"), value_type=float)}]),
+        Node(package="rviz2", executable="rviz2", on_exit=Shutdown(), condition=IfCondition(cfg("rviz")),
+             parameters=[{"use_sim_time": True}],
+             arguments=["-d", PathJoinSubstitution([FindPackageShare("ambac_sim"), "rviz", "ambac.rviz"])]),
+    ])
