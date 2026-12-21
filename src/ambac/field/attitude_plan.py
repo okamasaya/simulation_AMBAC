@@ -57,10 +57,7 @@ class Planner:
 
     def turn_all(self, path):
         """経路の各点での胴体の姿勢（始めの機体座標から見た Rotation の列）"""
-        dR = [Rotation.identity()]
-        for a, b in zip(path[:-1], path[1:]):
-            dR.append(dR[-1] * Rotation.from_rotvec(-self.b.M((a + b) / 2) @ (b - a)))
-        return Rotation.concatenate(dR)
+        return Rotation.from_quat(self.b.turn_quats(path))
 
     def _through_home(self, arm, side):
         """home の腕の向きをそのまま通る円錐（入口まで運ぶ動きがないので、途中の振れが小さい）"""
@@ -112,6 +109,26 @@ class Planner:
             f.parent.mkdir(parents=True, exist_ok=True); np.savez_compressed(f, moves=arr, Q=out[0], travel=out[1], sw=out[2])
         return (moves, *out)
 
+    @staticmethod
+    def _look2(step, rest, r1, t, pen, v, chunk=512):
+        """2 周先まで読んだ点数（罰を除く）。2 周目の制限は、今の姿勢で測った値で近似する。
+        全部の組（候補の数の 2 乗）を比べると重いので、下限で勝てないと分かる候補は計算を飛ばす（段階 43。選ぶ候補は変わらない）：
+        角度は距離の公理を満たすので、2 周目の残り ang_ij ≥ |r1_i − s_j|（s_j は 2 周目の候補 j の回転の大きさ）。"""
+        n = len(t); c = t + pen; s = step.magnitude(); o = np.argsort(s); ss = s[o]
+        pre = np.minimum.accumulate((c - s / v)[o]); suf = np.minimum.accumulate((c + s / v)[o][::-1])[::-1]
+        k = np.searchsorted(ss, r1); g = np.full(n, np.inf)
+        lo = k > 0; g[lo] = r1[lo] / v + pre[k[lo] - 1]
+        hi = k < n; g[hi] = np.minimum(g[hi], -r1[hi] / v + suf[k[hi]])
+        bound = t + pen + np.minimum(r1 / v, g) - 1e-9          # 点数の下限
+        S = step.as_quat(); E = rest.as_quat(); score = np.full(n, np.inf); best = np.inf; rows = np.argsort(bound)
+        for a in range(0, n, chunk):
+            r = rows[a:a + chunk]
+            if bound[r[0]] > best:
+                break
+            ang = 2 * np.arccos(np.clip(np.abs(E[r] @ S.T), 0, 1)); best2 = (ang / v + c).min(1)
+            score[r] = t[r] + np.minimum(r1[r] / v, best2); best = min(best, (score[r] + pen[r]).min())
+        return score
+
     def choose(self, e, w=None, rate=3.0, settle=0.3, good=np.radians(0.35), near=np.radians(6)):
         """次の 1 周。戻り値は Cyclic.choose と同じ形。w: 腕を止めているときの胴体の角速度（1 周の間の流れを見込む）"""
         T = Rotation.from_rotvec(e); w = np.zeros(3) if w is None else np.asarray(w); now = np.linalg.norm(e)
@@ -121,10 +138,7 @@ class Planner:
         pen = self.penalty(e) + np.zeros(len(t)); free = pen == 0     # 制限を超える候補は、速さの見積もりと 2 周目にも入れない（F253）
         v = max(((now - r1) / t)[free].max(initial=0.0), np.radians(0.2)); score = t + r1 / v
         if self.look == 2:
-            S = step.as_quat(); E = rest.as_quat(); best2 = np.empty(len(t))
-            for a in range(0, len(t), 512):        # 2 周目の制限は、今の姿勢で測った値で近似する
-                ang = 2 * np.arccos(np.clip(np.abs(E[a:a + 512] @ S.T), 0, 1)); best2[a:a + 512] = (ang / v + t + pen).min(1)
-            score = t + np.minimum(r1 / v, best2)
+            score = self._look2(step, rest, r1, t, pen, v)
         score = score + pen
         order = np.argsort(score); mv, pred = self.moves[order[0]], step[order[0]]
         if r1.min() < near:      # 1 周で届くかもしれないときは、円錐の形を連続に調整して試す
