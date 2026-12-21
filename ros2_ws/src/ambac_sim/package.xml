@@ -4,7 +4,7 @@
   <version>0.1.0</version>
   <description>simulation_AMBAC の MuJoCo シミュレーターを ROS 2 で動かす最小のノード</description>
   <maintainer email="maintainer@example.com">simulation_AMBAC</maintainer>
-  <license>TODO: License declaration</license>
+  <license>MIT</license>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
