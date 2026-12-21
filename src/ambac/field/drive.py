@@ -15,7 +15,9 @@ def run_drive(xml, joints, pose, speed, T, wheel_radius, settle=0.5, record_ever
     """腕・腰を pose（{関節名: 角度}）に保ち、転輪の周速を speed [m/s] にして T 秒走る。
     pose_fun(t, state) を渡すと、走行中に姿勢を変えられる（state は下の speed_fun と同じ）。
     speed_fun(t, state) を渡すと、左右の履帯の周速 (v_left, v_right) [m/s] を時刻と状態ごとに決められる（旋回・向きの制御）。
-    名前に "_L_" / "_R_" を含む駆動に与える。state: {"x", "z", "pitch", "yaw"（連続化した向き）, "yaw_rate"}
+    名前に "_L_" / "_R_" を含む駆動に与える。state: {"x", "z", "pitch", "yaw"（連続化した向き）, "yaw_rate", "heading_rate"}
+    yaw_rate は胴体の z 軸まわりの角速度（機体座標）。車体が傾くと、向き yaw の変化率とずれる。
+    heading_rate は yaw の変化率（ZYX のオイラー角の式。2026-12-22 に追加。yaw_rate は過去の結果を変えないため残す）
     ctrl_fun(m, d, t) を渡すと、毎ステップの最後に任意の制御を加えられる（円盤のトルクなど）。
     log_fun(m, d) を渡すと、記録のたびにその値を rec["log"] に残す
     戻り値: 時系列（t, 車体の位置 x・z, pitch）と要約（進んだ距離、最大の pitch、最終の高さ、転倒したか、計算が発散したか）"""
@@ -37,7 +39,9 @@ def run_drive(xml, joints, pose, speed, T, wheel_radius, settle=0.5, record_ever
         if speed_fun is not None or pose_fun is not None:
             p_, y_ = pitch_yaw(d.qpos)
             yaw_c = yaw_prev[0] + ((y_ - yaw_prev[0] + np.pi) % (2 * np.pi) - np.pi); yaw_prev[0] = yaw_c
-            state = {"x": d.qpos[0], "z": d.qpos[2], "pitch": p_, "yaw": yaw_c, "yaw_rate": d.qvel[5]}
+            r_ = roll(d.qpos); wx_, wy_, wz_ = d.qvel[3:6]       # 自由関節の角速度は機体座標
+            state = {"x": d.qpos[0], "z": d.qpos[2], "pitch": p_, "yaw": yaw_c, "yaw_rate": d.qvel[5],
+                     "heading_rate": (wy_ * np.sin(r_) + wz_ * np.cos(r_)) / np.cos(p_)}
         if speed_fun is not None:
             vl, vr = speed_fun(max(t, 0.0), state) if t > 0 else (0.0, 0.0)
             d.ctrl[drvL] = vl / wheel_radius; d.ctrl[drvR] = vr / wheel_radius

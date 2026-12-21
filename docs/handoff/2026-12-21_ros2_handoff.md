@@ -80,7 +80,7 @@ pixi run ros2 run ambac_sim replay recordings/attitude_space_arm2_yaw90.npz reco
 
 - `ros2_ws/src/ambac_sim/package.xml` のライセンスが TODO のまま
 - `ros2_ws/setup_jazzy.sh`（WSL2 用）は一度も実行していない
-- `src/ambac/field/drive.py` の `yaw_rate` は、世界ではなく胴体の z 軸まわりの角速度。車体が傾くと向きの変化率とずれる。過去の段階への影響は調べていない
+- ~~`src/ambac/field/drive.py` の `yaw_rate` は、胴体の z 軸まわりの角速度。過去の段階への影響は調べていない~~ → 2026-12-22 に調べた。段階 12・13 の向きを保つ 6 本で、本当の変化率に替えても向きの変化の最大が最大 10 % 変わるだけで、結論は変わらない（[11](../11_simulation_field_plan.md) の段階 13 の追記）。`heading_rate` を足し、`yaw_rate` は残した。保存した結果と今の再計算が少し違うことが分かった（未調査）
 - 段階 10 の訂正（0.29 m）が、公開済みの Zenn と dev.to の記事に反映されたかは未確認
 
 前回（2026-12-06）のパッケージ・Maya・記事の残りは、今回は触っていない：[2026-12-06_remaining_tasks.md](2026-12-06_remaining_tasks.md)
