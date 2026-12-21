@@ -1,0 +1,175 @@
+"""Field45: 円錐以外の腕の動かし方と、肘を加えた腕（段階 45、docs/46）.
+
+段階 41 の「2 周先＋両腕」と同じ計画・機体の大きさ・関節の速さ（最大 3 rad/s）・周の後の静止 0.3 秒・合格の線 0.5° で、
+1 周の形の候補だけを増やす。
+
+- 自由な形の輪：関節の角度を 2 次までの三角級数で表し、26 の向きごとに「その向きへ回る速さ」を最大にする係数を探す（loops）。
+  見つけた形を 1・0.7・0.45・0.25 倍に縮めたものも候補にする
+- 肘のある腕（space_arm2_elbow）：腕を 0.35 m＋0.35 m（2 kg ずつ）に分け、肘でつないだもの。肘を伸ばすと space_arm2 と同じ
+
+構成（すべて 2 周先を読み、両腕を同時に動かす）:
+  A 円錐（段階 41）     space_arm2、段階 41 の Planner そのもの
+  A' 円錐（新しい部品）  space_arm2、ShapePlanner で円錐だけ（両腕の組をでたらめに選ぶ手順が A と違う）
+  B 自由な形（肘なし）   space_arm2、円錐＋自由な形の輪（肩の 2 軸）
+  C 肘あり・円錐だけ     space_arm2_elbow、肘を伸ばしたままの円錐（A と同じ動きのはず）
+  E 自由な形（肘あり）   space_arm2_elbow、円錐＋自由な形の輪（肩の 2 軸＋肘）
+  A5・B5・E5          上の 3 つに、段階 41 の「途中の振れ 5° まで」を付けたもの
+
+合格の基準（走らせる前に決めた。比べるのは段階 41 と同じ種 40 の 24 通り）:
+  1. A は段階 41 の「2 周先＋両腕」の結果（data/field41/main.json）と、24 本の届いた時刻がすべて一致する（計算の道筋を変えていないことの確認）
+  2. C は A' と同じ候補の作り方なので、24 本の時間がすべて 2 % 以内で A' と一致する（肘を伸ばした腕は同じ機体であることの確認）
+     ※ 始めは 1 % にしていた。練習で最大 1.01 % 違った（肘の関節は位置サーボで、わずかにしなる）ので、本番の前に 2 % に直した
+  3. B は 24/24 届き、目標ごとの A との比の中央値が 0.92 以下（肘なしでも、形を変えると 8 % 以上速い）
+  4. E は 24/24 届き、目標ごとの A との比の中央値が 0.85 以下（肘を加えると 15 % 以上速い）
+  5. どの走行も、腕と胴体・腕どうしの隙間が 1.9 cm 以上（計画の条件は 2 cm。腕の遅れの分を見込む）、角運動量の誤差 1e-3 未満、
+     B と E の 1 周ごとの予測の誤差の中央値が、A の中央値＋0.05° 以下
+     ※ 始めは 0.3° 以下にしていた。練習で A（段階 41 そのもの）でも 0.36° だったので、本番の前に A との比べ方に直した
+  振れ 5° の 3 つ（A5・B5・E5）は、合否を決めずに結果を載せる。
+
+調整は練習用の種 41 の 6 通りだけで行う（調整するのは自由な形の候補の作り方だけ）。
+実行: python field45_arm_shapes.py [loops|train|main|summary [name]]
+"""
+import os
+os.environ.setdefault("MUJOCO_GL", "osmesa"); os.environ.setdefault("PYOPENGL_PLATFORM", "osmesa")
+import json
+import sys
+import time
+from multiprocessing import Pool
+
+import numpy as np
+from scipy.spatial.transform import Rotation
+
+from common import DATA
+from ambac import frames as F
+from ambac.field import attitude as A
+from ambac.field.attitude_shapes import LimbBody, ShapePlanner, optimize_loop, scale_fourier
+from ambac.field.assembly import load
+import field40_space_attitude as f40
+import field41_attitude_plan as f41
+
+OUT = DATA / "field45"; CACHE = OUT / "cache"; D = np.degrees; R = np.radians
+N_PROC = 6; SCALES = (1.0, 0.7, 0.45, 0.25)
+ROBOT = {"A": "space_arm2", "A'": "space_arm2", "B": "space_arm2", "C": "space_arm2_elbow", "E": "space_arm2_elbow"}
+NAMES = {"A": "A 円錐（段階 41）", "A'": "A' 円錐（新しい部品）", "B": "B 自由な形（肘なし）", "C": "C 肘あり・円錐だけ", "E": "E 自由な形（肘あり）",
+         "A5": "A5 円錐・振れ 5°", "B5": "B5 自由な形（肘なし）・振れ 5°", "E5": "E5 自由な形（肘あり）・振れ 5°"}
+NJ = {"space_arm2": 2, "space_arm2_elbow": 3}
+
+
+def directions():
+    """立方体の面・辺・角の 26 の向き"""
+    v = [np.array(p, float) for p in np.ndindex(3, 3, 3)]
+    return [tuple((p - 1) / np.linalg.norm(p - 1)) for p in v if np.any(p != 1)]
+
+
+def _loop_job(a):
+    robot, d = a; b = LimbBody(robot); S = ShapePlanner(b, pairs=False, n_random=0)
+    r = optimize_loop(b, S.home, d, NJ[robot])
+    return dict(robot=robot, d=list(d), x=None if r is None else list(r[0]), speed=None if r is None else D(r[1]))
+
+
+def loops():
+    """自由な形の輪を、機体ごとに 26 の向きで探す（data/field45/loops.json）"""
+    t0 = time.time(); OUT.mkdir(exist_ok=True); res = []
+    with Pool(N_PROC) as pool:
+        for r in pool.imap_unordered(_loop_job, [(rb, d) for rb in NJ for d in directions()]):
+            res.append(r); print(r["robot"], np.round(r["d"], 2), "NG" if r["x"] is None else f"{r['speed']:.2f} deg/s", f"{time.time() - t0:.0f} s", flush=True)
+    (OUT / "loops.json").write_text(json.dumps(res, indent=0), encoding="utf-8")
+
+
+def plan_of(cfg, _memo={}):
+    if cfg not in _memo:
+        base = cfg.rstrip("5"); swing = R(5) if cfg.endswith("5") else None
+        if base == "A":
+            p = f41.plan_of("space_arm2", "振れ 5°" if swing else "2 周先＋両腕")
+        else:
+            robot = ROBOT[base]; b = LimbBody(robot); kw = {}
+            if base in ("B", "E"):
+                xs = [r["x"] for r in json.loads((OUT / "loops.json").read_text(encoding="utf-8")) if r["robot"] == robot and r["x"]]
+                kw = dict(shapes=("cone", "free"), free=(NJ[robot], [scale_fourier(x, NJ[robot], a) for x in xs for a in SCALES]))
+            p = ShapePlanner(b, swing=swing, cache=CACHE, **kw)
+        _memo[cfg] = p
+    return _memo[cfg]
+
+
+def run(job):
+    cfg = job["cfg"]; plan = plan_of(cfg); robot = ROBOT[cfg.rstrip("5")]
+    T = Rotation.random(f40.N_TARGET, random_state=job["seed"])[job["i"]]
+    pl = A.Plant(load("robots", robot), plan.home); pl.rec_dt = 0.05; cut = [0]; follow = pl.follow
+
+    def mark(path, rate):
+        follow(path, rate); cut.append(len(pl.rec))
+    pl.follow = mark; out = dict(job, robot=robot, angle=float(D(T.magnitude())), n_lib=len(plan.moves))
+    t0 = time.time()
+    try:
+        s = A.slew(plan, pl, T, max_cycles=120)
+    except RuntimeError as e:
+        return dict(out, result=str(e))
+    Q = F.rot(np.array([q[3:7] for q in pl.rec])); sw = []
+    for a, b in zip(cut[:-1], cut[1:]):
+        if b - a > 2:
+            sw.append(D(min((np.minimum((Q[a].inv() * Q[a:b]).magnitude(), (Q[b - 1].inv() * Q[a:b]).magnitude()).max()), np.pi)))
+    clear = min(plan.b.clearance(q[7:]) for q in pl.rec[::2])
+    kinds = [";".join("-" if p is None else (p[0] if isinstance(p[0], str) else "c") for p in m) for m in s.pop("moves")]
+    return dict(out, **s, swing=sw, clear=float(clear), L=float(np.linalg.norm(pl.momentum() - pl.L0)), kinds=kinds, cpu=time.time() - t0)
+
+
+def ident(r):
+    return json.dumps([r["cfg"], r["seed"], r["i"]])
+
+
+def campaign(name, jobs):
+    t0 = time.time(); OUT.mkdir(exist_ok=True); tmp = OUT / f"{name}.part.jsonl"
+    res = [json.loads(x) for x in tmp.read_text(encoding="utf-8").splitlines()] if tmp.exists() else []
+    done = {ident(r) for r in res}; todo = [j for j in jobs if ident(j) not in done]
+    for c in dict.fromkeys(j["cfg"] for j in jobs):
+        plan_of(c); print(c, len(plan_of(c).moves), "候補", f"{time.time() - t0:.0f} s", flush=True)       # 候補の表を先に作っておく
+    with Pool(N_PROC) as pool, tmp.open("a", encoding="utf-8") as fo:
+        for r in pool.imap_unordered(run, todo):
+            res.append(r); fo.write(json.dumps(r, ensure_ascii=False) + "\n"); fo.flush()
+            print(r["cfg"], r["i"], r["result"], r.get("t_ok"), f"{time.time() - t0:.0f} s", flush=True)
+    order = {ident(j): n for n, j in enumerate(jobs)}; res.sort(key=lambda r: order[ident(r)])
+    (OUT / f"{name}.json").write_text(json.dumps(res, ensure_ascii=False, indent=0), encoding="utf-8"); tmp.unlink()
+    print(f"{time.time() - t0:.0f} s"); summary(name)
+
+
+def summary(name):
+    res = json.loads((OUT / f"{name}.json").read_text(encoding="utf-8")); by = {}
+    for r in res:
+        by.setdefault(r["cfg"], {})[r["i"]] = r
+    for c, rs in by.items():
+        ok = [r for r in rs.values() if r["result"] == "OK"]; t = np.array([r["t_ok"] for r in ok])
+        ref = by.get("A5" if c.endswith("5") else "A", {})
+        ratio = [r["t_ok"] / ref[i]["t_ok"] for i, r in rs.items() if r["result"] == "OK" and i in ref and ref[i]["result"] == "OK"]
+        pe = [x for r in ok for x in r["predict_error"]]; kinds = [k for r in ok for k in r["kinds"]]
+        free = np.mean(["f" in k for k in kinds]) if kinds else 0
+        print(f"{NAMES[c]}: {len(ok)}/{len(rs)}", end="")
+        if ok:
+            print(f" | 時間 中央 {np.median(t):.1f} 最大 {t.max():.1f} s | A との比 中央 {np.median(ratio):.3f} 最大 {max(ratio):.3f} | 周 中央 {np.median([r['cycles'] for r in ok]):.0f}"
+                  f" | 振れ 最大 {max(x for r in ok for x in r['swing']):.1f}° | 隙間 最小 {min(r['clear'] for r in ok) * 100:.2f} cm | L {max(r['L'] for r in ok):.0e}"
+                  f" | 予測 中央 {np.median(pe):.2f} 最大 {max(pe):.2f}° | トルク 最大 {max(r['tau'] for r in ok):.0f} N·m | 自由な形の周 {free * 100:.0f} %"
+                  f" | 計算 中央 {np.median([r['cpu'] for r in ok]):.0f} s | 候補 {ok[0]['n_lib']}", end="")
+        print("" if len(ok) == len(rs) else "  失敗 " + " ".join(f"#{r['i']}:{r['result']}" for r in rs.values() if r["result"] != "OK"))
+    if name == "main" and "A" in by:          # 基準 1: 段階 41 の結果との一致
+        old = {r["i"]: r for r in json.loads((DATA / "field41" / "main.json").read_text(encoding="utf-8"))
+               if r["robot"] == "space_arm2" and r["cfg"] == "2 周先＋両腕" and not r.get("w0") and not r.get("case")}
+        same = sum(abs(by["A"][i]["t_ok"] - old[i]["t_ok"]) < 1e-9 for i in by["A"] if i in old and by["A"][i]["result"] == "OK")
+        print(f"段階 41 と届いた時刻が一致: {same}/{len(old)}")
+    if "C" in by and "A'" in by:              # 基準 2: 肘を伸ばした腕と、肘のない腕
+        d = [abs(by["C"][i]["t_ok"] / by["A'"][i]["t_ok"] - 1) for i in by["C"] if by["C"][i]["result"] == by["A'"][i]["result"] == "OK"]
+        print(f"C と A' の時間の差: 最大 {max(d) * 100:.2f} %（{len(d)} 本）")
+
+
+def jobs(seed, n, cfgs):
+    return [dict(cfg=c, seed=seed, i=i) for c in cfgs for i in range(n)]
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "main"
+    if cmd == "loops":
+        loops()
+    elif cmd == "train":
+        campaign("train", jobs(41, 6, ("A", "A'", "B", "C", "E")))
+    elif cmd == "main":
+        campaign("main", jobs(40, 24, ("A", "A'", "B", "C", "E", "A5", "B5", "E5")))
+    else:
+        summary(sys.argv[2] if len(sys.argv) > 2 else "main")

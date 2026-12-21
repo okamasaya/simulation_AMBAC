@@ -1,0 +1,52 @@
+space_arm2 [-0.71  0.   -0.71] 2.91 deg/s 16 s
+space_arm2 [-0.58 -0.58  0.58] 3.17 deg/s 16 s
+space_arm2 [-0.58 -0.58 -0.58] 4.17 deg/s 17 s
+space_arm2 [-0.71  0.    0.71] 3.34 deg/s 18 s
+space_arm2 [-0.71 -0.71  0.  ] 3.29 deg/s 19 s
+space_arm2 [-1.  0.  0.] 2.16 deg/s 23 s
+space_arm2 [-0.58  0.58 -0.58] 3.72 deg/s 29 s
+space_arm2 [-0.71  0.71  0.  ] 2.90 deg/s 30 s
+space_arm2 [-0.58  0.58  0.58] 4.17 deg/s 31 s
+space_arm2 [ 0. -1.  0.] 4.27 deg/s 35 s
+space_arm2 [ 0.   -0.71 -0.71] 5.30 deg/s 35 s
+space_arm2 [ 0.   -0.71  0.71] 4.25 deg/s 36 s
+space_arm2 [0. 0. 1.] 3.35 deg/s 44 s
+space_arm2 [ 0.  0. -1.] 3.36 deg/s 44 s
+space_arm2 [ 0.    0.71 -0.71] 4.25 deg/s 45 s
+space_arm2 [ 0.58 -0.58 -0.58] 4.17 deg/s 50 s
+space_arm2 [0.   0.71 0.71] 5.30 deg/s 50 s
+space_arm2 [0. 1. 0.] 4.26 deg/s 52 s
+space_arm2 [ 0.58 -0.58  0.58] 3.72 deg/s 58 s
+space_arm2 [ 0.71 -0.71  0.  ] 2.90 deg/s 59 s
+space_arm2 [ 0.71  0.   -0.71] 3.32 deg/s 60 s
+space_arm2 [0.71 0.   0.71] 2.90 deg/s 65 s
+space_arm2 [ 0.58  0.58 -0.58] 3.17 deg/s 65 s
+space_arm2 [1. 0. 0.] 2.16 deg/s 73 s
+space_arm2 [0.58 0.58 0.58] 4.17 deg/s 73 s
+space_arm2 [0.71 0.71 0.  ] 3.34 deg/s 80 s
+space_arm2_elbow [-0.58 -0.58 -0.58] 4.48 deg/s 83 s
+space_arm2_elbow [-0.58 -0.58  0.58] 3.47 deg/s 94 s
+space_arm2_elbow [-0.71 -0.71  0.  ] 3.59 deg/s 94 s
+space_arm2_elbow [-1.  0.  0.] 2.42 deg/s 101 s
+space_arm2_elbow [-0.71  0.   -0.71] 3.21 deg/s 102 s
+space_arm2_elbow [-0.58  0.58 -0.58] 3.97 deg/s 107 s
+space_arm2_elbow [-0.71  0.    0.71] 3.60 deg/s 108 s
+space_arm2_elbow [-0.71  0.71  0.  ] 3.00 deg/s 115 s
+space_arm2_elbow [-0.58  0.58  0.58] 4.42 deg/s 117 s
+space_arm2_elbow [ 0. -1.  0.] 4.52 deg/s 126 s
+space_arm2_elbow [ 0.   -0.71 -0.71] 5.67 deg/s 128 s
+space_arm2_elbow [ 0.  0. -1.] 3.73 deg/s 131 s
+space_arm2_elbow [ 0.   -0.71  0.71] 4.57 deg/s 132 s
+space_arm2_elbow [0. 0. 1.] 3.83 deg/s 143 s
+space_arm2_elbow [ 0.    0.71 -0.71] 4.57 deg/s 145 s
+space_arm2_elbow [0.   0.71 0.71] 5.63 deg/s 148 s
+space_arm2_elbow [0. 1. 0.] 4.52 deg/s 150 s
+space_arm2_elbow [ 0.71 -0.71  0.  ] 3.00 deg/s 153 s
+space_arm2_elbow [ 0.58 -0.58 -0.58] 4.43 deg/s 157 s
+space_arm2_elbow [ 0.58 -0.58  0.58] 4.00 deg/s 165 s
+space_arm2_elbow [ 0.71  0.   -0.71] 3.55 deg/s 172 s
+space_arm2_elbow [1. 0. 0.] 2.42 deg/s 176 s
+space_arm2_elbow [0.71 0.   0.71] 3.21 deg/s 178 s
+space_arm2_elbow [ 0.58  0.58 -0.58] 3.48 deg/s 182 s
+space_arm2_elbow [0.71 0.71 0.  ] 3.59 deg/s 184 s
+space_arm2_elbow [0.58 0.58 0.58] 4.48 deg/s 185 s
