@@ -18,12 +18,14 @@ def generate_launch_description():
     cfg = LaunchConfiguration
     return LaunchDescription([
         DeclareLaunchArgument("corridor_deg", default_value="5.0", description="道筋からの外れの上限 [deg]。0 で制限なし"),
+        DeclareLaunchArgument("plan_ahead", default_value="true", description="動いている間に次の 1 周を先に計画する"),
         DeclareLaunchArgument("rviz", default_value="true"),
         # sim_node と同じく、Windows では Python を直接起動する（sim.launch.py の注を参照）
         Node(executable=sys.executable, arguments=["-m", "ambac_sim.sim_node"], name="ambac_sim", output="screen",
              parameters=[{"robot": "space_arm2", "stage": "space", "demo": False, "max_joint_rate": 4.0}]),   # 経路の速さの最大 3 rad/s を削らない
         Node(executable=sys.executable, arguments=["-m", "ambac_sim.attitude_node"], name="ambac_attitude", output="screen",
-             parameters=[{"robot": "space_arm2", "corridor_deg": ParameterValue(cfg("corridor_deg"), value_type=float)}]),
+             parameters=[{"robot": "space_arm2", "corridor_deg": ParameterValue(cfg("corridor_deg"), value_type=float),
+                          "plan_ahead": ParameterValue(cfg("plan_ahead"), value_type=bool)}]),
         Node(package="rviz2", executable="rviz2", on_exit=Shutdown(), condition=IfCondition(cfg("rviz")),
              parameters=[{"use_sim_time": True}],
              arguments=["-d", PathJoinSubstitution([FindPackageShare("ambac_sim"), "rviz", "ambac.rviz"])]),

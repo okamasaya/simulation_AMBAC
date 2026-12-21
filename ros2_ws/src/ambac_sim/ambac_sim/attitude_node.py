@@ -4,6 +4,7 @@
 出す   : joint_command（sensor_msgs/JointState）、~/status（std_msgs/String）、~/error_deg（std_msgs/Float64）、
          markers（目標の向きの半透明の箱）
 1 周ずつ、測った姿勢から計画して動かす（ambac_sim.attitude_ctrl）。計画は別スレッドで計算し、その間は腕を止めて待つ。
+plan_ahead（既定 true）：1 周を動かしている間に、予測した終わりの姿勢から次の 1 周を計画しておき、予測どおりならすぐ使う。
 
   ros2 launch ambac_sim attitude.launch.py
   ros2 topic pub --once /target_attitude geometry_msgs/msg/QuaternionStamped "{header: {frame_id: world}, quaternion: {z: 0.7071068, w: 0.7071068}}"
@@ -30,8 +31,9 @@ class AttitudeNode(Node):
         robot = self.declare_parameter("robot", "space_arm2").value
         corridor = self.declare_parameter("corridor_deg", 5.0).value
         tol = self.declare_parameter("tol_deg", 0.5).value
+        ahead = self.declare_parameter("plan_ahead", True).value     # 動いている間に次の 1 周を先に計画する（docs/44 の 44.6）
         self.get_logger().info("候補の表を読み込む（初回は作るので数分かかる）")
-        self.ctrl = AttitudeController(robot, corridor_deg=corridor, tol_deg=tol)
+        self.ctrl = AttitudeController(robot, corridor_deg=corridor, tol_deg=tol, ahead=ahead)
         self.odom = None; self.q = None; self.last_state = None; self.box = None
         self.pub_cmd = self.create_publisher(JointState, "joint_command", 10)
         self.pub_status = self.create_publisher(String, "~/status", 10)
@@ -40,7 +42,7 @@ class AttitudeNode(Node):
         self.create_subscription(QuaternionStamped, "target_attitude", self.on_target, 10)
         self.create_subscription(Odometry, "odom", self.on_odom, 10)
         self.create_subscription(JointState, "joint_states", self.on_joints, 10)
-        self.get_logger().info(f"robot={robot} 道筋の上限={corridor}° 合格={tol}°。target_attitude を待つ")
+        self.get_logger().info(f"robot={robot} 道筋の上限={corridor}° 合格={tol}° 先に計画={ahead}。target_attitude を待つ")
 
     def on_target(self, msg):
         q = msg.quaternion; n = np.linalg.norm([q.x, q.y, q.z, q.w])
@@ -73,8 +75,8 @@ class AttitudeNode(Node):
         if cmd is not None:
             self.pub_cmd.publish(JointState(name=self.ctrl.joints, position=[float(x) for x in cmd]))
         err = self.ctrl.error_deg(R); self.pub_err.publish(Float64(data=err))
-        if self.ctrl.state != self.last_state:
-            self.last_state = self.ctrl.state
+        if (self.ctrl.state, self.ctrl.cycles) != self.last_state:     # 先に計画した 1 周は「計画中」を通らないので、周の数も見る
+            self.last_state = (self.ctrl.state, self.ctrl.cycles)
             text = {"to_home": "腕を始めの形へ", "planning": f"{self.ctrl.cycles + 1} 周目を計画中", "follow": f"{self.ctrl.cycles} 周目",
                     "done": self.ctrl.message, "failed": "失敗: " + self.ctrl.message}.get(self.ctrl.state)
             if text:

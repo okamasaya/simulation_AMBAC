@@ -29,20 +29,27 @@ CACHE = Path(ambac.__file__).resolve().parents[2] / "data" / "field41" / "cache"
 
 
 class AttitudeController:
-    def __init__(self, robot="space_arm2", corridor_deg=5.0, rate=3.0, settle=0.3, tol_deg=0.5, max_cycles=150, cache=CACHE, threaded=True):
+    def __init__(self, robot="space_arm2", corridor_deg=5.0, rate=3.0, settle=0.3, tol_deg=0.5, max_cycles=150, cache=CACHE, threaded=True,
+                 ahead=False, accept_deg=1.0, final_deg=3.0):
         """corridor_deg: 道筋からの外れの上限 [deg]。0 以下なら制限なし（段階 41 の 2 周先＋両腕）。
-        threaded: 計画を別スレッドで計算する（False なら update の中で計算し終えるまで戻らない。試験用）"""
+        threaded: 計画を別スレッドで計算する（False なら update の中で計算し終えるまで戻らない。試験用）
+        ahead: 1 周を動かしている間に、予測した終わりの姿勢から次の 1 周を計画しておく（段階 44、F255 の対策。threaded のときだけ）。
+        accept_deg: 測った姿勢が予測からこれ以内なら、先に計画しておいた 1 周を使う。超えたら測った姿勢から計画し直す。
+        final_deg: 先に計画しておいた 1 周の後の残りがこれ未満（届かせる最後の 1 周）なら、測った姿勢から計画し直す。
+        1 周の予測は 0.2〜0.5° ずれる（合格の線 0.5° と同じくらい）ので、最後の 1 周だけは測ってから選ぶ"""
         b = A.Body(robot)
         self.plan = Corridor(b, np.radians(corridor_deg), cache=cache) if corridor_deg > 0 else Planner(b, cache=cache)
         self.joints, self.home = b.joints, self.plan.home
         self.rate, self.settle, self.tol, self.max_cycles, self.threaded = rate, settle, np.radians(tol_deg), max_cycles, threaded
+        self.ahead, self.accept, self.final = ahead and threaded, np.radians(accept_deg), np.radians(final_deg)
+        self.pred_err = []; self.used_ahead = 0; self._pred = None; self._next = None; self._busy = None
         self.target = None; self.state = "idle"; self.cycles = 0; self.plan_times = []
         self._job = None; self._path = None; self._t0 = 0.0; self._T = 0.0; self._q_hold = None; self.message = "目標なし"
 
     # ---- 外から ----
     def set_target(self, R_target):
         """新しい目標。動いている 1 周は最後までたどり、その後に新しい目標で計画し直す"""
-        self.target = R_target; self.cycles = 0; self._begun = False
+        self.target = R_target; self.cycles = 0; self._begun = False; self._next = None; self._pred = None
         if self.state in ("idle", "done", "failed"):
             self.state = "home"
 
@@ -75,25 +82,61 @@ class AttitudeController:
                 return None
             if not self._begun and hasattr(self.plan, "begin"):
                 self.plan.begin(R_now, self.target); self._begun = True
-            w = np.asarray(w_body, float)
-            self._job = dict(e=e, w=w if np.linalg.norm(w) > np.radians(0.02) else None, out=None, done=threading.Event())
-            if self.threaded:
-                threading.Thread(target=self._compute, args=(self._job,), daemon=True).start()
+            miss = (self._pred.inv() * R_now).magnitude() if self._pred is not None else np.inf
+            if self._pred is not None:
+                self.pred_err.append(float(np.degrees(miss)))
+            if self._next is not None and miss < self.accept and not self._next["done"].is_set():
+                self._job = self._next; self._job["check"] = True      # 計算が終わってから、最後の 1 周かどうかを見る
+                self._job["R"] = R_now
+            elif self._next is not None and miss < self.accept and self._ahead_ok(self._next, R_now):
+                self._job = self._next; self._job["R"] = R_now; self.used_ahead += 1     # 予測どおり。次の予測は、測った姿勢から
             else:
-                self._compute(self._job)
-            self.state = "planning"
+                w = np.asarray(w_body, float)
+                self._job = self._new_job(e, w if np.linalg.norm(w) > np.radians(0.02) else None, R_now)
+            self._next = None; self.state = "planning"
         if self.state == "planning":
+            if not self._job["started"]:
+                if self._busy is not None and not self._busy["done"].is_set():     # 計画の部品は 1 つのスレッドでしか使えない
+                    return self._q_hold
+                self._start(self._job)
             if not self._job["done"].is_set():
                 return self._q_hold
+            if self._job.pop("check", False):
+                if self._ahead_ok(self._job, self._job["R"]):
+                    self.used_ahead += 1
+                else:          # 最後の 1 周なので、測った姿勢から計画し直す（計画の部品は空いている）
+                    self._job = self._new_job(error_body(self._job["R"], self.target), None, self._job["R"]); self._start(self._job)
+                    if not self._job["done"].is_set():
+                        return self._q_hold
             out = self._job["out"]
             if out is None:
                 self.state = "failed"; self.message = "これ以上減らせない"
                 return None
             self.cycles += 1; self._start_path(t, out[0]); self.state = "follow"
+            self._pred = self._job["R"] * out[1]          # この 1 周の後の姿勢の予測（世界座標）
+            if self.ahead:
+                e2 = error_body(self._pred, self.target)
+                if np.linalg.norm(e2) >= self.tol:
+                    self._next = self._new_job(e2, None, self._pred); self._start(self._next)
             return self._along(t)
         return None
 
     # ---- 中 ----
+    def _ahead_ok(self, job, R_now):
+        """先に計画しておいた 1 周を使ってよいか（計算が終わっていること。最後の 1 周ではないこと）"""
+        out = job["out"]
+        return out is not None and np.linalg.norm(error_body(R_now * out[1], self.target)) >= self.final
+
+    def _new_job(self, e, w, R):
+        return dict(e=e, w=w, R=R, out=None, started=False, done=threading.Event())
+
+    def _start(self, job):
+        job["started"] = True; self._busy = job
+        if self.threaded:
+            threading.Thread(target=self._compute, args=(job,), daemon=True).start()
+        else:
+            self._compute(job)
+
     def _compute(self, job):
         t = time.perf_counter()
         try:
