@@ -22,6 +22,7 @@ from scipy.optimize import minimize
 from scipy.spatial.transform import Rotation
 
 from .attitude import N_PATH, PITCH_MAX, YAW_MAX, Body, cone_path, duration
+from .attitude_corridor import Corridor, off_path
 from .attitude_plan import Planner, swing_of
 
 ELBOW_MAX = np.radians(150)
@@ -139,9 +140,10 @@ def optimize_loop(body, home, d, nj, angle=np.radians(60), maxfev=4000, rate=3.0
     return None
 
 
-def optimize_pair(body, home, d, nj, x0, swing, angle=np.radians(60), maxfev=6000, rate=3.0, settle=0.3):
+def optimize_pair(body, home, d, nj, x0, swing, angle=np.radians(60), maxfev=6000, rate=3.0, settle=0.3, off=None):
     """両腕の自由な形の輪を一緒に最適化する（段階 45 の追記 2）。x0 = (腕 0 の係数, 腕 1 の係数)。
-    向き d へ回る速さを最大にし、関節の範囲・隙間（腕どうしも）・途中の振れ swing [rad]（None なら制限なし）を罰で守らせ、最後に確かめる。戻り値: ((係数 0, 係数 1), 速さ) か None"""
+    向き d へ回る速さを最大にし、関節の範囲・隙間（腕どうしも）・途中の振れ swing [rad]（None なら制限なし）を罰で守らせ、最後に確かめる。
+    off: 1 周の途中で、向き d の軸（始めの姿勢から d まわりに回る道）から外れてよい角度 [rad]（段階 42 の道筋の上限に合わせるため。None なら制限なし）。戻り値: ((係数 0, 係数 1), 速さ) か None"""
     T = Rotation.from_rotvec(angle * np.asarray(d, float)); pa = body.per_arm; n = len(x0[0])
 
     def run(x):
@@ -158,11 +160,15 @@ def optimize_pair(body, home, d, nj, x0, swing, angle=np.radians(60), maxfev=600
         pen += 100 * max(0.021 - min(body.clearance(p) for p in q[::2]), 0)
         if swing is not None:
             pen += 5 * max(swing_of(Rotation.from_quat(body.turn_quats(q))) - 0.97 * swing, 0)
+        if off is not None:
+            pen += 5 * max(off_path(body.turn_quats(q), dv).max() - 0.97 * off, 0)
         return -(angle - (body.turn(q).inv() * T).magnitude()) / duration(q, rate, settle) + pen
+    dv = np.asarray(d, float) / np.linalg.norm(d)
     s = minimize(f, np.r_[x0[0], x0[1]], method="Powell", options=dict(maxfev=maxfev, xtol=1e-3, ftol=1e-5))
     for a in (1.0, 0.98, 0.95, 0.92, 0.88, 0.84, 0.8, 0.75, 0.7, 0.6):
         x = np.r_[scale_fourier(s.x[:n], nj, a), scale_fourier(s.x[n:], nj, a)]; q = run(x)
-        if body.allowed(q) and (swing is None or swing_of(Rotation.from_quat(body.turn_quats(q))) <= swing):
+        if body.allowed(q) and (swing is None or swing_of(Rotation.from_quat(body.turn_quats(q))) <= swing) \
+                and (off is None or off_path(body.turn_quats(q), dv).max() <= off):
             return (tuple(map(float, x[:n])), tuple(map(float, x[n:]))), float(-f(x))
     return None
 
@@ -350,3 +356,30 @@ class ShapePlanner(Planner):
             if found:
                 path = self.path(found); return path, self.b.turn(path) * drift(duration(path, rate, settle)), found
         return self.path(mv), pred, mv
+
+
+class ShapeCorridor(ShapePlanner):
+    """段階 42 の「道筋の上限」（attitude_corridor.Corridor）を、形の種類を増やした計画で使う（段階 45 の追記 4）。
+    外れの測り方・罰・微調整の確かめは Corridor と同じ（同じ関数を借りる）"""
+
+    def __init__(self, body, corridor, n_mid=25, cache=None, **kw):
+        super().__init__(body, cache=cache, **kw)
+        self.corridor = corridor
+        key = hashlib.sha1(pickle.dumps(self.moves) + str(n_mid).encode()).hexdigest()[:12]
+        f = Path(cache) / f"shape_mid_{key}.npy" if cache else None
+        if f and f.exists():
+            self.mid = np.load(f)
+        else:
+            mids = []
+            for m in self.moves:
+                Rs = self.turn_all(self.path(m)); mids.append(Rs[np.linspace(0, len(Rs) - 1, n_mid).round().astype(int)].as_quat())
+            self.mid = np.stack(mids)
+            if f:
+                np.save(f, self.mid)
+        self.R0 = self.Rt = self.n = None
+
+    begin = Corridor.begin
+    now = Corridor.now
+    offsets = Corridor.offsets
+    penalty = Corridor.penalty
+    path_ok = Corridor.path_ok
