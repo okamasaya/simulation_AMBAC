@@ -141,7 +141,7 @@ def optimize_loop(body, home, d, nj, angle=np.radians(60), maxfev=4000, rate=3.0
 
 def optimize_pair(body, home, d, nj, x0, swing, angle=np.radians(60), maxfev=6000, rate=3.0, settle=0.3):
     """両腕の自由な形の輪を一緒に最適化する（段階 45 の追記 2）。x0 = (腕 0 の係数, 腕 1 の係数)。
-    向き d へ回る速さを最大にし、関節の範囲・隙間（腕どうしも）・途中の振れ swing [rad] を罰で守らせ、最後に確かめる。戻り値: ((係数 0, 係数 1), 速さ) か None"""
+    向き d へ回る速さを最大にし、関節の範囲・隙間（腕どうしも）・途中の振れ swing [rad]（None なら制限なし）を罰で守らせ、最後に確かめる。戻り値: ((係数 0, 係数 1), 速さ) か None"""
     T = Rotation.from_rotvec(angle * np.asarray(d, float)); pa = body.per_arm; n = len(x0[0])
 
     def run(x):
@@ -156,12 +156,13 @@ def optimize_pair(body, home, d, nj, x0, swing, angle=np.radians(60), maxfev=600
     def f(x):
         q = run(x); pen = 10 * np.maximum(np.abs(q).max(0) - body.limit, 0).sum()
         pen += 100 * max(0.021 - min(body.clearance(p) for p in q[::2]), 0)
-        pen += 5 * max(swing_of(Rotation.from_quat(body.turn_quats(q))) - 0.97 * swing, 0)
+        if swing is not None:
+            pen += 5 * max(swing_of(Rotation.from_quat(body.turn_quats(q))) - 0.97 * swing, 0)
         return -(angle - (body.turn(q).inv() * T).magnitude()) / duration(q, rate, settle) + pen
     s = minimize(f, np.r_[x0[0], x0[1]], method="Powell", options=dict(maxfev=maxfev, xtol=1e-3, ftol=1e-5))
     for a in (1.0, 0.98, 0.95, 0.92, 0.88, 0.84, 0.8, 0.75, 0.7, 0.6):
         x = np.r_[scale_fourier(s.x[:n], nj, a), scale_fourier(s.x[n:], nj, a)]; q = run(x)
-        if body.allowed(q) and swing_of(Rotation.from_quat(body.turn_quats(q))) <= swing:
+        if body.allowed(q) and (swing is None or swing_of(Rotation.from_quat(body.turn_quats(q))) <= swing):
             return (tuple(map(float, x[:n])), tuple(map(float, x[n:]))), float(-f(x))
     return None
 

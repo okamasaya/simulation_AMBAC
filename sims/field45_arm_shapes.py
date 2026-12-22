@@ -44,8 +44,17 @@
   12. P5e の同じ比の中央値が 0.92 以下
   13. 隙間 1.9 cm 以上。角運動量の誤差は P5 で 1e-3 未満、P5e で 2e-3 未満。予測の誤差の中央値が A5 の中央値＋0.05° 以下
 
+追記 3（同日、追記 2 の結果を見てから足した）:
+  W・We  振れの制限なしで、両腕の自由な形の輪を一緒に 26 の向きで最適化した組を、B・E の候補に足したもの
+         （pairs → data/field45/pairs.json。始めの形は、その向きで一番速い両腕の円錐の組）
+  基準（走らせる前に決めた。種 40 の 24 通り）:
+  14. W と We は 24/24 届く
+  15. W の、目標ごとの B との時間の比の中央値が 0.95 以下
+  16. We の、目標ごとの E との時間の比の中央値が 0.95 以下
+  17. 隙間 1.9 cm 以上。角運動量の誤差は W で 1e-3 未満、We で 2e-3 未満。予測の誤差の中央値が A の中央値＋0.05° 以下
+
 調整は練習用の種 41 の 6 通りだけで行う（調整するのは自由な形の候補の作り方だけ）。
-実行: python field45_arm_shapes.py [loops|train|main|loops5|train5|main5|pairs5|trainp|mainp|summary [name]]
+実行: python field45_arm_shapes.py [loops|train|main|loops5|train5|main5|pairs5|trainp|mainp|pairs|trainw|mainw|summary [name]]
 """
 import os
 os.environ.setdefault("MUJOCO_GL", "osmesa"); os.environ.setdefault("PYOPENGL_PLATFORM", "osmesa")
@@ -67,10 +76,11 @@ import field41_attitude_plan as f41
 
 OUT = DATA / "field45"; CACHE = OUT / "cache"; D = np.degrees; R = np.radians
 N_PROC = 6; SCALES = (1.0, 0.7, 0.45, 0.25)
-ROBOT = {"P": "space_arm2", "Pe": "space_arm2_elbow", "A": "space_arm2", "A'": "space_arm2", "B": "space_arm2", "C": "space_arm2_elbow", "E": "space_arm2_elbow"}
+ROBOT = {"W": "space_arm2", "We": "space_arm2_elbow", "P": "space_arm2", "Pe": "space_arm2_elbow", "A": "space_arm2", "A'": "space_arm2", "B": "space_arm2", "C": "space_arm2_elbow", "E": "space_arm2_elbow"}
 NAMES = {"A": "A 円錐（段階 41）", "A'": "A' 円錐（新しい部品）", "B": "B 自由な形（肘なし）", "C": "C 肘あり・円錐だけ", "E": "E 自由な形（肘あり）",
          "B5o": "B5o 振れ 5° で最適化した形（肘なし）", "E5o": "E5o 振れ 5° で最適化した形（肘あり）",
          "P5": "P5 両腕の組を最適化（肘なし）・振れ 5°", "P5e": "P5e 両腕の組を最適化（肘あり）・振れ 5°",
+         "W": "W 両腕の組を最適化（肘なし）", "We": "We 両腕の組を最適化（肘あり）",
          "A5": "A5 円錐・振れ 5°", "B5": "B5 自由な形（肘なし）・振れ 5°", "E5": "E5 自由な形（肘あり）・振れ 5°"}
 NJ = {"space_arm2": 2, "space_arm2_elbow": 3}
 
@@ -82,32 +92,33 @@ def directions():
 
 
 def base_of(cfg):
-    if cfg.startswith("P"):
-        return "Pe" if cfg.endswith("e") else "P"
+    if cfg[0] in "PW":
+        return cfg[0] + ("e" if cfg.endswith("e") else "")
     return cfg[0] + ("'" if "'" in cfg else "")
 
 
 def _pair_job(a):
-    """両腕の組を、振れ 5° の制限つきで最適化する（始めは、その向きで一番速い両腕の円錐の組）"""
-    robot, d = a; b = LimbBody(robot); S = ShapePlanner(b, swing=R(5), cache=CACHE); nj = NJ[robot]; pa = b.per_arm
+    """両腕の組を最適化する（swing: 振れの上限、None なら制限なし。始めは、その向きで一番速い両腕の円錐の組）"""
+    robot, d, swing = a; b = LimbBody(robot); S = ShapePlanner(b, swing=swing, cache=CACHE); nj = NJ[robot]; pa = b.per_arm
     t = S.travel / 3 + 0.3; T = Rotation.from_rotvec(R(60) * np.array(d)); v = (R(60) - (S.turns.inv() * T).magnitude()) / t
     v[[any(p is None for p in m) for m in S.moves]] = -9; k = int(np.argmax(v)); path = S.path(S.moves[k])
     from ambac.field.attitude import N_PATH
     from ambac.field.attitude_shapes import fit_fourier, optimize_pair
     loop = path[N_PATH // 6:N_PATH // 6 + N_PATH + 1]
     x0 = [fit_fourier(loop[:, pa * a:pa * a + pa], nj) for a in range(2)]
-    r = optimize_pair(b, S.home, d, nj, x0, R(5))
+    r = optimize_pair(b, S.home, d, nj, x0, swing)
     return dict(robot=robot, d=list(d), start=float(D(v[k])), x=None if r is None else [list(r[0][0]), list(r[0][1])], speed=None if r is None else D(r[1]))
 
 
-def pairs5():
+def pairs5(swing=R(5)):
+    """両腕の組を 26 の向きで探す（振れ 5° つきは pairs_swing5.json、制限なしは pairs.json）"""
     t0 = time.time(); OUT.mkdir(exist_ok=True); res = []
     for rb in NJ:
-        ShapePlanner(LimbBody(rb), swing=R(5), cache=CACHE)        # 候補の表を先に作っておく
+        ShapePlanner(LimbBody(rb), swing=swing, cache=CACHE)        # 候補の表を先に作っておく
     with Pool(N_PROC) as pool:
-        for r in pool.imap_unordered(_pair_job, [(rb, d) for rb in NJ for d in directions()]):
+        for r in pool.imap_unordered(_pair_job, [(rb, d, swing) for rb in NJ for d in directions()]):
             res.append(r); print(r["robot"], np.round(r["d"], 2), f"円錐の組 {r['start']:.2f} →", "NG" if r["x"] is None else f"{r['speed']:.2f} deg/s", f"{time.time() - t0:.0f} s", flush=True)
-    (OUT / "pairs_swing5.json").write_text(json.dumps(res, indent=0), encoding="utf-8")
+    (OUT / ("pairs.json" if swing is None else "pairs_swing5.json")).write_text(json.dumps(res, indent=0), encoding="utf-8")
 
 
 def _loop_job(a):
@@ -141,9 +152,10 @@ def plan_of(cfg, _memo={}):
                 src = "loops_swing5.json" if cfg.endswith("o") else "loops.json"
                 xs = [r["x"] for r in json.loads((OUT / src).read_text(encoding="utf-8")) if r["robot"] == robot and r["x"]]
                 kw = dict(shapes=("cone", "free"), free=(NJ[robot], [scale_fourier(x, NJ[robot], a) for x in xs for a in SCALES]))
-            if base in ("P", "Pe"):
-                xs = [r["x"] for r in json.loads((OUT / "loops_swing5.json").read_text(encoding="utf-8")) if r["robot"] == robot and r["x"]]
-                ps = [r["x"] for r in json.loads((OUT / "pairs_swing5.json").read_text(encoding="utf-8")) if r["robot"] == robot and r["x"]]
+            if base in ("P", "Pe", "W", "We"):
+                tail = "_swing5" if base[0] == "P" else ""
+                xs = [r["x"] for r in json.loads((OUT / f"loops{tail}.json").read_text(encoding="utf-8")) if r["robot"] == robot and r["x"]]
+                ps = [r["x"] for r in json.loads((OUT / f"pairs{tail}.json").read_text(encoding="utf-8")) if r["robot"] == robot and r["x"]]
                 kw = dict(shapes=("cone", "free"), free=(NJ[robot], [scale_fourier(x, NJ[robot], a) for x in xs for a in SCALES]),
                           pair_moves=(NJ[robot], [(scale_fourier(xa, NJ[robot], a), scale_fourier(xb, NJ[robot], a)) for xa, xb in ps for a in SCALES]))
             p = ShapePlanner(b, swing=swing, cache=CACHE, **kw)
@@ -237,6 +249,12 @@ if __name__ == "__main__":
         campaign("train5", jobs(41, 6, ("A5", "B5o", "E5o")))
     elif cmd == "pairs5":
         pairs5()
+    elif cmd == "pairs":
+        pairs5(None)
+    elif cmd == "trainw":
+        campaign("trainw", jobs(41, 6, ("A", "B", "E", "W", "We")))
+    elif cmd == "mainw":
+        campaign("mainw", jobs(40, 24, ("A", "B", "E", "W", "We")))
     elif cmd == "trainp":
         campaign("trainp", jobs(41, 6, ("A5", "E5o", "P5", "P5e")))
     elif cmd == "mainp":
