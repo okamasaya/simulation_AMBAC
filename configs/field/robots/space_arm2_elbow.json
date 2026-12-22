@@ -1,0 +1,5 @@
+{"name": "space_arm2_elbow", "note": "space_arm2 の腕を、肘でつないだ 0.35 m＋0.35 m（2 kg ずつ）に替えたもの（腕 1 本 3 軸 × 2 = 6 軸）。肘を伸ばすと space_arm2 と同じ質量の分布",
+ "base": {"type": "floating", "mass": 60.0, "size": [0.25, 0.4, 1.0], "com": [0, 0, 0]},
+ "arms": [{"name": "armR", "mount": [0, -0.27, 0.35], "shoulder": "yaw_pitch", "links": [{"length": 0.35, "mass": 2.0}, {"length": 0.35, "mass": 2.0}], "payload": 0},
+          {"name": "armL", "mount": [0, 0.27, 0.35], "shoulder": "yaw_pitch", "links": [{"length": 0.35, "mass": 2.0}, {"length": 0.35, "mass": 2.0}], "payload": 0}],
+ "actuator": {"kp": 800, "kv": 40}}

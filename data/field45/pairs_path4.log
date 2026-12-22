@@ -1,0 +1,52 @@
+space_arm2 [-0.58 -0.58 -0.58] 円錐の組 1.97 → 2.72 deg/s 25 s
+space_arm2 [-0.71 -0.71  0.  ] 円錐の組 2.56 → 2.50 deg/s 28 s
+space_arm2 [-1.  0.  0.] 円錐の組 4.31 → 5.67 deg/s 29 s
+space_arm2 [-0.58 -0.58  0.58] 円錐の組 1.79 → 1.99 deg/s 35 s
+space_arm2 [-0.71  0.   -0.71] 円錐の組 3.48 → 6.36 deg/s 42 s
+space_arm2 [-0.71  0.    0.71] 円錐の組 1.69 → 6.07 deg/s 44 s
+space_arm2 [-0.58  0.58  0.58] 円錐の組 2.34 → 3.70 deg/s 57 s
+space_arm2 [-0.71  0.71  0.  ] 円錐の組 2.56 → 2.49 deg/s 65 s
+space_arm2 [-0.58  0.58 -0.58] 円錐の組 1.70 → 4.45 deg/s 69 s
+space_arm2 [ 0. -1.  0.] 円錐の組 9.43 → 9.62 deg/s 74 s
+space_arm2 [ 0.   -0.71 -0.71] 円錐の組 3.99 → 8.22 deg/s 79 s
+space_arm2 [ 0.   -0.71  0.71] 円錐の組 3.48 → 7.95 deg/s 87 s
+space_arm2 [ 0.  0. -1.] 円錐の組 5.06 → 6.92 deg/s 92 s
+space_arm2 [0. 1. 0.] 円錐の組 9.43 → 9.61 deg/s 103 s
+space_arm2 [0. 0. 1.] 円錐の組 5.06 → 7.09 deg/s 111 s
+space_arm2 [ 0.    0.71 -0.71] 円錐の組 4.27 → 7.32 deg/s 114 s
+space_arm2 [ 0.71 -0.71  0.  ] 円錐の組 2.56 → 2.51 deg/s 116 s
+space_arm2 [0.   0.71 0.71] 円錐の組 3.88 → 8.28 deg/s 116 s
+space_arm2 [ 0.58 -0.58 -0.58] 円錐の組 1.79 → 1.94 deg/s 134 s
+space_arm2 [ 0.58 -0.58  0.58] 円錐の組 1.97 → 2.86 deg/s 140 s
+space_arm2 [ 0.71  0.   -0.71] 円錐の組 1.69 → 5.77 deg/s 143 s
+space_arm2 [1. 0. 0.] 円錐の組 4.31 → 5.68 deg/s 152 s
+space_arm2 [0.71 0.71 0.  ] 円錐の組 2.56 → 2.30 deg/s 159 s
+space_arm2 [ 0.58  0.58 -0.58] 円錐の組 1.63 → 2.70 deg/s 160 s
+space_arm2 [0.71 0.   0.71] 円錐の組 3.48 → 6.33 deg/s 160 s
+space_arm2 [0.58 0.58 0.58] 円錐の組 1.70 → 3.68 deg/s 169 s
+space_arm2_elbow [-0.58 -0.58 -0.58] 円錐の組 1.97 → 2.94 deg/s 196 s
+space_arm2_elbow [-0.71 -0.71  0.  ] 円錐の組 2.56 → 2.51 deg/s 201 s
+space_arm2_elbow [-0.58 -0.58  0.58] 円錐の組 1.79 → 2.02 deg/s 210 s
+space_arm2_elbow [-0.71  0.   -0.71] 円錐の組 3.48 → 7.41 deg/s 211 s
+space_arm2_elbow [-1.  0.  0.] 円錐の組 4.31 → 6.35 deg/s 211 s
+space_arm2_elbow [-0.71  0.    0.71] 円錐の組 1.69 → 6.21 deg/s 220 s
+space_arm2_elbow [-0.58  0.58 -0.58] 円錐の組 1.70 → 4.36 deg/s 248 s
+space_arm2_elbow [-0.71  0.71  0.  ] 円錐の組 2.56 → 2.55 deg/s 254 s
+space_arm2_elbow [ 0.   -0.71 -0.71] 円錐の組 3.99 → 8.88 deg/s 263 s
+space_arm2_elbow [-0.58  0.58  0.58] 円錐の組 2.34 → 4.00 deg/s 263 s
+space_arm2_elbow [ 0. -1.  0.] 円錐の組 9.43 → 10.08 deg/s 266 s
+space_arm2_elbow [ 0.   -0.71  0.71] 円錐の組 3.48 → 7.92 deg/s 275 s
+space_arm2_elbow [ 0.  0. -1.] 円錐の組 5.06 → 7.88 deg/s 302 s
+space_arm2_elbow [0. 0. 1.] 円錐の組 5.06 → 6.96 deg/s 308 s
+space_arm2_elbow [0. 1. 0.] 円錐の組 9.43 → 10.07 deg/s 311 s
+space_arm2_elbow [0.   0.71 0.71] 円錐の組 3.88 → 8.73 deg/s 316 s
+space_arm2_elbow [ 0.    0.71 -0.71] 円錐の組 4.26 → 8.01 deg/s 319 s
+space_arm2_elbow [ 0.58 -0.58 -0.58] 円錐の組 1.79 → 2.09 deg/s 329 s
+space_arm2_elbow [ 0.71 -0.71  0.  ] 円錐の組 2.56 → 2.56 deg/s 341 s
+space_arm2_elbow [ 0.58 -0.58  0.58] 円錐の組 1.97 → 2.91 deg/s 357 s
+space_arm2_elbow [ 0.71  0.   -0.71] 円錐の組 1.69 → 4.61 deg/s 365 s
+space_arm2_elbow [1. 0. 0.] 円錐の組 4.31 → 6.34 deg/s 369 s
+space_arm2_elbow [0.71 0.   0.71] 円錐の組 3.48 → 7.50 deg/s 370 s
+space_arm2_elbow [ 0.58  0.58 -0.58] 円錐の組 1.63 → 3.11 deg/s 380 s
+space_arm2_elbow [0.71 0.71 0.  ] 円錐の組 2.56 → 2.37 deg/s 381 s
+space_arm2_elbow [0.58 0.58 0.58] 円錐の組 1.70 → 3.79 deg/s 396 s

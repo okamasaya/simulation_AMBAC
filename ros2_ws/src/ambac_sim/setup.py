@@ -3,6 +3,7 @@ from setuptools import setup
 setup(
     name="ambac_sim",
     version="0.1.0",
+    license="MIT",
     packages=["ambac_sim"],
     data_files=[
         ("share/ament_index/resource_index/packages", ["resource/ambac_sim"]),
