@@ -100,9 +100,11 @@ def scale_fourier(x, nj, a):
     return tuple(map(float, c.ravel()))
 
 
-def optimize_loop(body, home, d, nj, angle=np.radians(60), maxfev=4000, rate=3.0, settle=0.3, x0=None):
+def optimize_loop(body, home, d, nj, angle=np.radians(60), maxfev=4000, rate=3.0, settle=0.3, x0=None, swing=None, cones=None):
     """向き d（機体座標の単位ベクトル）へ回す速さ (angle − 残り) / 時間 を最大にする輪の係数を探す（腕 0 だけを動かす）。
-    関節の範囲と隙間は罰で守らせ、最後に Body.allowed で確かめる。x0 を省くと、一番速い円錐の形から始める。戻り値: (係数, 速さ [rad/s]) か None"""
+    関節の範囲と隙間は罰で守らせ、最後に Body.allowed で確かめる。x0 を省くと、一番速い円錐の形から始める。
+    swing: 周の途中の振れの上限 [rad]（段階 45 の追記）。罰で守らせ、最後に確かめる。
+    cones: 始めの形を選ぶ円錐 (方位角, 仰角, 半頂角) の列（省略時は方位角 15°・仰角 15°・半頂角 10° 刻みの格子）。戻り値: (係数, 速さ [rad/s]) か None"""
     T = Rotation.from_rotvec(angle * np.asarray(d, float)); pa = body.per_arm
 
     def run(x):
@@ -111,24 +113,28 @@ def optimize_loop(body, home, d, nj, angle=np.radians(60), maxfev=4000, rate=3.0
     def f(x):
         q = run(x); pen = 10 * np.maximum(np.abs(q).max(0) - body.limit, 0).sum()
         pen += 100 * max(0.021 - min(body.clearance(p) for p in q[::2]), 0)
+        if swing is not None:
+            pen += 5 * max(swing_of(Rotation.from_quat(body.turn_quats(q))) - 0.97 * swing, 0)
         return -(angle - (body.turn(q).inv() * T).magnitude()) / duration(q, rate, settle) + pen
     if x0 is None:
         best = None
-        for az in np.radians(np.arange(0, 181, 15)) * np.sign(body.robot["arms"][0]["mount"][1]):
-            for el in np.radians(np.arange(-75, 76, 15)):
-                for beta in np.radians(np.arange(10, 71, 10)):
-                    for sgn in (1, -1):
-                        c = cone3(home[:pa], (sgn, 0.0), (az, el, beta))
-                        if c is None:
-                            continue
-                        x = fit_fourier(c[N_PATH // 6:N_PATH // 6 + N_PATH + 1], nj); v = f(x)
-                        if best is None or v < best[0]:
-                            best = (v, x)
+        if cones is None:
+            side = np.sign(body.robot["arms"][0]["mount"][1])
+            cones = [(az * side, el, beta) for az in np.radians(np.arange(0, 181, 15)) for el in np.radians(np.arange(-75, 76, 15))
+                     for beta in np.radians(np.arange(10, 71, 10))]
+        for p in cones:
+            for sgn in (1, -1):
+                c = cone3(home[:pa], (sgn, 0.0), p)
+                if c is None:
+                    continue
+                x = fit_fourier(c[N_PATH // 6:N_PATH // 6 + N_PATH + 1], nj); v = f(x)
+                if best is None or v < best[0]:
+                    best = (v, x)
         x0 = best[1]
     s = minimize(f, x0, method="Powell", options=dict(maxfev=maxfev, xtol=1e-3, ftol=1e-5))
-    for a in (1.0, 0.98, 0.95, 0.92, 0.88, 0.84, 0.8):     # 罰は経路の 1 点おきでしか測らないので、当たるときは少し縮める
+    for a in (1.0, 0.98, 0.95, 0.92, 0.88, 0.84, 0.8, 0.75, 0.7, 0.6):     # 罰は経路の 1 点おきでしか測らないので、当たるときは少し縮める
         x = scale_fourier(s.x, nj, a)
-        if body.allowed(run(x)):
+        if body.allowed(run(x)) and (swing is None or swing_of(Rotation.from_quat(body.turn_quats(run(x)))) <= swing):
             return x, float(-f(x))
     return None
 

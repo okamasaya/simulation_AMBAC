@@ -26,8 +26,17 @@
      ※ 始めは 0.3° 以下にしていた。練習で A（段階 41 そのもの）でも 0.36° だったので、本番の前に A との比べ方に直した
   振れ 5° の 3 つ（A5・B5・E5）は、合否を決めずに結果を載せる。
 
+追記（同日、本番の結果を見てから足した。振れ 5° の制限つきでは自由な形がほとんど効かなかったため）:
+  B5o・E5o  振れ 5° の制限を入れたまま、26 の向きで形を最適化し直したもの（loops5 → data/field45/loops_swing5.json）
+  基準（走らせる前に決めた。比べるのは A5、種 40 の 24 通り）:
+  6. B5o と E5o は 24/24 届き、動いた記録で測った振れの最大が 5.3° 以下
+  7. E5o の、目標ごとの A5 との時間の比の中央値が 0.92 以下
+  8. B5o の、同じ比の中央値が 0.95 以下
+  9. 隙間 1.9 cm 以上。角運動量の誤差は B5o で 1e-3 未満、E5o で 2e-3 未満（肘ありの刻みの粗さ、F261）。
+     予測の誤差の中央値が、A5 の中央値＋0.05° 以下
+
 調整は練習用の種 41 の 6 通りだけで行う（調整するのは自由な形の候補の作り方だけ）。
-実行: python field45_arm_shapes.py [loops|train|main|summary [name]]
+実行: python field45_arm_shapes.py [loops|train|main|loops5|train5|main5|summary [name]]
 """
 import os
 os.environ.setdefault("MUJOCO_GL", "osmesa"); os.environ.setdefault("PYOPENGL_PLATFORM", "osmesa")
@@ -51,6 +60,7 @@ OUT = DATA / "field45"; CACHE = OUT / "cache"; D = np.degrees; R = np.radians
 N_PROC = 6; SCALES = (1.0, 0.7, 0.45, 0.25)
 ROBOT = {"A": "space_arm2", "A'": "space_arm2", "B": "space_arm2", "C": "space_arm2_elbow", "E": "space_arm2_elbow"}
 NAMES = {"A": "A 円錐（段階 41）", "A'": "A' 円錐（新しい部品）", "B": "B 自由な形（肘なし）", "C": "C 肘あり・円錐だけ", "E": "E 自由な形（肘あり）",
+         "B5o": "B5o 振れ 5° で最適化した形（肘なし）", "E5o": "E5o 振れ 5° で最適化した形（肘あり）",
          "A5": "A5 円錐・振れ 5°", "B5": "B5 自由な形（肘なし）・振れ 5°", "E5": "E5 自由な形（肘あり）・振れ 5°"}
 NJ = {"space_arm2": 2, "space_arm2_elbow": 3}
 
@@ -61,30 +71,40 @@ def directions():
     return [tuple((p - 1) / np.linalg.norm(p - 1)) for p in v if np.any(p != 1)]
 
 
+def base_of(cfg):
+    return cfg[0] + ("'" if "'" in cfg else "")
+
+
 def _loop_job(a):
-    robot, d = a; b = LimbBody(robot); S = ShapePlanner(b, pairs=False, n_random=0)
-    r = optimize_loop(b, S.home, d, NJ[robot])
+    robot, d, swing = a; b = LimbBody(robot); S = ShapePlanner(b, pairs=False, n_random=0)
+    cones = None
+    if swing is not None:        # 振れの制限つきでは、休みの姿勢を通る小さな円錐も始めの形の候補にする（段階 41 の候補の表と同じ）
+        side = np.sign(b.robot["arms"][0]["mount"][1])
+        cones = [(az * side, el, beta) for az in R(np.arange(0, 181, 15)) for el in R(np.arange(-75, 76, 15)) for beta in R(np.arange(10, 71, 10))]
+        cones += S._through_home(0, side)
+    r = optimize_loop(b, S.home, d, NJ[robot], swing=swing, cones=cones)
     return dict(robot=robot, d=list(d), x=None if r is None else list(r[0]), speed=None if r is None else D(r[1]))
 
 
-def loops():
-    """自由な形の輪を、機体ごとに 26 の向きで探す（data/field45/loops.json）"""
+def loops(swing=None):
+    """自由な形の輪を、機体ごとに 26 の向きで探す（data/field45/loops.json、振れの制限つきは loops_swing5.json）"""
     t0 = time.time(); OUT.mkdir(exist_ok=True); res = []
     with Pool(N_PROC) as pool:
-        for r in pool.imap_unordered(_loop_job, [(rb, d) for rb in NJ for d in directions()]):
+        for r in pool.imap_unordered(_loop_job, [(rb, d, swing) for rb in NJ for d in directions()]):
             res.append(r); print(r["robot"], np.round(r["d"], 2), "NG" if r["x"] is None else f"{r['speed']:.2f} deg/s", f"{time.time() - t0:.0f} s", flush=True)
-    (OUT / "loops.json").write_text(json.dumps(res, indent=0), encoding="utf-8")
+    (OUT / ("loops.json" if swing is None else "loops_swing5.json")).write_text(json.dumps(res, indent=0), encoding="utf-8")
 
 
 def plan_of(cfg, _memo={}):
     if cfg not in _memo:
-        base = cfg.rstrip("5"); swing = R(5) if cfg.endswith("5") else None
+        base = base_of(cfg); swing = R(5) if "5" in cfg else None
         if base == "A":
             p = f41.plan_of("space_arm2", "振れ 5°" if swing else "2 周先＋両腕")
         else:
             robot = ROBOT[base]; b = LimbBody(robot); kw = {}
             if base in ("B", "E"):
-                xs = [r["x"] for r in json.loads((OUT / "loops.json").read_text(encoding="utf-8")) if r["robot"] == robot and r["x"]]
+                src = "loops_swing5.json" if cfg.endswith("o") else "loops.json"
+                xs = [r["x"] for r in json.loads((OUT / src).read_text(encoding="utf-8")) if r["robot"] == robot and r["x"]]
                 kw = dict(shapes=("cone", "free"), free=(NJ[robot], [scale_fourier(x, NJ[robot], a) for x in xs for a in SCALES]))
             p = ShapePlanner(b, swing=swing, cache=CACHE, **kw)
         _memo[cfg] = p
@@ -92,7 +112,7 @@ def plan_of(cfg, _memo={}):
 
 
 def run(job):
-    cfg = job["cfg"]; plan = plan_of(cfg); robot = ROBOT[cfg.rstrip("5")]
+    cfg = job["cfg"]; plan = plan_of(cfg); robot = ROBOT[base_of(cfg)]
     T = Rotation.random(f40.N_TARGET, random_state=job["seed"])[job["i"]]
     pl = A.Plant(load("robots", robot), plan.home); pl.rec_dt = 0.05; cut = [0]; follow = pl.follow
 
@@ -138,7 +158,7 @@ def summary(name):
         by.setdefault(r["cfg"], {})[r["i"]] = r
     for c, rs in by.items():
         ok = [r for r in rs.values() if r["result"] == "OK"]; t = np.array([r["t_ok"] for r in ok])
-        ref = by.get("A5" if c.endswith("5") else "A", {})
+        ref = by.get("A5" if "5" in c else "A", {})
         ratio = [r["t_ok"] / ref[i]["t_ok"] for i, r in rs.items() if r["result"] == "OK" and i in ref and ref[i]["result"] == "OK"]
         pe = [x for r in ok for x in r["predict_error"]]; kinds = [k for r in ok for k in r["kinds"]]
         free = np.mean(["f" in k for k in kinds]) if kinds else 0
@@ -171,5 +191,11 @@ if __name__ == "__main__":
         campaign("train", jobs(41, 6, ("A", "A'", "B", "C", "E")))
     elif cmd == "main":
         campaign("main", jobs(40, 24, ("A", "A'", "B", "C", "E", "A5", "B5", "E5")))
+    elif cmd == "loops5":
+        loops(R(5))
+    elif cmd == "train5":
+        campaign("train5", jobs(41, 6, ("A5", "B5o", "E5o")))
+    elif cmd == "main5":
+        campaign("main5", jobs(40, 24, ("A5", "B5o", "E5o")))
     else:
         summary(sys.argv[2] if len(sys.argv) > 2 else "main")
