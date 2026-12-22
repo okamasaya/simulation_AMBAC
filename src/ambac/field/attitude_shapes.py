@@ -343,18 +343,18 @@ class ShapePlanner(Planner):
                     path = self.path(m)
                     if path is None:
                         return 10.0
-                    return ((self.b.turn(path) * drift(duration(path, rate, settle))).inv() * T).magnitude()
+                    return ((self.fixed(self.b.turn(path), k) * drift(duration(path, rate, settle))).inv() * T).magnitude()
                 x0 = np.concatenate([m0[a][2] for a in act])
                 s = minimize(cost, x0, method="Nelder-Mead", options=dict(maxfev=30 * len(x0), fatol=np.radians(0.02), xatol=1e-3,
                              initial_simplex=x0 + np.vstack([np.zeros(len(x0)), 0.12 * np.eye(len(x0))])))
                 if s.fun < best:
                     path = self.path(move(s.x))
                     if self.b.allowed(path) and swing_of(self.turn_all(path)) <= self.swing * 1.05 and self.path_ok(e, path):
-                        best, found = s.fun, move(s.x)
+                        best, found, fk = s.fun, move(s.x), k
                         if best < np.radians(0.1):
                             break
             if found:
-                path = self.path(found); return path, self.b.turn(path) * drift(duration(path, rate, settle)), found
+                path = self.path(found); return path, self.fixed(self.b.turn(path), fk) * drift(duration(path, rate, settle)), found
         return self.path(mv), pred, mv
 
 
