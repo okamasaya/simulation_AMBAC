@@ -33,6 +33,12 @@ class Planner:
         keep = self.sw <= self.swing
         self.moves = [m for m, ok in zip(self.moves, keep) if ok]; self.turns = Rotation.from_quat(Q[keep]); self.travel = self.travel[keep]; self.sw = self.sw[keep]
 
+    lag = None      # 段階 45 の追記 6: 候補ごとのサーボの遅れの補正（Rotation の列。attitude_lag.apply_lag が入れる）
+
+    def fixed(self, R, k):
+        """模型で回した向き R に、候補 k のサーボの遅れの補正を掛ける（lag が None なら R のまま）"""
+        return R if self.lag is None else R * self.lag[k]
+
     def penalty(self, e):
         """候補ごとに点数へ足す値 [s]（段階 42 の Corridor が使う。ここでは 0）"""
         return 0.0
@@ -156,16 +162,16 @@ class Planner:
                     path = self.path(move(x))
                     if path is None or any(not 0.02 < a < 1.3 for a in x[2::3]):
                         return 10.0
-                    return ((self.b.turn(path) * drift(duration(path, rate, settle))).inv() * T).magnitude()
+                    return ((self.fixed(self.b.turn(path), k) * drift(duration(path, rate, settle))).inv() * T).magnitude()
                 x0 = np.array([m0[i][j] for i, j in idx])
                 s = minimize(cost, x0, method="Nelder-Mead", options=dict(maxfev=45 * len(x0) // 3 * 2, fatol=np.radians(0.02), xatol=1e-3,
                              initial_simplex=x0 + np.vstack([np.zeros(len(x0)), 0.12 * np.eye(len(x0))])))
                 if s.fun < best:
                     path = self.path(move(s.x))
                     if self.b.allowed(path) and swing_of(self.turn_all(path)) <= self.swing * 1.05 and self.path_ok(e, path):
-                        best, found = s.fun, move(s.x)
+                        best, found, fk = s.fun, move(s.x), k
                         if best < np.radians(0.1):
                             break
             if found:
-                path = self.path(found); return path, self.b.turn(path) * drift(duration(path, rate, settle)), found
+                path = self.path(found); return path, self.fixed(self.b.turn(path), fk) * drift(duration(path, rate, settle)), found
         return self.path(mv), pred, mv
