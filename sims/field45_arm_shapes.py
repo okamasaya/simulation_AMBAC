@@ -35,8 +35,17 @@
   9. 隙間 1.9 cm 以上。角運動量の誤差は B5o で 1e-3 未満、E5o で 2e-3 未満（肘ありの刻みの粗さ、F261）。
      予測の誤差の中央値が、A5 の中央値＋0.05° 以下
 
+追記 2（同日、追記の結果を見てから足した。振れ 5° では両腕の円錐の組が一番速いままだったため）:
+  P5・P5e  両腕の自由な形の輪を一緒に、振れ 5° の制限つきで 26 の向きで最適化した組を、B5o・E5o の候補に足したもの
+           （pairs5 → data/field45/pairs_swing5.json。始めの形は、その向きで一番速い両腕の円錐の組）
+  基準（走らせる前に決めた。比べるのは A5、種 40 の 24 通り）:
+  10. P5 と P5e は 24/24 届き、振れの最大が 5.3° 以下
+  11. P5 の、目標ごとの A5 との時間の比の中央値が 0.92 以下
+  12. P5e の同じ比の中央値が 0.92 以下
+  13. 隙間 1.9 cm 以上。角運動量の誤差は P5 で 1e-3 未満、P5e で 2e-3 未満。予測の誤差の中央値が A5 の中央値＋0.05° 以下
+
 調整は練習用の種 41 の 6 通りだけで行う（調整するのは自由な形の候補の作り方だけ）。
-実行: python field45_arm_shapes.py [loops|train|main|loops5|train5|main5|summary [name]]
+実行: python field45_arm_shapes.py [loops|train|main|loops5|train5|main5|pairs5|trainp|mainp|summary [name]]
 """
 import os
 os.environ.setdefault("MUJOCO_GL", "osmesa"); os.environ.setdefault("PYOPENGL_PLATFORM", "osmesa")
@@ -58,9 +67,10 @@ import field41_attitude_plan as f41
 
 OUT = DATA / "field45"; CACHE = OUT / "cache"; D = np.degrees; R = np.radians
 N_PROC = 6; SCALES = (1.0, 0.7, 0.45, 0.25)
-ROBOT = {"A": "space_arm2", "A'": "space_arm2", "B": "space_arm2", "C": "space_arm2_elbow", "E": "space_arm2_elbow"}
+ROBOT = {"P": "space_arm2", "Pe": "space_arm2_elbow", "A": "space_arm2", "A'": "space_arm2", "B": "space_arm2", "C": "space_arm2_elbow", "E": "space_arm2_elbow"}
 NAMES = {"A": "A 円錐（段階 41）", "A'": "A' 円錐（新しい部品）", "B": "B 自由な形（肘なし）", "C": "C 肘あり・円錐だけ", "E": "E 自由な形（肘あり）",
          "B5o": "B5o 振れ 5° で最適化した形（肘なし）", "E5o": "E5o 振れ 5° で最適化した形（肘あり）",
+         "P5": "P5 両腕の組を最適化（肘なし）・振れ 5°", "P5e": "P5e 両腕の組を最適化（肘あり）・振れ 5°",
          "A5": "A5 円錐・振れ 5°", "B5": "B5 自由な形（肘なし）・振れ 5°", "E5": "E5 自由な形（肘あり）・振れ 5°"}
 NJ = {"space_arm2": 2, "space_arm2_elbow": 3}
 
@@ -72,7 +82,32 @@ def directions():
 
 
 def base_of(cfg):
+    if cfg.startswith("P"):
+        return "Pe" if cfg.endswith("e") else "P"
     return cfg[0] + ("'" if "'" in cfg else "")
+
+
+def _pair_job(a):
+    """両腕の組を、振れ 5° の制限つきで最適化する（始めは、その向きで一番速い両腕の円錐の組）"""
+    robot, d = a; b = LimbBody(robot); S = ShapePlanner(b, swing=R(5), cache=CACHE); nj = NJ[robot]; pa = b.per_arm
+    t = S.travel / 3 + 0.3; T = Rotation.from_rotvec(R(60) * np.array(d)); v = (R(60) - (S.turns.inv() * T).magnitude()) / t
+    v[[any(p is None for p in m) for m in S.moves]] = -9; k = int(np.argmax(v)); path = S.path(S.moves[k])
+    from ambac.field.attitude import N_PATH
+    from ambac.field.attitude_shapes import fit_fourier, optimize_pair
+    loop = path[N_PATH // 6:N_PATH // 6 + N_PATH + 1]
+    x0 = [fit_fourier(loop[:, pa * a:pa * a + pa], nj) for a in range(2)]
+    r = optimize_pair(b, S.home, d, nj, x0, R(5))
+    return dict(robot=robot, d=list(d), start=float(D(v[k])), x=None if r is None else [list(r[0][0]), list(r[0][1])], speed=None if r is None else D(r[1]))
+
+
+def pairs5():
+    t0 = time.time(); OUT.mkdir(exist_ok=True); res = []
+    for rb in NJ:
+        ShapePlanner(LimbBody(rb), swing=R(5), cache=CACHE)        # 候補の表を先に作っておく
+    with Pool(N_PROC) as pool:
+        for r in pool.imap_unordered(_pair_job, [(rb, d) for rb in NJ for d in directions()]):
+            res.append(r); print(r["robot"], np.round(r["d"], 2), f"円錐の組 {r['start']:.2f} →", "NG" if r["x"] is None else f"{r['speed']:.2f} deg/s", f"{time.time() - t0:.0f} s", flush=True)
+    (OUT / "pairs_swing5.json").write_text(json.dumps(res, indent=0), encoding="utf-8")
 
 
 def _loop_job(a):
@@ -106,6 +141,11 @@ def plan_of(cfg, _memo={}):
                 src = "loops_swing5.json" if cfg.endswith("o") else "loops.json"
                 xs = [r["x"] for r in json.loads((OUT / src).read_text(encoding="utf-8")) if r["robot"] == robot and r["x"]]
                 kw = dict(shapes=("cone", "free"), free=(NJ[robot], [scale_fourier(x, NJ[robot], a) for x in xs for a in SCALES]))
+            if base in ("P", "Pe"):
+                xs = [r["x"] for r in json.loads((OUT / "loops_swing5.json").read_text(encoding="utf-8")) if r["robot"] == robot and r["x"]]
+                ps = [r["x"] for r in json.loads((OUT / "pairs_swing5.json").read_text(encoding="utf-8")) if r["robot"] == robot and r["x"]]
+                kw = dict(shapes=("cone", "free"), free=(NJ[robot], [scale_fourier(x, NJ[robot], a) for x in xs for a in SCALES]),
+                          pair_moves=(NJ[robot], [(scale_fourier(xa, NJ[robot], a), scale_fourier(xb, NJ[robot], a)) for xa, xb in ps for a in SCALES]))
             p = ShapePlanner(b, swing=swing, cache=CACHE, **kw)
         _memo[cfg] = p
     return _memo[cfg]
@@ -195,6 +235,12 @@ if __name__ == "__main__":
         loops(R(5))
     elif cmd == "train5":
         campaign("train5", jobs(41, 6, ("A5", "B5o", "E5o")))
+    elif cmd == "pairs5":
+        pairs5()
+    elif cmd == "trainp":
+        campaign("trainp", jobs(41, 6, ("A5", "E5o", "P5", "P5e")))
+    elif cmd == "mainp":
+        campaign("mainp", jobs(40, 24, ("A5", "E5o", "P5", "P5e")))
     elif cmd == "main5":
         campaign("main5", jobs(40, 24, ("A5", "B5o", "E5o")))
     else:

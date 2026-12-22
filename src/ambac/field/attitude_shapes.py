@@ -139,6 +139,33 @@ def optimize_loop(body, home, d, nj, angle=np.radians(60), maxfev=4000, rate=3.0
     return None
 
 
+def optimize_pair(body, home, d, nj, x0, swing, angle=np.radians(60), maxfev=6000, rate=3.0, settle=0.3):
+    """両腕の自由な形の輪を一緒に最適化する（段階 45 の追記 2）。x0 = (腕 0 の係数, 腕 1 の係数)。
+    向き d へ回る速さを最大にし、関節の範囲・隙間（腕どうしも）・途中の振れ swing [rad] を罰で守らせ、最後に確かめる。戻り値: ((係数 0, 係数 1), 速さ) か None"""
+    T = Rotation.from_rotvec(angle * np.asarray(d, float)); pa = body.per_arm; n = len(x0[0])
+
+    def run(x):
+        q = None
+        for a in range(2):
+            p = fourier_path(home[pa * a:pa * (a + 1)], (1, nj), x[n * a:n * (a + 1)])
+            if q is None:
+                q = np.tile(home, (len(p), 1))
+            q[:, pa * a:pa * (a + 1)] = p
+        return q
+
+    def f(x):
+        q = run(x); pen = 10 * np.maximum(np.abs(q).max(0) - body.limit, 0).sum()
+        pen += 100 * max(0.021 - min(body.clearance(p) for p in q[::2]), 0)
+        pen += 5 * max(swing_of(Rotation.from_quat(body.turn_quats(q))) - 0.97 * swing, 0)
+        return -(angle - (body.turn(q).inv() * T).magnitude()) / duration(q, rate, settle) + pen
+    s = minimize(f, np.r_[x0[0], x0[1]], method="Powell", options=dict(maxfev=maxfev, xtol=1e-3, ftol=1e-5))
+    for a in (1.0, 0.98, 0.95, 0.92, 0.88, 0.84, 0.8, 0.75, 0.7, 0.6):
+        x = np.r_[scale_fourier(s.x[:n], nj, a), scale_fourier(s.x[n:], nj, a)]; q = run(x)
+        if body.allowed(q) and swing_of(Rotation.from_quat(body.turn_quats(q))) <= swing:
+            return (tuple(map(float, x[:n])), tuple(map(float, x[n:]))), float(-f(x))
+    return None
+
+
 SHAPES = {"c": cone3, "l": loop_path, "f": fourier_path}
 
 
@@ -155,11 +182,12 @@ class ShapePlanner(Planner):
     """段階 41 の計画（2 周先を読む・両腕を同時に・振れの制限）を、形の種類を増やして使う。
     shapes: 使う形の種類（"cone" 円錐を肘 0 で、"cone_bent" 肘を曲げた円錐も、"loop" 関節の輪、"free" 自由な形の輪）
     free: 自由な形の輪の係数の列（腕 0 のもの。ほかの腕には鏡に映して使う）と、動かす関節の数 (nj, [係数, ...])
-    n_free_pairs: 自由な形どうしを、でたらめに組んだ両腕の候補の数"""
+    n_free_pairs: 自由な形どうしを、でたらめに組んだ両腕の候補の数
+    pair_moves: 両腕を一緒に最適化した組 (nj, [(腕 0 の係数, 腕 1 の係数), ...])。逆回り（両腕とも）も候補にする"""
 
     def __init__(self, body, shapes=("cone",), pairs=True, swing=None, look=2, n_random=2500, seed=0, cache=None, n_pair_max=4000,
-                 free=None, n_free_pairs=1000):
-        self.shapes = tuple(shapes); self.n_pair_max = n_pair_max; self.free = free; self.n_free_pairs = n_free_pairs
+                 free=None, n_free_pairs=1000, pair_moves=None):
+        self.shapes = tuple(shapes); self.n_pair_max = n_pair_max; self.free = free; self.n_free_pairs = n_free_pairs; self.pair_moves = pair_moves
         sides = [np.sign(a["mount"][1]) for a in body.robot["arms"]]
         self.b = body; self.swing = np.inf if swing is None else swing; self.look = look; self.k = len(sides); self.pa = body.per_arm
         self.home = np.ravel([[s * np.radians(50), 0.0] + [0.0] * (self.pa - 2) for s in sides])
@@ -235,7 +263,7 @@ class ShapePlanner(Planner):
         return (kind, tags, (-x[0] if i == 0 else x[0], -x[1] if j == 0 else x[1], *x[2:]))
 
     def _library(self, sides, pairs, n_random, seed, cache):
-        key = hashlib.sha1(json.dumps([self.b.robot, self.shapes, pairs, n_random, seed, self.n_pair_max, self.free, self.n_free_pairs, "s1"], sort_keys=True).encode()).hexdigest()[:12]
+        key = hashlib.sha1(json.dumps([self.b.robot, self.shapes, pairs, n_random, seed, self.n_pair_max, self.free, self.n_free_pairs, self.pair_moves, "s1"], sort_keys=True).encode()).hexdigest()[:12]
         f = Path(cache) / f"shapes_{key}.pkl" if cache else None
         if f and f.exists():
             return pickle.loads(f.read_bytes())
@@ -259,6 +287,11 @@ class ShapePlanner(Planner):
                 cand += [(a, b) for a in (L0, self._flip(L0)) for b in (mv, self._flip(mv))]
             for _ in range(n_random):
                 cand.append(tuple(S[rng.integers(len(S))] if rng.random() < 0.5 else self._flip(S[rng.integers(len(S))]) for S in shapes))
+            if self.pair_moves:
+                nj, xs = self.pair_moves
+                for xa, xb in xs:
+                    m = (("f", (1, nj), tuple(map(float, xa))), ("f", (1, nj), tuple(map(float, xb))))
+                    cand += [m, tuple(self._flip(p) for p in m)]
             Fs = [[mv for mv in S if mv[0] == "f"] for S in shapes]
             if all(Fs):
                 for _ in range(self.n_free_pairs):
