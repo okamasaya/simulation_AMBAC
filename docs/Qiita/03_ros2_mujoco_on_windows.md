@@ -168,7 +168,8 @@ pixi run ros2 topic echo /joint_states --once
 
 同じ作りで、宇宙に浮いたロボットを動かしているのがこちらです。噴射もコマも使わず、**腕を輪のように動かした反動だけ**で、目標の向き（緑の箱）を向きます。
 
-![腕だけでヨー 90° に向ける](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/figures/field/gifs/field41_yaw90.gif)
+![ROS 2 で動かして記録した、ヨー 90° の動き](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/figures/field/gifs/field48_ros_yaw90.gif)
+*2 倍速。箱に棒が 2 本付いただけの素朴なモデルです。RViz2 の画面ではなく、5 章の方法で記録した動きを MuJoCo で描いています*
 
 ```
 シミュレーターのノード ── /joint_states・/odom ──▶ 姿勢のノード ◀── /target_attitude（目標の向き）

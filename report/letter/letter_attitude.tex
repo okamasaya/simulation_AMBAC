@@ -64,8 +64,13 @@ H_b(\bm q)\,\bm\omega+H_j(\bm q)\,\dot{\bm q}=\bm0
 \bm\omega=-H_b^{-1}H_j\,\dot{\bm q}
 \label{eq:am}
 \end{equation}
-この式に時間は入らない。回転は\textbf{経路の形だけ}で決まり、往復すれば 0 に戻り、閉じた輪を描くと残る。この機体では 1 周で最大約 15°である。
+この式に時間は入らない。回転は\textbf{経路の形だけ}で決まり、往復すれば 0 に戻り、閉じた輪を描くと残る。この機体では 1 周で最大約 15°である（動く様子は図~\ref{fig:strip}）。
 シミュレーションは MuJoCo \cite{todorov2012} の RK4、刻み 0.5~ms で行い、角運動量が 0.02~N$\cdot$m$\cdot$s を超えて変わったら失敗とした。
+
+\begin{figure*}[t]\centering
+\includegraphics[width=\textwidth]{field/field42_yaw90_strip.png}
+\caption{ヨー 90°へ向ける途中（道筋 5°の計画）。数字は時刻と、目標までの残りの角度。灰色が胴体、青が腕、緑の箱が目標の向き。シミュレーションの記録を描いたもの。}\label{fig:strip}
+\end{figure*}
 
 \subsection{1 周ずつ選ぶ計画}
 制御は「向きを測る → 腕の 1 周を候補の表から選ぶ → 動かす → 0.3~s 待つ」の繰り返しで、残りが 0.5°を切れば届いたとする。
@@ -122,7 +127,7 @@ J_i=e_i+10\,\max(\hat e_i-3.5\text{°},\,0)
 \end{table}
 
 \begin{figure*}[t]\centering
-\includegraphics[width=0.92\textwidth]{field/field42_attitude_corridor.png}
+\includegraphics[width=0.86\textwidth]{field/field42_attitude_corridor.png}
 \caption{途中の向きの制限と時間。(a) 道筋に上限を付けると外れは収まり、時間は延びる。(b) 1 周の振れだけの制限では、大きく回す目標ほど道筋から外れる。段階 40 は表~\ref{tab:plan} の 1 行目、段階 41 は 2・3 行目の計画。}\label{fig:corridor}
 \end{figure*}
 
@@ -149,7 +154,7 @@ J_i=e_i+10\,\max(\hat e_i-3.5\text{°},\,0)
 \end{table}
 
 \begin{figure*}[t]\centering
-\includegraphics[width=0.68\textwidth]{field/field44_attitude_hold.png}
+\includegraphics[width=0.56\textwidth]{field/field44_attitude_hold.png}
 \caption{届いた後 60~s の、目標からのずれ（目標の 1 つ）。青が届くまでと同じ計画、橙が途中を見て保つ方法。山の 1 つが腕の 1 周にあたる。}\label{fig:hold}
 \end{figure*}
 

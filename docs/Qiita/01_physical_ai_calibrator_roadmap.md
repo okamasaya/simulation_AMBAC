@@ -60,6 +60,14 @@ Zenn と dev.to に書いてきた記事は、**製品にする前の実証の�
 
 ## シミュレーションの範囲
 
+見た目は、箱と棒と球を組み合わせただけの素朴なモデルです。たとえば、こんな動きを計算しています。
+
+![荷物を運ぶ台車。左は対策なし、右は腰で反動を打ち消す](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/figures/field/gifs/02_pick_place_waist.gif)
+*荷物を 0.57 秒で運ぶ台車。左は対策なし、右は腰を動かして反動を打ち消す*
+
+![段差を越える履帯の機体。左は腕を後ろにたたむ、右は前に伸ばす](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/figures/field/gifs/04_track_step.gif)
+*高さ 15 cm の段差と履帯の機体。左は腕を後ろにたたむ、右は前に伸ばす*
+
 - **第 1 段階**（Python、Sim01〜10）：形と、それが持つ意味。技術報告書 87 ページ・159 ページ
 - **第 2 段階**（MuJoCo のシミュレーション場、段階 1〜36）
   - 段階 1〜17：宇宙での AMBAC、上半身、校正
