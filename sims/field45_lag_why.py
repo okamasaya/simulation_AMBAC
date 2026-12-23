@@ -58,7 +58,7 @@ def job(j):
         if c is not None:
             path, R, mv = c; X = (plan.now(e) * plan.turn_all(path)).as_quat(); k0 = ids.get(id(mv))
             seen = D(plan.offsets(e)[k0]) if k0 is not None else D(off_path(X, plan.n).max())
-            cyc.append(dict(refined=k0 is None, seen=float(seen), model=float(D(off_path(X, plan.n).max())),
+            cyc.append(dict(refined=k0 is None, seen=float(seen), turn=float(D(R.magnitude())), k=k0, model=float(D(off_path(X, plan.n).max())),
                             now=float(D(off_path(plan.now(e).as_quat(), plan.n))), err=float(D(np.linalg.norm(e)))))
         return c
     pl.follow = mark; plan.choose = pick
