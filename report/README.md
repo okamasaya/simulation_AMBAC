@@ -5,7 +5,7 @@
 | 技術報告書 | [AMBAC_technical_report.pdf](AMBAC_technical_report.pdf) | 87 |
 | 技術報告書（詳細版） | [AMBAC_technical_report_detailed.pdf](AMBAC_technical_report_detailed.pdf) | 159 |
 | 学術論文（レター、格式版） | [letter/letter_formal.pdf](letter/letter_formal.pdf) | 約 6 |
-| 学術論文（full paper、詳細版、第 7 版） | [fullpaper/AMBAC_fullpaper.pdf](fullpaper/AMBAC_fullpaper.pdf) | 27 |
+| 学術論文（full paper、詳細版、第 12 版） | [fullpaper/AMBAC_fullpaper.pdf](fullpaper/AMBAC_fullpaper.pdf) | 62 |
 
 詳細版には、技術報告書の内容に加えて次のものを収めた。
 
@@ -51,12 +51,12 @@ python tools/report_tables.py
 ### full paper（詳細版）
 
 tex は版ごとに別のファイル（`fullpaper/AMBAC_fullpaper_v1.tex`, `_v2`, ...）として残し、PDF は `AMBAC_fullpaper.pdf` に上書きする。
-レター（`letter/letter_formal.tex`）を土台に、シミュレーション場の全段階、校正の誤差評価の全体、失敗の記録（docs/13 §13.5）、3 層目の照合の計画を加えた版。
+レター（`letter/letter_formal.tex`）を土台に、シミュレーション場の全段階、校正の誤差評価の全体、失敗の記録（docs/13 §13.5）、3 層目の照合の計画を加えた版。第 12 版からは、技術者・利用者向けの早見（第 2 節）と、宇宙の姿勢制御・ROS 2・Maya の部を含む。
 
 ```bash
 cd report/fullpaper
 ```
 
 ```bash
-latexmk -lualatex -jobname=AMBAC_fullpaper AMBAC_fullpaper_v7.tex
+latexmk -lualatex -jobname=AMBAC_fullpaper AMBAC_fullpaper_v12.tex
 ```
