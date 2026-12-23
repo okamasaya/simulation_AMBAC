@@ -80,6 +80,8 @@ pixi run ros2 topic pub --once /target_attitude geometry_msgs/msg/QuaternionStam
 - 段階 10 の訂正（0.29 m）が、公開済みの Zenn と dev.to の記事に入ったか未確認
 - 段階 12・13 で、保存した結果と今の再計算が少し違う（未調査）
 
+**ROS 2 → Maya**：段階 48 で、記録した動きを Maya のキーフレームにできるようにした（[49](../49_ros2_to_maya.md)、ambac-py のキット 0.5）。残り：本物の Maya での確認
+
 **E. 2026-12-06 の残り**（今回は触っていない。古くなった項目もありそう）：[2026-12-06_remaining_tasks.md](2026-12-06_remaining_tasks.md)
 - 決めてもらうこと：Maya の使用許諾、パッケージの公開名、リポジトリを公開にするか
 - パッケージ（C++ 版の配分と先読み、MuJoCo の C++ プラグイン、ambac-rs）、記事・研究（Zenn 第一報、docs の整理、論文 v11）
@@ -90,7 +92,7 @@ pixi run ros2 topic pub --once /target_attitude geometry_msgs/msg/QuaternionStam
 - 合格の基準は、**走らせる前に**スクリプトの説明（docstring）に書く。調整は練習用の種 41 の 6 通りだけ。本番は種 40 の 24 通り。基準を後で変えたら、そのことを書く。
 - プッシュ・PR・マージは、ユーザーの合図があってから。新しい作業は main から新しいブランチを切る。
 - 許可を求めるときは、メッセージの最後に、何をどこにするかを平易な言葉で書いた問いを、独立した段落で置く（リンクなし）。ユーザーはスマホの Remote Control で見ていることが多く、次の一手の欄が見えないことがある。
-- 次の番号：**docs 49、段階 48、番外編 17、F271**。取る前に main と開いている PR を見る。
+- 次の番号：**docs 50、段階 49、番外編 17、F273**。取る前に main と開いている PR を見る。
 - 重い計算は 6 並列まで（メモリ 16 GB）。その間は ROS 2 の実時間の試験をしない。止めるのは、自分で起動したものだけ。
 - コミットの最後に `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`、PR の本文の最後に `🤖 Generated with [Claude Code](https://claude.com/claude-code)`。
 - ユーザーのメールアドレスを外部のサービスに出さない。
