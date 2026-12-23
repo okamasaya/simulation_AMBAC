@@ -1,0 +1,28 @@
+# Temporary: builds the full paper on this branch only (no TeX on the author's PC).
+name: build-pdf
+on:
+  push:
+    branches: [tmp-build-pdf]
+permissions:
+  contents: read
+jobs:
+  pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    container: texlive/texlive:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        working-directory: report/fullpaper
+        run: |
+          rm -f AMBAC_fullpaper.pdf
+          latexmk -lualatex -interaction=nonstopmode -file-line-error -jobname=AMBAC_fullpaper AMBAC_fullpaper_v12.tex > build.txt 2>&1 || (tail -80 build.txt; grep -nE "^(!|.*:[0-9]+:)" AMBAC_fullpaper.log | head -40; echo failed > failed.txt)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fullpaper
+          retention-days: 1
+          path: |
+            report/fullpaper/AMBAC_fullpaper.pdf
+            report/fullpaper/AMBAC_fullpaper.log
+            report/fullpaper/failed.txt
