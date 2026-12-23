@@ -14,6 +14,7 @@ whole=True なら、関節角を毎回返す代わりに、1 周の経路をま�
 """
 from __future__ import annotations
 
+import json
 import threading
 import time
 from pathlib import Path
@@ -23,7 +24,9 @@ from scipy.spatial.transform import Rotation
 
 from ambac.field import attitude as A
 from ambac.field.attitude_corridor import Corridor
+from ambac.field.attitude_hold import Keeper, angle, expq, qmul
 from ambac.field.attitude_plan import Planner
+from ambac.field.attitude_shapes import LimbBody, ShapeCorridor, scale_fourier
 from ambac.frames import error_body
 
 import ambac  # noqa: E402
@@ -32,20 +35,44 @@ CACHE = Path(ambac.__file__).resolve().parents[2] / "data" / "field41" / "cache"
 # ノードは install/ に写した先から動くので、このファイルの場所ではなく、リポジトリの src/ambac から辿る
 
 
+SPIN = np.radians(0.02)     # これより遅い回転は、残っていないとみなす [rad/s]
+MOVING = ("to_home", "follow", "hold_follow")
+
+
+def shape_plan(corridor, cache=CACHE):
+    """段階 45 の KC：円錐に、最適化した自由な形と両腕の組を足した計画（肘なし、道筋の上限つき）。sims/field45_arm_shapes.py の plan_of("KC") と同じ候補"""
+    d = Path(cache).parents[1] / "field45"; robot, nj = "space_arm2", 2
+    get = lambda name, tails: [r["x"] for t in tails for r in json.loads((d / f"{name}{t}.json").read_text(encoding="utf-8")) if r["robot"] == robot and r["x"]]
+    xs, ps = get("loops", ("", "_swing5")), get("pairs", ("", "_swing5", "_path4")); scales = (1.0, 0.7, 0.45, 0.25)
+    return ShapeCorridor(LimbBody(robot), corridor, cache=d / "cache", shapes=("cone", "free"), free=(nj, [scale_fourier(x, nj, a) for x in xs for a in scales]),
+                         pair_moves=(nj, [(scale_fourier(a, nj, k), scale_fourier(b, nj, k)) for a, b in ps for k in scales]))
+
+
 RESEND = 2.0     # 経路が終わるはずの時刻から、終わった知らせをこれだけ待って送り直す [s]
 
 
 class AttitudeController:
     def __init__(self, robot="space_arm2", corridor_deg=5.0, rate=3.0, settle=0.3, tol_deg=0.5, max_cycles=150, cache=CACHE, threaded=True,
-                 ahead=False, accept_deg=1.0, final_deg=3.0, whole=False):
+                 ahead=False, accept_deg=1.0, final_deg=3.0, whole=False,
+                 shapes=False, hold=False, cap_deg=3.5, hold_accept_deg=0.4, virtual=False):
         """corridor_deg: 道筋からの外れの上限 [deg]。0 以下なら制限なし（段階 41 の 2 周先＋両腕）。
         threaded: 計画を別スレッドで計算する（False なら update の中で計算し終えるまで戻らない。試験用）
         ahead: 1 周を動かしている間に、予測した終わりの姿勢から次の 1 周を計画しておく（段階 44、F255 の対策。threaded のときだけ）。
         accept_deg: 測った姿勢が予測からこれ以内なら、先に計画しておいた 1 周を使う。超えたら測った姿勢から計画し直す。
         final_deg: 先に計画しておいた 1 周の後の残りがこれ未満（届かせる最後の 1 周）なら、測った姿勢から計画し直す。
-        1 周の予測は 0.2〜0.5° ずれる（合格の線 0.5° と同じくらい）ので、最後の 1 周だけは測ってから選ぶ"""
+        1 周の予測は 0.2〜0.5° ずれる（合格の線 0.5° と同じくらい）ので、最後の 1 周だけは測ってから選ぶ
+        shapes: 段階 45 の新しい腕の動かし方も候補に入れる（docs/46 の KC）
+        hold: 届いた後、回転が残っていても向きを保つ（段階 44 の Keeper、docs/45）。cap_deg: 保つ 1 周の途中のずれの上限。
+        hold_accept_deg: 先に計画しておいた保つ 1 周を、測った姿勢が予測からこれ以内なら使う
+        virtual: 試験用。計画はその場で計算し、かかった時間の virtual 倍だけシミュレーションの時刻で待つ（実時間より速く回せる。1 = 実際と同じ）"""
         b = A.Body(robot)
-        self.plan = Corridor(b, np.radians(corridor_deg), cache=cache) if corridor_deg > 0 else Planner(b, cache=cache)
+        cone = Corridor(b, np.radians(corridor_deg), cache=cache) if corridor_deg > 0 else Planner(b, cache=cache)
+        if shapes and (robot != "space_arm2" or corridor_deg <= 0):
+            raise ValueError("新しい腕の動かし方（shapes）は、space_arm2 で道筋の上限があるときだけ使える")
+        self.plan = shape_plan(np.radians(corridor_deg), cache) if shapes else cone
+        self.keeper = Keeper(cone, rate=rate, settle=settle, cap=np.radians(cap_deg), tol=np.radians(tol_deg), cache=cache) if hold else None     # 保つ候補は段階 44 と同じ円錐
+        self.hold_accept, self.virtual, self._now = np.radians(hold_accept_deg), virtual, 0.0
+        self._hjob = None; self._retry = 0; self._new = False; self.hold_cycles = 0; self.hold_times = []; self.hold_miss = []; self._lat = 0.2
         self.joints, self.home = b.joints, self.plan.home
         self.rate, self.settle, self.tol, self.max_cycles, self.threaded = rate, settle, np.radians(tol_deg), max_cycles, threaded
         self.ahead, self.accept, self.final = ahead and threaded, np.radians(accept_deg), np.radians(final_deg)
@@ -57,9 +84,11 @@ class AttitudeController:
     # ---- 外から ----
     def set_target(self, R_target):
         """新しい目標。動いている 1 周は最後までたどり、その後に新しい目標で計画し直す"""
-        self.target = R_target; self.cycles = 0; self._begun = False; self._next = None; self._pred = None
-        if self.state in ("idle", "done", "failed"):
+        self.target = R_target; self.cycles = 0; self._begun = False; self._next = None; self._pred = None; self._hjob = None; self._retry = 0
+        if self.state in ("idle", "done", "failed", "hold"):
             self.state = "home"
+        elif self.state in ("hold_follow", "hold_settle"):
+            self._new = True          # 保つ 1 周を最後までたどってから
 
     def error_deg(self, R_now):
         return float(np.degrees(np.linalg.norm(error_body(R_now, self.target)))) if self.target is not None else float("nan")
@@ -67,21 +96,24 @@ class AttitudeController:
     def update(self, t, R_now, w_body, q_now):
         """t: シミュレーションの時刻 [s]、R_now: 胴体の姿勢（世界座標の Rotation）、w_body: 胴体の角速度（胴体座標）、q_now: 関節角。
         戻り値: 関節の目標角（関節の並びは self.joints）か None（指令を変えない）"""
-        q_now = np.asarray(q_now, float)
+        q_now = np.asarray(q_now, float); self._now = t
         if self.state == "home":          # 計画は home から始まるので、まず腕を home へ運ぶ
             self._start_path(t, np.linspace(q_now, self.home, 25)); self.state = "to_home"
-        if self.whole and self.state in ("to_home", "follow"):
+        ended = "hold_settle" if self.state == "hold_follow" else "settle"
+        if self.whole and self.state in MOVING:
             if self._fin is None:
                 if t - self._t0 > self._T + RESEND or t < self._t0 - 0.5:      # 届いていないか、シミュレーションが始めに戻った。同じ番号で送り直す
                     self._out = self._sampled(); self._t0 = t; self.resent += 1
                 return self._q_hold
-            self.state, self._t0 = "settle", self._fin
-        elif self.state in ("to_home", "follow"):
+            self.state, self._t0 = ended, self._fin
+        elif self.state in MOVING:
             q = self._along(t)
             if q is not None:
                 return q
-            self.state, self._t0 = "settle", t
+            self.state, self._t0 = ended, t
             return self._q_hold
+        if self.state in ("done", "hold", "hold_settle") and self.keeper is not None:
+            return self._hold(t, R_now, np.asarray(w_body, float))
         if self.state == "settle":
             if t - self._t0 < self.settle - 1e-9:
                 return self._q_hold
@@ -99,39 +131,43 @@ class AttitudeController:
             miss = (self._pred.inv() * R_now).magnitude() if self._pred is not None else np.inf
             if self._pred is not None:
                 self.pred_err.append(float(np.degrees(miss)))
-            if self._next is not None and miss < self.accept and not self._next["done"].is_set():
+            if self._next is not None and miss < self.accept and not self._ready(self._next):
                 self._job = self._next; self._job["check"] = True      # 計算が終わってから、最後の 1 周かどうかを見る
                 self._job["R"] = R_now
             elif self._next is not None and miss < self.accept and self._ahead_ok(self._next, R_now):
                 self._job = self._next; self._job["R"] = R_now; self.used_ahead += 1     # 予測どおり。次の予測は、測った姿勢から
             else:
-                w = np.asarray(w_body, float)
-                self._job = self._new_job(e, w if np.linalg.norm(w) > np.radians(0.02) else None, R_now)
+                w = np.asarray(w_body, float); w = w if np.linalg.norm(w) > SPIN else None; R = R_now
+                if w is not None and self.threaded:          # 計画している間に流れる分を見込む
+                    R = R_now * Rotation.from_rotvec(w * self._lat); e = error_body(R, self.target)
+                self._job = self._new_job(e, w, R); self._job["fresh"] = True
             self._next = None; self.state = "planning"
         if self.state == "planning":
             if not self._job["started"]:
-                if self._busy is not None and not self._busy["done"].is_set():     # 計画の部品は 1 つのスレッドでしか使えない
+                if self._busy is not None and not self._ready(self._busy):     # 計画の部品は 1 つのスレッドでしか使えない
                     return self._q_hold
                 self._start(self._job)
-            if not self._job["done"].is_set():
+            if not self._ready(self._job):
                 return self._q_hold
             if self._job.pop("check", False):
                 if self._ahead_ok(self._job, self._job["R"]):
                     self.used_ahead += 1
                 else:          # 最後の 1 周なので、測った姿勢から計画し直す（計画の部品は空いている）
-                    self._job = self._new_job(error_body(self._job["R"], self.target), None, self._job["R"]); self._start(self._job)
-                    if not self._job["done"].is_set():
+                    self._job = self._new_job(error_body(self._job["R"], self.target), self._job["w"], self._job["R"]); self._start(self._job)
+                    if not self._ready(self._job):
                         return self._q_hold
             out = self._job["out"]
             if out is None:
                 self.state = "failed"; self.message = "これ以上減らせない"
                 return None
+            if self._job.get("fresh"):
+                self._lat = 0.5 * (self._lat + self._job["took"])
             self.cycles += 1; self._start_path(t, out[0]); self.state = "follow"
             self._pred = self._job["R"] * out[1]          # この 1 周の後の姿勢の予測（世界座標）
             if self.ahead:
                 e2 = error_body(self._pred, self.target)
                 if np.linalg.norm(e2) >= self.tol:
-                    self._next = self._new_job(e2, None, self._pred); self._start(self._next)
+                    w = self._job["w"]; self._next = self._new_job(e2, None if w is None else out[1].inv().apply(w), self._pred); self._start(self._next)
             return self._along(t)
         return None
 
@@ -142,10 +178,52 @@ class AttitudeController:
 
     def finished(self, key, t):
         """番号 key の経路を、時刻 t に終えた（何度知らせてもよい）"""
-        if self.whole and key == self._key and self.state in ("to_home", "follow"):
+        if self.whole and key == self._key and self.state in MOVING:
             self._fin = t
 
+    # ---- 保つ（段階 44 の Keeper を、計画の時間を先回りして使う） ----
+    def _cross(self, R, w, horizon=5.0):
+        """腕を止めたままで、目標とのずれが合格の線を超えるまでの時間 [s]。horizon までに超えなければ inf"""
+        tau = np.arange(0.0, horizon, 0.05); a = angle(qmul((self.target.inv() * R).as_quat(), expq(w, tau))); k = np.nonzero(a > self.tol)[0]
+        return float(tau[k[0]]) if len(k) else np.inf
+
+    def _hold_job(self, t_start, R, w):
+        """時刻 t_start に姿勢 R・角速度 w のはずのときの 1 周を計画し始める"""
+        self._hjob = dict(t=t_start, R=R, w=w, out=None, started=False, done=threading.Event(), fn=lambda: self.keeper.choose(self.target.inv() * R, w))
+
+    def _hold(self, t, R, w):
+        if self.state == "hold_settle":
+            if t - self._t0 < self.settle - 1e-9:
+                return self._q_hold
+            if self._new:
+                self._new = False; self.state = "home"; return self._q_hold
+        self.state = "hold"; w = w if np.linalg.norm(w) > SPIN else np.zeros(3); lat = np.median(self.hold_times[-5:]) if self.hold_times else 1.0
+        if self._hjob is None:
+            tc = self._cross(R, w)
+            if tc > lat + 0.1:           # まだ待てる
+                return self._q_hold
+            ahead = max(tc, lat); self._hold_job(t + ahead, R * Rotation.from_rotvec(w * ahead), w)
+        j = self._hjob
+        if not j["started"]:
+            if self._busy is not None and not self._ready(self._busy):
+                return self._q_hold
+            self._start(j)
+        if not self._ready(j) or t < j["t"] - 1e-9:
+            return self._q_hold
+        self._hjob = None; miss = (j["R"].inv() * R).magnitude()
+        if j["out"] is None or (miss > self.hold_accept and self._retry < 2):       # 予測と違うので、測った姿勢から計画し直す
+            self._retry += 1; return self._q_hold
+        self._retry = 0; self.hold_miss.append(float(np.degrees(miss))); path, turn = j["out"][:2]
+        self._start_path(t, path); self.state = "hold_follow"; self.hold_cycles += 1
+        R2, w2, t2 = R * turn, turn.inv().apply(w), t + self._T + self.settle; tc = self._cross(R2, w2)
+        if tc < 3.0:                     # 動いている間に、次に線を超えるときの 1 周を計画しておく
+            self._hold_job(t2 + tc, R2 * Rotation.from_rotvec(w2 * tc), w2); self._start(self._hjob)
+        return self._along(t)
+
     # ---- 中 ----
+    def _ready(self, job):
+        return job["done"].is_set() and (not self.virtual or self._now >= job["t0"] + self.virtual * job["took"])
+
     def _sampled(self):
         """今の経路を 10 ms ごとの点にする（毎回 1 点ずつ送る場合と同じ時間の付け方）"""
         n = max(int(np.ceil(self._T / 0.01)), 1); tt = np.linspace(0.0, max(self._T, 0.01), n + 1)
@@ -161,8 +239,8 @@ class AttitudeController:
         return dict(e=e, w=w, R=R, out=None, started=False, done=threading.Event())
 
     def _start(self, job):
-        job["started"] = True; self._busy = job
-        if self.threaded:
+        job["started"] = True; self._busy = job; job["t0"] = self._now
+        if self.threaded and not self.virtual:
             threading.Thread(target=self._compute, args=(job,), daemon=True).start()
         else:
             self._compute(job)
@@ -170,9 +248,9 @@ class AttitudeController:
     def _compute(self, job):
         t = time.perf_counter()
         try:
-            job["out"] = self.plan.choose(job["e"], job["w"], self.rate, self.settle)
+            job["out"] = job["fn"]() if "fn" in job else self.plan.choose(job["e"], job["w"], self.rate, self.settle)
         finally:
-            self.plan_times.append(time.perf_counter() - t); job["done"].set()
+            job["took"] = time.perf_counter() - t; (self.hold_times if "fn" in job else self.plan_times).append(job["took"]); job["done"].set()
 
     def _start_path(self, t, path):
         """Plant.follow と同じ時間の付け方（関節の速さの最大が rate、始めと終わりは止まる）"""
