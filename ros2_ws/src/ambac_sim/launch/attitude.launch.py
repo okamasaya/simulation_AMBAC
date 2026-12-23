@@ -19,6 +19,8 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("corridor_deg", default_value="5.0", description="道筋からの外れの上限 [deg]。0 で制限なし"),
         DeclareLaunchArgument("plan_ahead", default_value="true", description="動いている間に次の 1 周を先に計画する"),
+        DeclareLaunchArgument("shapes", default_value="false", description="段階 45 の新しい腕の動かし方も使う（docs/47）"),
+        DeclareLaunchArgument("hold", default_value="true", description="届いた後も向きを保つ"),
         DeclareLaunchArgument("stream", default_value="false", description="true なら前の方式（関節角を 10 ms ごとに送る）"),
         DeclareLaunchArgument("rviz", default_value="true"),
         # sim_node と同じく、Windows では Python を直接起動する（sim.launch.py の注を参照）
@@ -27,6 +29,7 @@ def generate_launch_description():
         Node(executable=sys.executable, arguments=["-m", "ambac_sim.attitude_node"], name="ambac_attitude", output="screen",
              parameters=[{"robot": "space_arm2", "corridor_deg": ParameterValue(cfg("corridor_deg"), value_type=float),
                           "stream": ParameterValue(cfg("stream"), value_type=bool),
+                          "shapes": ParameterValue(cfg("shapes"), value_type=bool), "hold": ParameterValue(cfg("hold"), value_type=bool),
                           "plan_ahead": ParameterValue(cfg("plan_ahead"), value_type=bool)}]),
         Node(package="rviz2", executable="rviz2", on_exit=Shutdown(), condition=IfCondition(cfg("rviz")),
              parameters=[{"use_sim_time": True}],

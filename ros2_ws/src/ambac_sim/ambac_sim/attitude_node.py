@@ -36,9 +36,11 @@ class AttitudeNode(Node):
         corridor = self.declare_parameter("corridor_deg", 5.0).value
         tol = self.declare_parameter("tol_deg", 0.5).value
         ahead = self.declare_parameter("plan_ahead", True).value     # 動いている間に次の 1 周を先に計画する（docs/44 の 44.6）
+        shapes = self.declare_parameter("shapes", False).value        # 段階 45 の新しい腕の動かし方も使う。計画が重く、実時間では得が小さい（docs/47 の F268）
+        hold = self.declare_parameter("hold", True).value             # 届いた後、回転が残っていても向きを保つ（段階 44、docs/45）
         self.stream = self.declare_parameter("stream", False).value   # 前の方式（比べる用）。指令が途切れると経路が崩れる（F267）
         self.get_logger().info("候補の表を読み込む（初回は作るので数分かかる）")
-        self.ctrl = AttitudeController(robot, corridor_deg=corridor, tol_deg=tol, ahead=ahead, whole=not self.stream)
+        self.ctrl = AttitudeController(robot, corridor_deg=corridor, tol_deg=tol, ahead=ahead, whole=not self.stream, shapes=shapes, hold=hold)
         self.odom = None; self.q = None; self.last_state = None; self.box = None
         self.pub_cmd = self.create_publisher(JointState, "joint_command", 10)
         self.pub_traj = self.create_publisher(JointTrajectory, "joint_trajectory", 10); self.sent = {}     # 送った経路の header.stamp → 番号
@@ -49,7 +51,7 @@ class AttitudeNode(Node):
         self.create_subscription(QuaternionStamped, "target_attitude", self.on_target, 10)
         self.create_subscription(Odometry, "odom", self.on_odom, 10)
         self.create_subscription(JointState, "joint_states", self.on_joints, 10)
-        self.get_logger().info(f"robot={robot} 道筋の上限={corridor}° 合格={tol}° 先に計画={ahead} 送り方={'10 ms ごと' if self.stream else '1 周まとめて'}。target_attitude を待つ")
+        self.get_logger().info(f"robot={robot} 道筋の上限={corridor}° 合格={tol}° 先に計画={ahead} 新しい動かし方={shapes} 保つ={hold} 送り方={'10 ms ごと' if self.stream else '1 周まとめて'}。target_attitude を待つ")
 
     def on_target(self, msg):
         q = msg.quaternion; n = np.linalg.norm([q.x, q.y, q.z, q.w])
@@ -105,9 +107,9 @@ class AttitudeNode(Node):
         if (self.ctrl.state, self.ctrl.cycles) != self.last_state:     # 先に計画した 1 周は「計画中」を通らないので、周の数も見る
             self.last_state = (self.ctrl.state, self.ctrl.cycles)
             text = {"to_home": "腕を始めの形へ", "planning": f"{self.ctrl.cycles + 1} 周目を計画中", "follow": f"{self.ctrl.cycles} 周目",
-                    "done": self.ctrl.message, "failed": "失敗: " + self.ctrl.message}.get(self.ctrl.state)
+                    "done": self.ctrl.message, "hold": self.ctrl.message + "。保っている", "failed": "失敗: " + self.ctrl.message}.get(self.ctrl.state)
             if text:
-                self.pub_status.publish(String(data=text if self.ctrl.state == "done" else f"{text}（残り {err:.1f}°）"))
+                self.pub_status.publish(String(data=text if self.ctrl.state in ("done", "hold") else f"{text}（残り {err:.1f}°）"))
                 if self.ctrl.state in ("done", "failed", "planning"):
                     pt = self.ctrl.plan_times
                     extra = f"、前の計画 {pt[-1]:.2f} s" if pt and self.ctrl.state == "planning" else ""
