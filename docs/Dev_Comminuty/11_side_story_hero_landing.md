@@ -46,13 +46,13 @@ Instead of the robot body used so far, I built one from Winter's human segment p
 
 ### How it stops
 
-In the air the body holds its touchdown pose. It measures **the CoM's sinking speed at touchdown, $v_0$**, and plans a constant-deceleration stop:
+In the air the body holds its touchdown pose. It measures **the CoM's sinking speed at touchdown, {% katex inline %}v_0{% endkatex %}**, and plans a constant-deceleration stop:
 
-$$
+{% katex %}
 d = \min\!\left(d_s,\ \frac{v_0^2}{2a_{cap}}\right),\quad a_{cap} = 3g,\qquad \sigma(t) = \frac{v_0 t - a t^2/2}{d_s}
-$$
+{% endkatex %}
 
-From low heights it sinks a little; from high ones it uses the full sink $d_s$ of the landing style. Joints track with PD within the muscle limits; when they saturate, the body sinks deeper than planned (bottoms out).
+From low heights it sinks a little; from high ones it uses the full sink {% katex inline %}d_s{% endkatex %} of the landing style. Joints track with PD within the muscle limits; when they saturate, the body sinks deeper than planned (bottoms out).
 
 ### Four styles
 
@@ -87,9 +87,9 @@ This round had **more failures while building than in the main run**.
 1. **F169: the body was too stiff and the ground reaction force was several times the literature.** With rigid segments and a 4 ms contact, a 0.5 m two-foot landing gave **26 BW** (26× body weight); the literature says 3–8 BW for 0.3–0.6 m landings. Adding wobbling masses and a 20 ms foot contact gave 4.3 BW at 0.5 m and 4.9 BW at 1 m (this is **tuning**, so it is varied ×0.5 and ×2 in systematics). Later I noticed that MuJoCo had been **averaging** the floor's solref (default 20 ms) with the body's, so I made the floor's solmix small and moved the averaged values (feet 20, knee 15, fist 14, body 17.5 ms) onto the body side.
 2. **F170: negative solref (direct spring–damper) with the wrong units.** I meant N/m, but in MuJoCo it is in acceleration units (the effective mass enters), so **just standing gave 45 BW**. Back to the time-constant form.
 3. **F171: the CoM velocity `subtree_linvel` was not updated.** Without calling `mj_subtreeVel` it keeps a stale value (0 at the start), so touchdown speed read as 0 and the joint targets never moved. Now called every step.
-4. **F172: knee force spikes.** A knee that only resisted bending (damping) didn't bend, giving 14 BW at heel strike. A minimum-jerk path (starting at zero speed) tried to stop abruptly at touchdown, spike again. **A constant-deceleration path σ(t) that starts at the touchdown speed $v_0$** finally fixed it.
+4. **F172: knee force spikes.** A knee that only resisted bending (damping) didn't bend, giving 14 BW at heel strike. A minimum-jerk path (starting at zero speed) tried to stop abruptly at touchdown, spike again. **A constant-deceleration path σ(t) that starts at the touchdown speed {% katex inline %}v_0{% endkatex %}** finally fixed it.
 5. **F173: crushable plates and fuses did not work.** (a) Plate yield made with `frictionloss` sank 30 cm even at 1e7 N because the default friction constraint is soft (20 ms) → 0.5 ms. (b) Body-side fuses (slides in the shin and forearm) had soft range ends and overran their crush length by 5–20 cm; the knee pad's axis was reversed. → All fuses became "a crushable plate per contact point" (a constant-force yield in series is the same on the floor side or the body side).
-6. **F174: wrong thruster ignition height.** I wrote the thrust rise-time term as $v_{in}\tau_r$, but the net deceleration is $(a_{th}-1)g$, so it should be $v_{in}\tau_r a_{th}/(a_{th}-1)$. Intended 2 m/s at 3 g, got 9 m/s. Thrust-magnitude error also made the hover keep rising, and a delayed closed loop landed at 29 m/s without predicting the delay. Added a speed-holding controller and a prediction that advances the state to now using the commanded-thrust model.
+6. **F174: wrong thruster ignition height.** I wrote the thrust rise-time term as {% katex inline %}v_{in}\tau_r{% endkatex %}, but the net deceleration is {% katex inline %}(a_{th}-1)g{% endkatex %}, so it should be {% katex inline %}v_{in}\tau_r a_{th}/(a_{th}-1){% endkatex %}. Intended 2 m/s at 3 g, got 9 m/s. Thrust-magnitude error also made the hover keep rising, and a delayed closed loop landed at 29 m/s without predicting the delay. Added a speed-holding controller and a prediction that advances the state to now using the commanded-thrust model.
 7. **F175: no balance after landing.** After stopping, the pelvis drifted back into a sit, the roll put the head down, and so on; results depended on how good the controller was. → The judging window ends 0.1 s after sinking stops; after that I don't judge (**only how the impact is taken**).
 8. **F176: some tolerances and control settings were chosen after seeing numbers.** The lumbar tolerance started at 7 kN, but the muscle term alone (braking limit 350 N·m / 6 cm = 5.8 kN) exceeded it on a 0.5 m two-foot landing. Ordinary people don't break vertebrae jumping off 0.5 m, so I raised it to the young-adult value of 9 kN (range 5–11). Moment arm 5 → 6 cm (within the literature's 5–7 cm). Wrist and lumbar PD softened. **Because these came after the test runs, they were disclosed before pre-registration and their ranges are always reported.**
 
@@ -152,7 +152,7 @@ Falling at 40 m/s and braking with thrusters just before touchdown, with altimet
 | 12 g | 16.5–17.2 m/s | with delay, 71–92 % never land within 30 s (F179) |
 
 - **Delay (0.1 s) disappears with prediction** (closed loop changes ≤ 0.8 m/s).
-- What remains is **altimeter bias**, and the stronger the thrust, the faster the same bias hits. The 95th percentile follows $\sqrt{v_t^2 + 2\cdot 0.8\,a_{net}\cdot 1.645\,\sigma_h}$ within ±2 % at 3 and 5 g (+24 % at 2 g).
+- What remains is **altimeter bias**, and the stronger the thrust, the faster the same bias hits. The 95th percentile follows {% katex inline %}\sqrt{v_t^2 + 2\cdot 0.8\,a_{net}\cdot 1.645\,\sigma_h}{% endkatex %} within ±2 % at 3 and 5 g (+24 % at 2 g).
 - Only **closed loop at 2 g and 3 g** gets under the survivable 6 m/s. For both the person's G and robustness to altitude error, **weak thrust lit early** is best.
 
 This is the same shape as the earlier side story on sensing error and delay: "bias cannot be removed within one motion; measure it in advance and correct it".
@@ -190,7 +190,7 @@ The human film three-point at 1 m onto soft soil (0.3 MPa): kneecap 2.09 → 0.2
 | **Knee + fist + sole 10 cm (all10)** | **0.5 m** (7 of 8 at 0.25 m, 4 at 0.5 m) |
 
 - A 10 cm knee pad (yielding at 4.8 kN) holds the 1 m kneecap to 0.86 instead of 2.09, but at 2 m it is used up and jumps to 3.37.
-- The stroke needed grows with $v^2$. **From high up, "long distance" beats "strong material".**
+- The stroke needed grows with {% katex inline %}v^2{% endkatex %}. **From high up, "long distance" beats "strong material".**
 - Break order (film, 5 m): **kneecap 2.7 ms → wrist 3.4 ms → lumbar 3.5 ms → knee and ankle 31 ms**, as predicted.
 
 ### Verdicts

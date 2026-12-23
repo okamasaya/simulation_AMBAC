@@ -27,7 +27,7 @@ It is a simple simulation, so the answers are about direction, not precision.
 
 Two rigs (MuJoCo, Python, CPU only):
 
-**A. Single-joint rig.** Each joint is a 1-DoF hinge, and everything beyond it is lumped into one inertia $I$ (the inertia with the other joints locked). Legs come from the robot used so far (97 kg, leg servo limit 250 N·m, toes 60 N·m). Arms come from side story 10's human arm, with and without the Flame Saber prop (0.6 kg).
+**A. Single-joint rig.** Each joint is a 1-DoF hinge, and everything beyond it is lumped into one inertia {% katex inline %}I{% endkatex %} (the inertia with the other joints locked). Legs come from the robot used so far (97 kg, leg servo limit 250 N·m, toes 60 N·m). Arms come from side story 10's human arm, with and without the Flame Saber prop (0.6 kg).
 
 **B. Whole body.** The biped from earlier stages (articulated ankle and actuated toes, a human knee or a double-jointed knee, with or without a ligament), with 16 individuals (trunk CoM offset, trunk mass ±10 %, friction 0.5–1.0), pushed until it failed in:
 
@@ -35,11 +35,11 @@ Two rigs (MuJoCo, Python, CPU only):
 - Kuuga's one-leg toe landing (0.05–0.8 m)
 - a fast squat (time to reach the bottom 1.0–0.15 s)
 
-The predictions rest on one formula. If a joint moving at speed $\omega$ gets a "stop" command, it keeps going for the delay $t_d$, then brakes at the maximum torque $\tau$, so it travels
+The predictions rest on one formula. If a joint moving at speed {% katex inline %}\omega{% endkatex %} gets a "stop" command, it keeps going for the delay {% katex inline %}t_d{% endkatex %}, then brakes at the maximum torque {% katex inline %}\tau{% endkatex %}, so it travels
 
-$$
+{% katex %}
 \theta_m = \omega\, t_d + \frac{I\omega^2}{2\tau}
-$$
+{% endkatex %}
 
 before it stops. The first term is the **delay part**, the second the **braking part**. That is the margin to keep.
 
@@ -53,9 +53,9 @@ In this series I commit the predictions and judging rules together with the scri
 | H2 | High-inertia joints (hip, shoulder or wrist holding the weapon) are set by the **braking part**; the others by the delay |
 | H3 | After normalisation, each stopper shape gives the same curve for every joint |
 | H4 | Past the design point, a slip clutch (constant force) keeps load low but overruns more; a quadratic spring (ligament shape) keeps overrun low but loads more |
-| H5 | Load on hitting a hard end ≈ $2I\omega/t_c$ ($t_c$: the end's stiffness time constant) |
-| H6 | Height at which half survive a two-foot landing, $h_{50}$ = 0.9–1.3 m |
-| H7 | One-leg landing: $h_{50}$ ≤ 0.2 m, failing by falling over (balance limit) |
+| H5 | Load on hitting a hard end ≈ {% katex inline %}2I\omega/t_c{% endkatex %} ({% katex inline %}t_c{% endkatex %}: the end's stiffness time constant) |
+| H6 | Height at which half survive a two-foot landing, {% katex inline %}h_{50}{% endkatex %} = 0.9–1.3 m |
+| H7 | One-leg landing: {% katex inline %}h_{50}{% endkatex %} ≤ 0.2 m, failing by falling over (balance limit) |
 | H8 | Fast squat starts failing at 0.3–0.4 s; below 0.25 s it cannot brake at the bottom |
 | H9 | Softening the servos lowers landing G by 25 % or more |
 
@@ -69,11 +69,11 @@ In the first run, stopping angle / formula came out at 0.06–0.33. **Stopping s
 
 After the fix, on the side where the servo saturates, stopping angle / formula = **1.000–1.071** for every joint and every delay. H1 holds.
 
-One more thing turned up after the fact. On the **slow side** (no delay), the joints stopped up to 3.7× (ankle) longer than the formula, because stopping within the servo bandwidth (10 Hz), $\approx \omega/(e\,\omega_n)$, takes more angle than full-torque braking. The formula should be read as
+One more thing turned up after the fact. On the **slow side** (no delay), the joints stopped up to 3.7× (ankle) longer than the formula, because stopping within the servo bandwidth (10 Hz), {% katex inline %}\approx \omega/(e\,\omega_n){% endkatex %}, takes more angle than full-torque braking. The formula should be read as
 
-$$
+{% katex %}
 \theta_m = \omega\, t_d + \max\!\left(\frac{I\omega^2}{2\tau},\ \frac{\omega}{e\,\omega_n}\right)
-$$
+{% endkatex %}
 
 The shorter a joint's stopping time, the more this bandwidth term matters.
 
@@ -101,7 +101,7 @@ What follows:
 
 ### The stopper-shape trade-off
 
-Next, a joint that runs out of margin and hits a stopper. I built four stopper shapes, each designed so that "hitting at twice the fastest speed the servo can stop ($\omega_c$), servo plus stopper stop exactly at the end", then hit them at 2–4× (median over joints):
+Next, a joint that runs out of margin and hits a stopper. I built four stopper shapes, each designed so that "hitting at twice the fastest speed the servo can stop ({% katex inline %}\omega_c{% endkatex %}), servo plus stopper stop exactly at the end", then hit them at 2–4× (median over joints):
 
 | Impact speed | Slip clutch (constant force) | Linear spring | Quadratic spring (ligament shape) | Quadratic + damping (last stage's knee ligament) |
 |---|---|---|---|---|
@@ -125,9 +125,9 @@ Two things did not go as predicted:
 
 ### Hard ends are worst for joints that stop quickly
 
-The load on hitting a hard end was ≈ $2I\omega/t_c$ as predicted (median ratio 0.91; 98 % within ±30 % where the conditions hold). For the knee hitting at 5 rad/s:
+The load on hitting a hard end was ≈ {% katex inline %}2I\omega/t_c{% endkatex %} as predicted (median ratio 0.91; 98 % within ±30 % where the conditions hold). For the knee hitting at 5 rad/s:
 
-| End time constant $t_c$ | 20 ms (MuJoCo default) | 5 ms | 2 ms |
+| End time constant {% katex inline %}t_c{% endkatex %} | 20 ms (MuJoCo default) | 5 ms | 2 ms |
 |---|---|---|---|
 | Knee load | 225 N·m (0.9× limit) | 1570 N·m (6×) | 4100 N·m (16×) |
 
@@ -146,18 +146,18 @@ The load on hitting a hard end was ≈ $2I\omega/t_c$ as predicted (median ratio
 | Success (double-jointed knee) | 1.00 | 1.00 | 1.00 | 0.81 | 0 | 0 | 0 |
 | Trunk G (human knee) | 9.3 | 10.9 | 12.0 | 12.9 | 14.3 | 16.3 | 17.5 |
 
-$h_{50}$ was **0.38 m (human knee) and 0.41 m (double-jointed)**, far from the predicted 0.9–1.3 m (F144).
+{% katex inline %}h_{50}{% endkatex %} was **0.38 m (human knee) and 0.41 m (double-jointed)**, far from the predicted 0.9–1.3 m (F144).
 
 The cause was procedure. In the pre-run check I looked at one individual, saw it stay up after a 0.8 m drop, and predicted the boundary from that. With 16 individuals, all of them staggered at 0.5 m. The success rule also counted "CoM drifting more than 5 cm" as failure: **staggering counts as failing, even without a fall**. Lesson: never predict a boundary from one individual.
 
 On the other hand:
 
 - **No joint hit its range end** (even at 1.5 m the knee reached 124–128° of 140°). The failures were tilting and CoM drift.
-- Trunk G fitted $\sqrt{h}$ neatly (G = 7.6 + 9.4√h, R² 0.994). **Even a 5 cm drop gives 9 g**, because flat, hard soles connect stiffly all the way to the trunk and everything stops at once.
+- Trunk G fitted {% katex inline %}\sqrt{h}{% endkatex %} neatly (G = 7.6 + 9.4√h, R² 0.994). **Even a 5 cm drop gives 9 g**, because flat, hard soles connect stiffly all the way to the trunk and everything stops at once.
 
 ### One-leg landing: the toes act as a slip clutch
 
-Kuuga's one-leg toe landing had $h_{50}$ = 0.11–0.12 m (≤ 0.2 m as predicted) and failed by falling: knee and ankle never hit their ends. A **balance limit**.
+Kuuga's one-leg toe landing had {% katex inline %}h_{50}{% endkatex %} = 0.11–0.12 m (≤ 0.2 m as predicted) and failed by falling: knee and ankle never hit their ends. A **balance limit**.
 
 The interesting part was G. On one leg the toe servo saturates at 60 N·m from 5 cm up; at 0.2 m it stays pinned at its limit for 0.59 s, "giving way". Thanks to that, trunk G was **2.2–4.5 g**, less than a quarter of the two-foot case (9–19 g).
 

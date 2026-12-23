@@ -13,7 +13,7 @@ and these articles use them (Zenn keeps the Japanese originals). Make them again
 `python tools/make_en_figures.py` (redraws from the saved results in `data/`, no simulation is re-run;
 the label translations are in `tools/figure_text_en.py`, and the tool stops if a Japanese label has none).
 
-**Links between articles**: written as `DEVTO_URL_01` … `DEVTO_URL_15` (the article's number). Once an
+**Links between articles**: written as `DEVTO_URL_01` … `DEVTO_URL_17` (the article's number). Once an
 article is published on dev.to, replace its placeholder in every file, for example
 `sed -i 's#DEVTO_URL_02#https://dev.to/<user>/<slug>#g' docs/Dev_Comminuty/[01]*.md`.
 All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows the series navigation by itself.
@@ -35,6 +35,8 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 | `DEVTO_URL_13` | 13 tank braking and the waist | (not yet) |
 | `DEVTO_URL_14` | 14 Ryuki / Kiva poses and All Might landing (side story 16) | (not yet) |
 | `DEVTO_URL_15` | 15 pose from a photo or video | (not yet) |
+| `DEVTO_URL_16` | 16 space attitude by arms | (not yet) |
+| `DEVTO_URL_17` | 17 ROS 2 real time, to Maya | (not yet) |
 
 | # | English file | Japanese original (Zenn) | Status |
 |---|---|---|---|
@@ -53,6 +55,8 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 | 13 | [13_tank_brake_and_waist.md](13_tank_brake_and_waist.md) | `articles/ambac-13-tank-brake-waist.md` (steps 38–39, docs/37–38) | done (links TODO) |
 | 14 | [14_side_story_kick_prep_hero_landing.md](14_side_story_kick_prep_hero_landing.md) | `articles/ambac-14-bangai-kick-prep-hero-landing.md` (side story 16, docs/39) | done (links TODO) |
 | 15 | [15_pose_from_photo_video.md](15_pose_from_photo_video.md) | `articles/ambac-15-pose-from-photo-video.md` (pose app: photo / video → pose, F231–F241) | done (links TODO) |
+| 16 | [16_space_attitude_by_arms.md](16_space_attitude_by_arms.md) | (English first; Zenn later) steps 40–42, 44, 45, docs/41–43, 45, 46 | done (links TODO) |
+| 17 | [17_ros2_realtime_to_maya.md](17_ros2_realtime_to_maya.md) | (English first; Zenn later) steps 43, 46–48, docs/44, 47–49 | done (links TODO) |
 | — | (book, 14 chapters) | `books/ambac-cpu-simulation/` | not translated yet |
 
 ## Zenn の投稿順（2026-12-04）
@@ -105,3 +109,4 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 - 2026-12-06: Zenn 12 and English 12 (step 37, sharing out the braking, docs/36, F181–F193). New figure `sims/field37_figure.py` draws from data/field37 (Japanese + `_en`).
 - 2026-12-07: Zenn 13 and English 13 (steps 38–39, tank-type natural braking and the waist during braking, docs/37–38, F194–F206), one article for both steps. Figures `field38_tank_brake(_en).png` and `field39_tank_waist(_en).png` copied from `figures/` to `images/ambac/`.
 - 2026-12-12: Zenn 14 and English 14 (side story 16, docs/39: Ryuki's stance, Kiva's leg raise, All Might's landing boundary, F221–F230) and Zenn 15 and English 15 (pose from a photo / video in the pose-check app, F231–F241). Figures copied to `images/ambac/`; English versions made by `tools/make_en_figures_bangai16.py` (app screenshots: Japanese status bar cut, titles replaced; hero boundary redrawn). The photo/video figures are synthetic (no test photo is used, its terms are unknown).
+- 2026-12-23: English 16 and 17 written first (steps 40–48, F249–F272); the Zenn versions come later. 01 and 02 brought up to step 48; 06 now links to 08–12. Figures: `tools/make_en_figures_space.py`. All `$…$` / `$$…$$` formulas were changed to `{% katex %}` tags, the only formula syntax the dev.to [editor guide](https://dev.to/p/editor_guide) describes (not yet checked in a real dev.to preview). The guide also has an optional front-matter field `ai_disclosure_level` (not_disclosed, no_ai, some_ai, fully_autonomous); it is not set yet, the author decides.

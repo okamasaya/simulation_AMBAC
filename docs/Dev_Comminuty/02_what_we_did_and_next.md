@@ -5,7 +5,7 @@ published: false
 series: "AMBAC: Physical AI on a CPU"
 ---
 
-> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
+> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F272, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
 
 > Second article of the series. Motivation and big picture are in the [entry article](DEVTO_URL_01); derivations, detailed error analysis and the failure log are in the [book (Japanese)](https://github.com/okamasaya/simulation_AMBAC/tree/main/books/ambac-cpu-simulation). Code and numbers are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
@@ -21,29 +21,29 @@ Using AMBAC (changing attitude by the reaction of the limbs) as a test bed, this
 
 ## 1. The test bed: the basic equation of AMBAC
 
-For a planar multibody system with no external force, with body angle θ and joint angles $\bm q$, the total angular momentum can be written
+For a planar multibody system with no external force, with body angle θ and joint angles {% katex inline %}\bm q{% endkatex %}, the total angular momentum can be written
 
-$$
+{% katex %}
 L = A(\bm q)\,\dot\theta + \bm B(\bm q)\cdot\dot{\bm q}.
-$$
+{% endkatex %}
 
-Starting from rest, $L = 0$, so
+Starting from rest, {% katex inline %}L = 0{% endkatex %}, so
 
-$$
+{% katex %}
 \dot\theta = -\bm\Gamma(\bm q)\cdot\dot{\bm q},\qquad \bm\Gamma = \bm B / A
-$$
+{% endkatex %}
 
-is the basic equation of AMBAC. $\bm\Gamma$ is called the "mechanical connection" in geometric mechanics and has these properties:
+is the basic equation of AMBAC. {% katex inline %}\bm\Gamma{% endkatex %} is called the "mechanical connection" in geometric mechanics and has these properties:
 
 - **No time in it**: the rotation depends **only on the path** of the joints, not on speed. Slow or fast, the body turns by the same amount.
 - **Reversible with one joint**: bring the arm back, and the attitude comes back. Swinging one arm 180° and back turns the body by up to −16.04°, ending at 0°.
-- **Net rotation with a loop of two or more joints**: going once around a closed curve $C$ in joint space gives, by Stokes' theorem,
+- **Net rotation with a loop of two or more joints**: going once around a closed curve {% katex inline %}C{% endkatex %} in joint space gives, by Stokes' theorem,
 
-$$
+{% katex %}
 \Delta\theta = -\oint_C \bm\Gamma\cdot d\bm q = -\iint_S F\,dq_1\,dq_2
-$$
+{% endkatex %}
 
-($F$ is the curvature of the connection). This is a **geometric phase**; repeat it and you can turn to any angle. For a human-sized arm-and-leg model it is +2.98° per cycle, matching the Stokes value.
+({% katex inline %}F{% endkatex %} is the curvature of the connection). This is a **geometric phase**; repeat it and you can turn to any angle. For a human-sized arm-and-leg model it is +2.98° per cycle, matching the Stokes value.
 
 Back in Gundam language, the answer to "won't the body come back when the arm comes back?" is: **with one arm, yes; draw a loop with two or more limbs, and no.** Falling cats and astronauts do exactly this.
 
@@ -52,7 +52,7 @@ Back in Gundam language, the answer to "won't the body come back when the arm co
 
 ### The giant-robot wall: the square–cube law
 
-The rotation angle does not depend on scale, but **speed** does. For a machine scaled geometrically by s, the torque needed to swing the arm with the same angular acceleration grows as $s^5$, while the torque a geometrically scaled motor delivers grows as $s^3$. You can only swing more slowly by the missing amount, so AMBAC's speed falls as $1/s$. **An 18 m machine needs about 2 minutes to turn 90°**, and to be agile it would need about 170 times the torque of geometric scaling.
+The rotation angle does not depend on scale, but **speed** does. For a machine scaled geometrically by s, the torque needed to swing the arm with the same angular acceleration grows as {% katex inline %}s^5{% endkatex %}, while the torque a geometrically scaled motor delivers grows as {% katex inline %}s^3{% endkatex %}. You can only swing more slowly by the missing amount, so AMBAC's speed falls as {% katex inline %}1/s{% endkatex %}. **An 18 m machine needs about 2 minutes to turn 90°**, and to be agile it would need about 170 times the torque of geometric scaling.
 
 ### Restated in AI terms
 
@@ -62,7 +62,7 @@ AMBAC is a task in which "the effect of an action (joint velocity) appears only 
 
 ## 2. Problem 1: exploration and inductive bias
 
-**Setup**: On the human-sized arm–leg model ($L = 0$), only the reward "turn the body to the target angle" is given. No physics (connection, curvature, loops) is given. Three kinds of policies were trained with evolution strategies (ES):
+**Setup**: On the human-sized arm–leg model ({% katex inline %}L = 0{% endkatex %}), only the reward "turn the body to the target angle" is given. No physics (connection, curvature, loops) is given. Three kinds of policies were trained with evolution strategies (ES):
 
 - **plain**: observation (attitude error, joint angles) → MLP → joint velocities
 - **cpg**: plain plus a periodic signal in the observation
@@ -83,7 +83,7 @@ For comparison, a model-based controller (expert) runs the optimal circular loop
 
 **Result**: plain and cpg converged to the local optimum of swinging the limbs to the limit and stopping. tg found a solution within a few dozen iterations, learning a loop of +9.34° per cycle. That beats the hand-designed optimal circle (+6.70°) and reaches **98 %** of the theoretical upper bound within the joint limits (+9.57°). In the end it even learned to "stop at a phase with little wobble", and its final error was more than an order of magnitude smaller than the expert's.
 
-**Why does it fail without structure?** The effect of a single motion (the reversible nod $-\bm\Gamma\cdot\Delta\bm q$) is first order in amplitude, but the net rotation of a loop (curvature × enclosed area) is **second order** ($\propto A_1A_2$). Starting exploration from a near-still policy, the gradient toward enlarging the loop is almost zero, and the first-order effect, "swing to the limit", gets optimized first.
+**Why does it fail without structure?** The effect of a single motion (the reversible nod {% katex inline %}-\bm\Gamma\cdot\Delta\bm q{% endkatex %}) is first order in amplitude, but the net rotation of a loop (curvature × enclosed area) is **second order** ({% katex inline %}\propto A_1A_2{% endkatex %}). Starting exploration from a near-still policy, the gradient toward enlarging the loop is almost zero, and the first-order effect, "swing to the limit", gets optimized first.
 
 This is not a hyperparameter problem; it comes from the **physical structure of the task**. Adding a periodic signal to the observation (cpg) was not enough; what made the difference was giving the **shape** "draw a loop" as the structure of the policy.
 
@@ -125,7 +125,7 @@ From here on is stage 2, which I'm currently working on. Inside the PC I set up 
 
 ### Validating the simulator itself
 
-First, I compared stage 1's Python reference model with MuJoCo using the same joint motions: −16.0356° vs −16.0356° for the single-arm swing, +2.963° vs +2.970° for one arm–leg loop, and angular momentum conserved to about $10^{-6}$.
+First, I compared stage 1's Python reference model with MuJoCo using the same joint motions: −16.0356° vs −16.0356° for the single-arm swing, +2.963° vs +2.970° for one arm–leg loop, and angular momentum conserved to about {% katex inline %}10^{-6}{% endkatex %}.
 
 Game physics engines sometimes do not conserve angular momentum exactly because of damping added for stability, and a geometric phase of a few degrees per cycle can get buried. **Passing tests with known answers is itself a calibration of the simulator.** The plan is to make the future real machine the third layer and cross-check three layers: reference model, simulation field, real machine (the side story is the first step).
 
@@ -193,7 +193,7 @@ Isolating causes one by one showed that:
 
 - a bias of +1.3 to +1.8 % remains with all noise removed;
 - the bias is proportional to MuJoCo's time step (+5 to +7 % at 2 ms, +1.2 to +1.8 % at 0.5 ms, +0.2 to +0.3 % at 0.1 ms);
-- the machine assembled from the parts list uses the `implicitfast` integrator (first order), which breaks $L = 0$ slightly (deviation from the basic equation about 0.02 % of the angular velocity);
+- the machine assembled from the parts list uses the `implicitfast` integrator (first order), which breaks {% katex inline %}L = 0{% endkatex %} slightly (deviation from the basic equation about 0.02 % of the angular velocity);
 - the estimator absorbs this deviation along the **hard-to-estimate direction** (the overall scale of masses and inertia; arm, leg and inertia correlated above 0.99), turning it into a parameter bias two orders of magnitude larger.
 
 **With RK4 the noise-free error is below 0.08 % even at 0.5 ms.** The virtual robot — the simulator itself — was the source of the systematic error.
@@ -211,15 +211,15 @@ Isolating causes one by one showed that:
 
 ### Hard-to-estimate directions, and what to measure
 
-The basic equation $\dot\theta = -\bm\Gamma\cdot\dot{\bm q}$ contains only **ratios** of masses and inertia, so the attitude waveform alone cannot fix the overall scale. This is the same structure as the "identifiable parameter combinations" known from manipulator identification (Gautier–Khalil base parameters). **Absolute values need a weighing of the total mass, or force information.** That is a guideline that leads directly to what to measure on a real machine.
+The basic equation {% katex inline %}\dot\theta = -\bm\Gamma\cdot\dot{\bm q}{% endkatex %} contains only **ratios** of masses and inertia, so the attitude waveform alone cannot fix the overall scale. This is the same structure as the "identifiable parameter combinations" known from manipulator identification (Gautier–Khalil base parameters). **Absolute values need a weighing of the total mass, or force information.** That is a guideline that leads directly to what to measure on a real machine.
 
 ### Estimating with errors via kinematic fit
 
-Following the kinematic fit of particle physics, with encoder joint angles and gyro rates as measurements, I simultaneously fitted the sequence of true joint angles (about 5200 unknowns), the parameters and the gyro bias, under the constraint $L = 0$:
+Following the kinematic fit of particle physics, with encoder joint angles and gyro rates as measurements, I simultaneously fitted the sequence of true joint angles (about 5200 unknowns), the parameters and the gyro bias, under the constraint {% katex inline %}L = 0{% endkatex %}:
 
-$$
+{% katex %}
 \chi^2 = \sum \frac{\|\bm Q - \bm q_m\|^2}{\sigma_q^2} + \sum \frac{\left(\omega_m - b + \bm\Gamma(\bm Q;\bm p)\cdot\dot{\bm Q}\right)^2}{\sigma_\omega^2}
-$$
+{% endkatex %}
 
 ![Kinematic fit results](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/field04c_kinfit.png)
 *Kinematic fit: pull distributions, and σ shrinking with sequential updates*
@@ -275,15 +275,17 @@ Each was possible because there was a test bed with known answers. If large-scal
 
 ### What came next (December 2026)
 
-After what this article covers (up to step 17), the simulation field went on to step 37. For the lower body I tried walking, recovering from pushes, squatting and landing, adding servo lag, the ankle and toes, the knee's structure and ligament-like stoppers one by one. In side stories I also computed the triple axel and "superhuman" moves from fiction.
+After what this article covers (up to step 17), the simulation field went on to step 48. For the lower body I tried walking, recovering from pushes, squatting and landing, adding servo lag, the ankle and toes, the knee's structure and ligament-like stoppers one by one. In side stories I also computed the triple axel and "superhuman" moves from fiction.
 
 The common finding is that **in a world with inertia, stopping sets the limit**. The angle a joint overshoots before it stops is set mostly by "angular velocity × delay" and by the torque limit for stopping, and at ordinary speeds the delay mattered more. The keys are passive structures that stop without delay (ligament-like stoppers) and deciding which body part absorbs the load. The details are in ["Robots Are Defined by How They Stop"](DEVTO_URL_06).
 
 Step 37 looked at how to share out the braking when an arm holding a weapon (the right arm and saber from side story 10) has to stop. Braking the shoulder at full strength whips the elbow, which is not moving by itself, past its range. Sharing the braking torque over all joints at once with the mass matrix cut this sharply (elbow overshoots 86 → 18–34). To predict which joint ends up absorbing the load, running the physics engine inside the prediction mattered less than putting in what we already know: the stoppers and the motion during the delay (agreement 0.89–0.97 with the same model, 0.75–0.76 with a nominal model whose body values are off). The rest of the gap is the body values themselves, which is the job of the real-time calibrator in section 8.
 
+Steps 38–39 looked at a tracked robot that brakes with an upper body on top ([#13](DEVTO_URL_13)). Steps 40–48 went back to space: given a target orientation, a floating robot finds the arm motions that reach it ([#16](DEVTO_URL_16)), first with the simulation paused for planning and then in real time as a ROS 2 node, with the motion exported as Maya keyframes ([#17](DEVTO_URL_17)). The import has not been tried in a real copy of Maya yet.
+
 ## 8. What's next
 
-1. **Packaging**: cut an engine-independent core out (joint limits, sharing out the braking, the calibrator) and make it usable together with my own AutoML package UC-AutoMaiL (0.4.1a3 on PyPI). The Python reference implementation, a draft spec, golden vectors to compare languages, and the MuJoCo interface are done. Next, the C++ core becomes a MuJoCo plugin, then a ROS2 node and Unity follow. Bit-exact agreement across languages and operating systems is postponed (the last digit of sin and cos differed between operating systems); answers are compared within a tolerance. ROS2 is on hold because my PC is not powerful enough; it waits until I have the hardware.
+1. **Packaging**: cut an engine-independent core out (joint limits, sharing out the braking, the calibrator) and make it usable together with my own AutoML package UC-AutoMaiL (0.4.1a3 on PyPI). The Python reference implementation, a draft spec, golden vectors to compare languages, and the MuJoCo interface are done. Next, the C++ core becomes a MuJoCo plugin, and Unity follows later. Bit-exact agreement across languages and operating systems is postponed (the last digit of sin and cos differed between operating systems); answers are compared within a tolerance. ROS 2 was on hold because I thought my PC was not powerful enough, but it runs natively on Windows, and a first node (the attitude controller) works.
 2. **A real-time calibrator**: run the kinematic fit of section 5 sequentially, in real time. It corrects the body's parameters from sensor readings, keeps statistical, numerical and systematic errors separate, and when measured values drift or the load gets high, decides which body part absorbs it. UC-AutoMaiL's EKF takes about 54 μs per step, fast enough for 1 kHz control. To predict transitions between states (such as gait phases), I will try the Markov chain added in 0.4.1a3.
 3. **Side story: start the third-layer cross-check with a real rigid body and iPhone IMUs.** With a 1 m aluminum angle, two iPhone SE (3rd gen.) and phyphox, obtain the moment of inertia from the pendulum period and compare the angular velocity and centripetal acceleration during rotation with the simulator's predictions.
 4. **Hybrid of learning and optimal control**: optimal control plans, the learned policy corrects at run time. Bound the learned policy with the limits found in simulation, and let robots with individual differences adapt a reference motion to themselves.

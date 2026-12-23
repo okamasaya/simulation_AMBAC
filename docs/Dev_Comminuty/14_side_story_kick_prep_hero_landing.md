@@ -223,9 +223,9 @@ The cause was the model: side story 15's "crushable plates" sink **separately** 
 
 Stopping at constant deceleration, the mean force is
 
-$$
+{% katex %}
 F = m\left(g + \frac{v^2}{2d}\right),\qquad v^2 = 2gh
-$$
+{% endkatex %}
 
 Each contact i takes F × its share (three-point: feet 0.55, knee 0.25, fist 0.20, from side story 15), which must not exceed its tolerance (ankle 8, kneecap 6, wrist 2.5 kN) × (height ratio)² × k. That gives k against d.
 

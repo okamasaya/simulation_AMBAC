@@ -5,7 +5,7 @@ published: false
 series: "AMBAC: Physical AI on a CPU"
 ---
 
-> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
+> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F272, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
 
 > This is the entry point (overview) of a series. The results are in the [next article](DEVTO_URL_02), and the math, error analysis and failure log are in the [book (Japanese)](https://github.com/okamasaya/simulation_AMBAC/tree/main/books/ambac-cpu-simulation). All code and numbers are public on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
@@ -22,7 +22,7 @@ Three findings:
 
 Cheap simulation is no substitute for a real machine. But it is **a tool for deciding what to bring to the real machine** (which structure to give the learner, how to split work between learning and control, which calibration values to measure). That is the claim of this series.
 Since then the series has spread to the lower body (walking, squatting, landing) and to "superhuman" moves from figure skating and fiction. The common answer that emerged is that **in a world with inertia, stopping is the key**. What set the limits was not the force to move fast, but a way to stop without delay (passive structures like ligaments) and the choice of which body part absorbs the load.
-The next goal is to turn these calculations into **a package that plugs into a physics engine**. It will be built first as a MuJoCo plugin, carrying a **real-time calibrator** combined with my own AutoML package, UC-AutoMaiL. ROS2 and Unity are goals beyond that.
+The next goal is to turn these calculations into **a package that plugs into a physics engine**. It will be built first as a MuJoCo plugin, carrying a **real-time calibrator** combined with my own AutoML package, UC-AutoMaiL. A first ROS 2 node already runs; Unity is a goal beyond that.
 
 ![Turning by looping an arm and a leg in space](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/01_space_loop.gif)
 *Space test field: looping an arm and a leg turns the body little by little, though nothing pushes it from outside (rendered with MuJoCo)*
@@ -148,18 +148,20 @@ However, the integrator's systematic error did not show up in χ². **A good fit
 ## Where things stand (December 2026)
 
 - **Stage 1 (shapes and meaning) is complete**, written up as technical reports of 87 and 159 pages (Japanese).
-- **Stage 2 (simulation field) has reached step 37.** Steps 1–17 cover space and the upper body; from step 18 on it is the lower body (walking, recovering from pushes, MPC with servo lag, a figure-style articulated ankle and toes, squats, a double-jointed knee, ligament-like stoppers, and what happens beyond the joint limits). Step 37 looks at how to share out the braking when an arm holding a weapon has to stop: which joints stop it and which ones absorb the rest.
-- **Side stories 01–15**: arms in a triple axel, inertia in fiction (a lifting turn from *Future GPX Cyber Formula*, a monorail landing from *D-LIVE!!*), Kamen Rider Agito's two weapons, a robot hammer throw past 85 m, Gundam 00's Trans-Am, Layzner's V-MAX, and the superhero landing.
-- The detailed technical report (Japanese) is now 45 pages, and the log of what did not work has grown to F1–F193. Letter papers for AI researchers (Japanese, about 5 pages each) cover three themes: the main study, the triple axel, and how to stop.
+- **Stage 2 (simulation field) has reached step 48.** Steps 1–17 cover space and the upper body; from step 18 on it is the lower body (walking, recovering from pushes, MPC with servo lag, a figure-style articulated ankle and toes, squats, a double-jointed knee, ligament-like stoppers, and what happens beyond the joint limits). Step 37 looks at how to share out the braking when an arm holding a weapon has to stop: which joints stop it and which ones absorb the rest.
+- **Steps 38–39** moved to a tracked robot with an upper body: how it stops naturally, and what the waist does while braking ([#13](DEVTO_URL_13)).
+- **Steps 40–48 went back to space and to AMBAC itself.** Given a target orientation, a floating robot now finds the arm motions that reach it (24 of 24 random targets, within 0.5°) and holds it even with leftover rotation ([#16](DEVTO_URL_16)). The same controller runs in real time as a ROS 2 node, and the motion can be exported as Maya keyframes ([#17](DEVTO_URL_17)). The import has not been tried in a real copy of Maya yet.
+- **Side stories 01–16**: arms in a triple axel, inertia in fiction (a lifting turn from *Future GPX Cyber Formula*, a monorail landing from *D-LIVE!!*), Kamen Rider Agito's two weapons, a robot hammer throw past 85 m, Gundam 00's Trans-Am, Layzner's V-MAX, the superhero landing, and pose checks for Kamen Rider stances. The pose-check app can also copy a pose from a photo or a video ([#15](DEVTO_URL_15)).
+- The detailed technical report (Japanese) is now 45 pages, and the log of what did not work has grown to F1–F272. The report itself still stops before the ROS 2 work. Letter papers for AI researchers (Japanese, about 5 pages each) cover three themes: the main study, the triple axel, and how to stop.
 - My own AutoML package **UC-AutoMaiL** (0.4.1a3 on PyPI) is used for estimation (EKF/UKF) and search (simulated annealing). I re-ran every result that uses it on the latest version: no conclusion changed, only how one speed figure in step 30 is read.
-- **Packaging has started.** An engine-independent core (joint limits, sharing out the braking, look-ahead) now exists as a Python reference implementation, with an agreed interface to physics engines and MuJoCo plugged in. A draft spec (units, rejected inputs) and golden vectors check that other languages give the same answers: a C++ core matches them within tolerance on Windows, macOS and Linux. Using it from an animation tool (Maya) is also being considered; its licence terms are still being checked.
+- **Packaging has started.** An engine-independent core (joint limits, sharing out the braking, look-ahead) now exists as a Python reference implementation, with an agreed interface to physics engines and MuJoCo plugged in. A draft spec (units, rejected inputs) and golden vectors check that other languages give the same answers: a C++ core matches them within tolerance on Windows, macOS and Linux. A Python plug-in for the animation tool Maya is in beta and waiting for its first run in real Maya.
 - **Nothing has been compared with reality yet.** Many numbers rely on assumed part values.
 
 ## What's next
 
 - **More packaging**: move the braking allocation and look-ahead into the C++ core and ship it as a **MuJoCo plugin**, usable together with UC-AutoMaiL.
 - **A real-time calibrator**: a component that keeps correcting the body's parameters from sensor readings. It moves the sequential, kinematic-fit-style calibration I have been testing to real time, and when measured values drift or the load gets high, it decides which body part absorbs it. UC-AutoMaiL 0.4.1a3's EKF takes about 54 μs per step, fast enough for 1 kHz control.
-- **ROS2 and Unity (future goal)**: I'd like to make it usable as a ROS2 node and from Unity. ROS2 is on hold because my PC is not powerful enough; it waits until I have the hardware.
+- **ROS 2 and Unity**: ROS 2 was on hold because I thought my PC was not powerful enough. It turned out to run natively on Windows, and the attitude controller from step 40 on is the first node ([#17](DEVTO_URL_17)). Unity is still a future goal.
 - **Side story: test the home-made simulator with a real rigid body and IMUs.** Attach two iPhone SE (3rd gen.) to a 1 m aluminum angle (20 × 20 × 2.0 mm, about 204 g) and record with phyphox. This is the first step toward checking whether the simulator matches reality.
 
 ---
@@ -175,6 +177,12 @@ However, the integrator's systematic error did not show up in χ². **A good fit
 | Side story: arms in a triple axel | [#5 Triple axel with arms overhead](DEVTO_URL_05) |
 | The lower body and "how to stop" | [#6 Robots are defined by how they stop](DEVTO_URL_06) |
 | Side story: lifting turn and monorail landing | [#7 Stop, catch, don't rotate](DEVTO_URL_07) |
+| How far can a joint go past its limit | [#8 Beyond the limits](DEVTO_URL_08) |
+| Side stories: hammer throw, Trans-Am and V-MAX, superhero landing | [#9](DEVTO_URL_09), [#10](DEVTO_URL_10), [#11](DEVTO_URL_11), [#14](DEVTO_URL_14) |
+| Sharing out the braking, tracked robots | [#12](DEVTO_URL_12), [#13](DEVTO_URL_13) |
+| Copying a pose from a photo or video | [#15](DEVTO_URL_15) |
+| Pointing a floating robot with its arms only | [#16](DEVTO_URL_16) |
+| ROS 2 in real time, and on to Maya | [#17](DEVTO_URL_17) |
 | Code, numbers, technical reports | [GitHub: okamasaya/simulation_AMBAC](https://github.com/okamasaya/simulation_AMBAC) |
 
 Science-fiction settings that fans have seriously examined are a treasure trove of testable hypotheses. Everything is public, so if you find a mistake, please tell me.
