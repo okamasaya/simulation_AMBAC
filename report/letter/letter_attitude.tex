@@ -1,0 +1,234 @@
+% レター（学術論文版）：腕だけで宇宙の機体の向きを変え、保つ（段階 40〜48）
+% 技術報告書 第 2 段階（../main_stage2.tex）と full paper 第 12 版、docs/41〜49 を元に、短い論文の形にまとめた版。
+% ビルド: report/letter/ で latexmk -lualatex letter_attitude.tex
+\documentclass[paper=a4paper,fontsize=10pt,twocolumn,column_gap=2zw,line_length=24zw,number_of_lines=46,head_space=20mm]{jlreq}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx,xcolor}
+\usepackage{booktabs,array}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\graphicspath{{./}{../../figures/}}
+\newcommand{\repo}{https://github.com/okamasaya/simulation_AMBAC}
+\DeclareMathOperator{\Exp}{Exp}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}\setlength{\belowcaptionskip}{3pt}
+\renewcommand{\arraystretch}{1.08}
+\renewcommand{\topfraction}{0.9}\renewcommand{\dbltopfraction}{0.9}\renewcommand{\textfraction}{0.07}
+
+\title{\textbf{腕だけで、宇宙の機体を好きな向きに向けて保つ}\\[0.3em]
+\large --- 1 周ずつ選ぶ計画、道筋の制限、ROS 2 での実時間の動作 ---}
+\author{simulation\_AMBAC プロジェクト}
+\date{2026 年 12 月}
+
+\begin{document}
+\twocolumn[
+\begin{@twocolumnfalse}
+\maketitle
+\vspace{-1.5em}
+\begin{center}\begin{minipage}{0.9\textwidth}\small
+\textbf{概要}\quad
+宇宙に浮いた機体は、腕を輪のように動かして元へ戻すと、角運動量が 0 のままでも胴体の向きが少し変わる（AMBAC）。
+本稿は、この性質だけで\textbf{与えられた目標の向きへ届かせ、保つ}制御を、CPU だけの物理シミュレーション（MuJoCo）で作り、限界を調べた結果をまとめる。機体は胴体 60~kg、4~kg・0.7~m の腕 2 本である。
+(1) 測っては腕の 1 周を選ぶことを繰り返す計画で、28〜179°離れた 24 通りの目標すべてに 0.5°以内で届いた。2 周先まで読み、両腕を同時に使うと、時間の中央値は 65~s から 34~s になった。
+(2) その途中で、胴体はまっすぐ回る道筋から最大 65°外れる。1 周ごとの振れを抑えても外れは積み重なり、\textbf{道筋そのものに上限を付けて}初めて 5°に収まった（中央値 55~s）。同じ制限の下で腕の動かし方を最適化すると 46~s に縮んだ。
+(3) 始めの回転が 0.5°/s 残っていても、目標から 3.5°以内に保てた。周の途中を測らない評価では、同じ制御のずれ 7.68°が 1.02°に見えていた。
+(4) ROS 2 のノードにして、計画の間も時刻を止めずに動かした。計画は最大 0.71~s になり、雑音・遅れ・質量の誤差を同時に入れても 12 通りすべてに届いた。1 周の経路を 1 通で送ると、0.4~s の通信の途切れを入れても動きの形が崩れなかった。
+結果はすべてシミュレーションの値で、実機とは照合していない。うまくいかなかった 24 件（F249〜F272）も原因とともに記録した。原因が分かっていないものが 2 件残る。
+\end{minipage}\end{center}
+\vspace{1em}
+\end{@twocolumnfalse}
+]
+
+\section{はじめに}
+
+落下する猫は、外から力を受けずに体の向きを変えて着地する \cite{kane1969,montgomery1993}。
+同じ原理で、宇宙ロボットの腕の動きから胴体の向きを変える計画も研究されてきた \cite{nakamura1991}。
+本プロジェクトは、手足の反作用で姿勢を変える AMBAC（Active Mass Balance Auto Control）を「答えの分かっている試験台」として、安価なシミュレーションがフィジカル AI の何を助けるかを調べてきた \cite{fullpaper}。これまでは、決めた動きをさせて胴体がどこを向くかを見ていた。
+
+本稿の問いは逆である。\textbf{目標の向きを先に与え、噴射もリアクションホイールも使わず、腕だけでそこへ届き、保てるか。それは実時間で動くか}。
+貢献は次の 3 点である。
+(i) 1 周ずつ選ぶ単純な計画に、道筋からの外れの上限を入れる方法と、その代償の時間を示す。
+(ii) 評価の仕方（周の途中を測るか、計画の時間を含めるか）で結論がどう変わるかを、数値で示す。
+(iii) うまくいかなかった試みと、未解決の問題を、原因が分かったかどうかを分けて記録する。
+式の導出、設定値、失敗の全体は技術報告書 \cite{technote} にある。
+
+\section{方法}
+
+\subsection{機体と式}
+腕は左右 1 本ずつで、肩に旋回と俯仰の 2 軸を持つ。関節の速さの上限は 3~rad/s である。
+全角運動量が 0 のとき、胴体の角速度 $\bm\omega$（機体座標）は関節の速さで決まる。
+\begin{equation}
+H_b(\bm q)\,\bm\omega+H_j(\bm q)\,\dot{\bm q}=\bm0
+\ \Rightarrow\ 
+\bm\omega=-H_b^{-1}H_j\,\dot{\bm q}
+\label{eq:am}
+\end{equation}
+この式に時間は入らない。回転は\textbf{経路の形だけ}で決まり、往復すれば 0 に戻り、閉じた輪を描くと残る。この機体では 1 周で最大約 15°である。
+シミュレーションは MuJoCo \cite{todorov2012} の RK4、刻み 0.5~ms で行い、角運動量が 0.02~N$\cdot$m$\cdot$s を超えて変わったら失敗とした。
+
+\subsection{1 周ずつ選ぶ計画}
+制御は「向きを測る → 腕の 1 周を候補の表から選ぶ → 動かす → 0.3~s 待つ」の繰り返しで、残りが 0.5°を切れば届いたとする。
+候補は、腕の向きで円錐を描く動き（腕 1 本ずつと両腕の組、計 5,572 個）である。
+候補 $i$ の時間を $t_i$、その後に残る角度を $r_i$、続けて $j$ を行った後に残る角度を $r_{ij}$ とし、届くまでの時間の見積もり
+\begin{equation}
+J_i=t_i+p_i+\min\!\left(\frac{r_i}{v},\ \min_j\!\left[\frac{r_{ij}}{v}+t_j+p_j\right]\right)
+\label{eq:score}
+\end{equation}
+が最小のものを選ぶ。$v$ は、\textbf{今の向きに 1 周で実際に出せる速さ}とする。$p_i$ は次の制限への罰である。
+
+\subsection{道筋の制限}
+始めの向きから見た今の向きの四元数を $(w,\bm v)$、始めから目標へまっすぐ回る軸を $\bm n$ とすると、その道筋からの外れは
+\begin{equation}
+\mathrm{off}=2\arccos\sqrt{w^2+(\bm v\cdot\bm n)^2}
+\label{eq:off}
+\end{equation}
+である。1 周の途中の 25 点で外れを予測し、上限を超えた分に大きな罰 $p_i$ を付ける。
+
+\subsection{腕の動かし方の最適化}
+円錐の代わりに、関節の角度を 2 次までの三角級数で表し、26 の向きそれぞれで胴体を最も速く回す係数を探した。このとき、途中の向きの制限も同時に守らせた。
+
+\subsection{向きを保つ}
+始めに回っていた分の角運動量は、外力なしには消せない。腕を止めれば胴体は流れるので、流れを打ち消す周回を続ける。
+流れの角速度 $\bm w$ を含めて途中の向きを予測し、途中のずれの最大 $\hat e_i$ と終わりのずれ $e_i$ から
+\begin{equation}
+J_i=e_i+10\,\max(\hat e_i-3.5\text{°},\,0)
+\label{eq:keep}
+\end{equation}
+が最小の周を選ぶ。途中は上限で抑え、終わりを目標に近づける。
+
+\subsection{試験と判定}
+目標は乱数で選んだ同じ 24 通り（保つ試験と実時間の試験は 12 通り）を使い、方法どうしを目標ごとの比で比べた。
+道筋の制限の試験からは、合格の線を本計算の前にスクリプトへ書いた。外れた線も結果として報告する。
+
+\section{結果}
+
+\subsection{届く時間と、道筋からの外れ}
+
+\begin{table}[t]\centering\footnotesize
+\caption{同じ 24 通りの目標での比較（始めの回転なし、計画の間は時刻を止める）。外れは最大値}\label{tab:plan}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lccc@{}}\toprule
+計画 & 届いた & 中央・最大 [s] & 外れ [°] \\\midrule
+誤差を一番減らす 1 周 & 24/24 & 65・83 & 67.5 \\
+2 周先＋両腕 & 24/24 & \textbf{34・41} & 64.9 \\
+同、1 周の振れ 5°まで & 24/24 & 58・74 & 53.4 \\
+道筋 10°まで & 24/24 & 39・54 & 10.4 \\
+\textbf{道筋 5°まで} & 24/24 & 55・86 & \textbf{5.1} \\
+道筋 3°まで & 21/24 & 102・170 & 3.2 \\\midrule
+道筋 5°、最適化した形 & 24/24 & \textbf{46・57} & 5.1 \\
+同、肘あり & 24/24 & 41・65 & 5.1 \\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]\centering
+\includegraphics[width=0.92\textwidth]{field/field42_attitude_corridor.png}
+\caption{途中の向きの制限と時間。(a) 道筋に上限を付けると外れは収まり、時間は延びる。(b) 1 周の振れだけの制限では、大きく回す目標ほど道筋から外れる。段階 40 は表~\ref{tab:plan} の 1 行目、段階 41 は 2・3 行目の計画。}\label{fig:corridor}
+\end{figure*}
+
+どの目標にも届くが、速い計画ほど途中で大きく寄り道する（表~\ref{tab:plan}、図~\ref{fig:corridor}）。
+1 周の中の振れを 5°に抑えても、外れは最大 53°だった。\textbf{小さな振れでも、横へのずれは周ごとに積み重なる}。式~\eqref{eq:off} の外れに直接上限を付けると、5°の線に対して最大 5.1°に収まった。3°では候補が足りず、3 通りが届かない。
+
+腕 1 本でも 24 通りすべてに届いた（中央 54~s、最大 106~s）。ただし、先を読まずに時間だけで選ぶと 21/24 に減る。先読み（式~\eqref{eq:score}）は、行き詰まりを避けるためにも効いている。
+
+\subsection{制限と同じ条件で最適化する}
+道筋 5°で使ったときの時間は、円錐だけの場合に対する目標ごとの比の中央値で、制限なしで最適化した形を足すと 0.96、1 周の振れを 5°に抑えて最適化した形も足すと 0.88、\textbf{目標の軸からの外れを 4°に抑えて最適化した両腕の組}まで足すと 0.83 になった。
+制限なしで見つけた速い形は、制限の下ではあまり選ばれない。使うときの制限を、最適化にもそのまま入れることが効いた。
+ひし形や楕円など、手で選んだ形は、どの向きでも円錐に勝てなかった（F259）。
+
+\subsection{保つ：周の途中を測る}
+
+\begin{table}[t]\centering\footnotesize
+\caption{始めの回転 0.5°/s で、届いた後 60~s 保ったときのずれ（12 通り）}\label{tab:hold}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}\toprule
+保ち方 & 最大 [°] & 1°以内 & 周の数 \\\midrule
+届くまでと同じ計画 & 7.68 & 69\% & 56 \\
+\textbf{途中を見て保つ（式~\ref{eq:keep}）} & \textbf{3.46} & \textbf{72\%} & \textbf{34} \\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]\centering
+\includegraphics[width=0.68\textwidth]{field/field44_attitude_hold.png}
+\caption{届いた後 60~s の、目標からのずれ（目標の 1 つ）。青が届くまでと同じ計画、橙が途中を見て保つ方法。山の 1 つが腕の 1 周にあたる。}\label{fig:hold}
+\end{figure*}
+
+届くまでと同じ計画で保つと、周と周の間だけで測ったずれは最大 1.02°だった。0.05~s ごとに測り直すと、周の途中で \textbf{7.68°}振れていた（F258）。途中を予測に入れると 3.46°になった（表~\ref{tab:hold}、図~\ref{fig:hold}）。
+残るずれは、ほぼ上限の 3.5°で決まる。止まっているのではなく、大きさの決まった揺れである。
+
+\subsection{実時間で動かす}
+制御とシミュレーターを ROS 2 \cite{macenski2022} の別々のノードにし、計画の間も時刻を進めた。
+(a) 今の周を動かしている間に、予測した終わりの向きから次の周を計画する。(b) 最後の 1 周の微調整を、傾きを使わない Nelder--Mead 法からガウス・ニュートン法に替える。合わせたいのは残りの回転の 3 成分だけなので、傾きを使う方法がよく合い、(b) で計画の最大は 5.2~s から 0.71~s になった。
+計画の時間を含む 12 通りの中央値は 49.7~s（最大 56.7~s）である。
+
+\begin{table}[t]\centering\footnotesize
+\caption{条件を悪くした試験（0.5°/s、各 12 通り）。すべて届いた。雑音は向き 0.2°とジャイロ 0.02°/s、遅れは 50~ms、質量は制御の知らない胴体 $-20$\%。1°以内とやり直し（計画を捨てた回数）は中央値}\label{tab:robust}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}\toprule
+条件 & ずれの最大 [°] & 1°以内 & やり直し \\\midrule
+質量 & 3.89 & 77\% & 1 \\
+遅れ & 3.64 & 75\% & 1 \\
+雑音、ならさない & 4.05 & 56\% & 22 \\
+雑音、ならす & 3.74 & 73\% & 1 \\
+3 つとも、ならす & 4.03 & 76\% & 1 \\\bottomrule
+\end{tabular}
+\end{table}
+
+雑音を入れると、1°以内の時間が 56\% に下がり、先に決めた線 60\% を外れた（F270）。動きが悪くなったのではなく、予測と測定の差が雑音で広がり、用意した計画を捨てていた。ジャイロで進めた向きに測定との差の 1 割だけを足す相補フィルターで 73\% に戻った（表~\ref{tab:robust}）。
+
+\subsection{形は、まとめて送る}
+始めは、関節の角度を 10~ms ごとに送っていた。ふつう 5 周・約 20~s のヨー 90°が、1 回だけ 22 周・66.9~s かかった（F267）。
+計算の中で指令を間引くと、0.3〜0.4~s ごとにしか届かない場合の減り方が、この回とよく似ていた。腕が輪の角を近道し、囲む面積が減って、胴体の回転が小さくなる。
+1 周の経路を 1 通で送り、受けた側が自分の時計でたどる方式に替えると、0.4~s ごとにしか受け取れなくても 5 周・22.1〜22.5~s で届いた（3 回とも。前の方式は 2 回とも 60~s で届かない）。
+式~\eqref{eq:am} のとおり回転は経路の形で決まるので、\textbf{形を通信の途切れから守る}ことが本質だった。
+
+動きは、機体の形とともに 1 つのファイルへ記録し、アニメーションソフト Maya のキーフレームにできるようにした。本物の Maya ではまだ動かしておらず、代わりの部品での確認にとどまる。
+
+\section{誤差と限界}
+\textbf{計算}：円錐 1 周の回転は、別に作った式と 0.0004°以内で合った。1 周の予測の誤差は中央値 0.32°で、ほぼすべて関節のサーボの遅れである。これを補正しても届く時間は変わらなかった（F264）。毎周測り直すためである。
+\textbf{ばらつき}：両腕の候補を選ぶ乱数を変えると、目標ごとの時間は最大 1.39 倍変わった。表の数\% の差は区別できない。
+\textbf{試していないこと}：実機との照合、ジャイロの一定の偏り、関節の摩擦と柔らかさ、0.5°/s より速い回転、消費する電力。最短の時間であることも示していない。
+
+\section{うまくいかなかったこと}
+
+\begin{table}[t]\centering\footnotesize
+\caption{結論に関わる主な失敗（全 24 件は \cite{technote}）}\label{tab:fail}
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}cp{0.37\linewidth}p{0.49\linewidth}@{}}\toprule
+\# & 起きたこと & 原因・対応 \\\midrule
+F249 & 計算が壊れたのに、値は有限のまま & サーボが硬すぎた。NaN でなく角運動量を見張る \\
+F252 & 計画がほとんど動かない周を選ぶ & 残りの時間の見積もりが楽観的。出せる速さで見積もる \\
+F253 & 道筋の制限で、また動かない & 先読みの 2 周目に制限がなかった。全部の段に入れる \\
+F257 & 保つずれが周ごとに増える & 途中のずれだけを小さくした。式~\eqref{eq:keep} へ \\
+F258 & ずれを小さく報告した & 周の間だけで測った。途中も測る \\
+F268 & 18\% 速い動きが、実時間で 7\% に & 計画の時間を比べていなかった \\
+F267 & 5 周が 1 回だけ 22 周に & \textbf{原因は未確定}。経路をまとめて送り、弱点は除いた \\
+F269 & ノードが 1 回だけ動き出さない & \textbf{原因は未確定}。45~s で失敗と出す \\\bottomrule
+\end{tabular}
+\end{table}
+
+主なものを表~\ref{tab:fail} に示す。
+F252 と F253 は同じ間違いである。\textbf{先の見積もりが楽観的だと、計画はいつも「待つ方が得」と判断する}。
+F267 は目標には届いていたので、成否だけの判定なら見逃していた。再現の試み 21 回で途切れは最大 0.18~s にとどまり、本当に途切れたのかも分かっていない。
+
+\section{結論と今後}
+腕だけでも、宇宙の機体を任意の向きへ 0.5°以内で届かせ、0.5°/s の回転が残っていても約 3.5°以内（雑音・遅れ・質量の誤差を入れても約 4°以内）に保てることを、シミュレーションで示した。
+道筋の外れ・腕の動かし方・通信のどれでも、効いたのは\textbf{本当に守りたい量を、そのまま制限や送る単位にする}ことだった。1 周の振れではなく道筋の外れを、角度の 1 点ではなく輪の形を守る。
+
+次は、ジャイロの偏りも推定するカルマンフィルタ（自作の UC\_AutoMaiL \cite{ucautomail} を試しながら使っている）、本物の Maya での確認、未確定の 2 件の切り分けに進む。
+
+\vspace{0.5em}\noindent{\small\raggedright
+\textbf{再現}：すべてリポジトリ\footnote{\url{\repo}} にある。\texttt{src/ambac/field/attitude*.py}、\texttt{ros2\_ws/}。記録は \texttt{docs/41}〜\texttt{docs/49}、ROS 2 の入れ方は \texttt{docs/ROS2\_SETUP.md}。\par}
+
+\begin{thebibliography}{99}\footnotesize\raggedright\setlength{\itemsep}{0pt}
+\bibitem{fullpaper} simulation\_AMBAC プロジェクト, 「安価なシミュレーションと校正値はフィジカル AI の何を助けるか（詳細版）」, 第 12 版, 2026（\texttt{report/fullpaper/AMBAC\_fullpaper\_v12.tex}）.
+\bibitem{technote} simulation\_AMBAC プロジェクト, 技術報告書 第 2 段階（段階 40〜48）, 2026（\texttt{report/main\_stage2.pdf}）.
+\bibitem{kane1969} T.~R.~Kane, M.~P.~Scher, ``A dynamical explanation of the falling cat phenomenon,'' \textit{Int. J. Solids and Structures}, 5(7), 663--670, 1969.
+\bibitem{montgomery1993} R.~Montgomery, ``Gauge theory of the falling cat,'' in \textit{Dynamics and Control of Mechanical Systems}, Fields Inst. Commun. 1, AMS, 1993.
+\bibitem{nakamura1991} Y.~Nakamura, R.~Mukherjee, ``Nonholonomic path planning of space robots via a bidirectional approach,'' \textit{IEEE Trans. Robotics and Automation}, 7(4), 500--514, 1991.
+\bibitem{todorov2012} E.~Todorov, T.~Erez, Y.~Tassa, ``MuJoCo: A physics engine for model-based control,'' \textit{IROS}, 2012.
+\bibitem{macenski2022} S.~Macenski et al., ``Robot Operating System 2: Design, architecture, and uses in the wild,'' \textit{Science Robotics}, 7(66), eabm6074, 2022.
+\bibitem{ucautomail} okamasaya, ``UC\_AutoMaiL,'' 2026. \url{https://pypi.org/project/uc-automail/}
+\end{thebibliography}
+
+\end{document}
