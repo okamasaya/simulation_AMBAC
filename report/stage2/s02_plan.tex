@@ -1,0 +1,134 @@
+\chapter{1 周ずつ選ぶ計画}\label{ch:plan}
+
+\section{全体の流れ}
+
+制御は「測る → 腕の 1 周を選ぶ → 動かす → 0.3~s 待つ」の繰り返しである。1 周ごとに向きを測り直すので、予測が外れても次の周で直る。流れをアルゴリズム~\ref{alg:slew} に示す。
+
+\begin{algorithm}[htbp]
+\caption{目標の向きへ回す（\texttt{attitude.slew}）}\label{alg:slew}
+\begin{algorithmic}[1]
+\Require 目標 $R_t$、合格の線 $\varepsilon=0.5$°、周の上限
+\State 道筋を決める：始めの向き $R_0$ と回転軸 $\bm n$（第~\ref{sec:corridor}~節）
+\Loop
+  \State 向き $R$ を測り、$\bm e=\Log(R^{-1}R_t)$ を求める
+  \If{$\|\bm e\|<\varepsilon$} \State 終わる（届いた） \EndIf
+  \State 胴体の角速度 $\bm w$ を測る（0.02°/s 以下なら 0 とみなす）
+  \State 候補の表から 1 周を選ぶ（第~\ref{sec:score}〜\ref{sec:refine}~節）
+  \State 経路を式~\eqref{eq:time} の時間でたどり、0.3~s 止める
+\EndLoop
+\end{algorithmic}
+\end{algorithm}
+
+\section{候補の形：円錐}\label{sec:cone}
+
+腕の向きで円錐を描く。軸の方位角 $a$、仰角 $\epsilon$、半頂角 $\beta$、回る向き $\sigma=\pm1$ の 4 つで決まる。
+軸の単位ベクトルを $\bm u_a$、休みの腕の向きを軸に垂直な面へ写して正規化したものを $\bm e_1$、$\bm e_2=\bm u_a\times\bm e_1$ とすると、腕の向きは
+\begin{equation}
+\bm u(\varphi)=\cos\beta\,\bm u_a+\sin\beta\,(\cos\varphi\,\bm e_1+\sin\varphi\,\bm e_2),\qquad \varphi:0\to2\pi\sigma
+\label{eq:cone}
+\end{equation}
+関節の角度は $\psi=\mathrm{atan2}(u_y,u_x)$、$\alpha=\arcsin u_z$ である。経路は「休みの形 → 円錐の一番近い点 → 1 周 → 休みの形」とし、97 点で表す。
+旋回の軸を囲む円錐は、旋回が 1 回転ずれて元へ戻れないので使わない。
+
+候補の表は次のように作り、ファイルに残して使い回す。
+\begin{enumerate}
+\item 方位角 15°、仰角 15°、半頂角 10°刻みの格子
+\item 休みの腕の向きを通る小さな円錐（入口まで腕を運ぶ動きが要らず、振れが小さい）
+\item 両腕の組：左右対称の組と、乱数で選んだ 2,500 組
+\item 関節の範囲と隙間 2~cm を、経路のすべての点で満たすものだけを残す
+\end{enumerate}
+腕 2 本では 5,572 個が残った。それぞれについて、1 周の回転 $Q_i$、時間 $t_i$、途中の 25 点の向きを持っておく。
+
+\section{時間で選び、2 周先まで読む}\label{sec:score}
+
+候補 $i$ の後に残る角度を $r_i$、候補 $i$ の後に候補 $j$ を続けたときに残る角度を $r_{ij}$ とする。候補の点数は、届くまでの時間の見積もりである。
+\begin{equation}
+J_i=t_i+p_i+\min\!\left(\frac{r_i}{v},\ \min_j\left[\frac{r_{ij}}{v}+t_j+p_j\right]\right)
+\label{eq:score}
+\end{equation}
+$p_i$ は道筋から外れる候補への罰（次の節）、$v$ は残りを回す速さの見積もりである。
+\begin{equation}
+v=\max\!\left(\max_{i:\,p_i=0}\frac{\|\bm e\|-r_i}{t_i},\ 0.2\text{°/s}\right)
+\label{eq:v}
+\end{equation}
+
+\begin{keypoint}
+\textbf{速さの見積もりが楽観的すぎると、動かなくなる。}
+全候補の速い方の値を $v$ に使うと、どの動きも「見積もりより損」になり、一番短い（ほとんど回らない）周を選び続けた。45°の目標で 30 周しても 1°しか進まない（F252）。
+$v$ には、\textbf{今の向きに 1 周で実際に出せる速さ}を使う。制限を超える候補を $v$ と 2 周目に混ぜても、同じことが起きる（F253）。
+\end{keypoint}
+
+\subsection*{全部の組を比べずに済ませる}
+
+5,572 個の候補では、組は約 3,100 万になる。向きの角度は距離の公理を満たすので、候補 $j$ の回転の大きさを $s_j$ とすると
+\begin{equation}
+r_{ij}\ \ge\ |r_i-s_j|
+\end{equation}
+が成り立つ。これで $J_i$ の下限を求め、下限の小さい順に計算して、今の一番より悪いと分かったところで止める。選ぶ候補は変わらない。道筋 5°の 1 回の比較は 893~ms から 79~ms になった。
+
+\section{道筋からの外れを制限する}\label{sec:corridor}
+
+1 周の中の振れを抑えても、何周かを合わせた道筋は目標へまっすぐ回る道から大きく外れる（振れ 5°の制限で最大 53°）。そこで、道筋そのものに上限を付ける。
+
+始めの向き $R_0$ から目標へまっすぐ回る軸を $\bm n$ とする。今の向き $R$ について $R_0^{-1}R$ の四元数を $(w,\bm v)$ とすると、軸 $\bm n$ まわりに $\theta$ 回した向き $(\cos\frac\theta2,\ \bm n\sin\frac\theta2)$ との内積は
+$w\cos\frac\theta2+(\bm v\cdot\bm n)\sin\frac\theta2$ で、その最大は $\sqrt{w^2+(\bm v\cdot\bm n)^2}$ である。2 つの向きの間の角度は、内積の大きさ $c$ から $2\arccos c$ と決まるので、道筋の一番近い向きとの角度は
+\begin{equation}
+\mathrm{off}(R)=2\arccos\sqrt{w^2+(\bm v\cdot\bm n)^2}
+\label{eq:off}
+\end{equation}
+候補 $i$ の途中の 25 点で一番大きい外れを $o_i$、上限を $c_{\max}$ として、罰は
+\begin{equation}
+p_i=10^4\,\max(o_i-c_{\max},\,0)\quad[\mathrm{s}]\qquad(o_i\text{ は rad})
+\end{equation}
+とする。候補を捨てずに罰にするのは、外へ出た後でも戻る動きを選べるようにするためである。罰が 200~s/rad では軽すぎて、7.2°外れる周を選んだ（F254）。
+道は始めと目標の外側へも延ばして考えるので、行き過ぎて戻る動きは制限していない。
+
+\section{最後の 1 周は形を連続に調整する}\label{sec:refine}
+
+候補の表は飛び飛びなので、0.5°以内にちょうど届く候補はまれである。1 周で残りが 6°より小さくなる候補があるときは、良い方から 5 個の形を連続に調整する。
+調整する値 $\bm x$ は腕 1 本の円錐で 3 個、両腕で 6 個、両腕の自由な形では 20 個になる。合わせたいのは残りの回転ベクトル $\bm r(\bm x)$ の 3 成分だけなので、ガウス・ニュートン法で動きの一番小さい解を選ぶ。
+\begin{equation}
+\Delta\bm x=-J^{+}\bm r(\bm x),\qquad J=\partial\bm r/\partial\bm x\ (\text{数値微分、幅 }10^{-4})
+\end{equation}
+1 回の動きは最大 0.12~rad、減らなければ半分、さらに半分にする。6 回まで、または 0.02°未満で終える。
+調整した経路は、残りが 0.35°未満で、関節の範囲・隙間・道筋の上限（5\% まで超過を許す）を満たすときだけ使う。
+
+始めは、傾きを使わない Nelder--Mead 法で調整していた。1 回の計画の最大は、この置き換えで 5.2~s から 0.71~s になった。
+
+\section{回転が残っているとき}\label{sec:drift}
+
+始めに胴体が回っていると、腕を止めている間も角速度 $\bm w$ で流れる。1 周の回転の予測に、流れる分を掛ける。
+\begin{equation}
+\hat R_i=Q_i\,\Exp(\bm w\,t_i)
+\label{eq:drift}
+\end{equation}
+$\bm w$ は腕を止めているときのジャイロの値である。腕の形で慣性が変わる分は入れていない。
+これを見込まないと、0.5°/s の回転が残った 12 通りは 1 つも届かなかった（F250）。
+
+\section{結果}
+
+表~\ref{tab:plan} に計画ごとの比較を、図~\ref{fig:corridor} に外れと時間の関係を示す。
+
+\begin{table}[htbp]\centering\small
+\caption{同じ 24 通りの目標での比較（始めの回転なし、計画の間はシミュレーションを止める）。外れは、まっすぐ回る道筋からの角度の最大}\label{tab:plan}
+\begin{tabular}{@{}L{5.6cm}cccc@{}}\toprule
+計画 & 届いた & 時間 中央・最大 [s] & 外れ [°] & 1 周の振れ [°] \\ \midrule
+誤差を一番減らす 1 周（段階 40） & 24/24 & 65・83 & 67.5 & 21.7 \\
+2 周先＋両腕（段階 41） & 24/24 & \textbf{34・41} & 64.9 & 26.3 \\
+同、1 周の振れ 5°まで & 24/24 & 58・74 & 53.4 & 5.1 \\
+道筋 10°まで（段階 42） & 24/24 & 39・54 & 10.4 & 20.4 \\
+\textbf{道筋 5°まで} & 24/24 & 55・86 & \textbf{5.1} & 16.3 \\
+道筋 3°まで & 21/24 & 102・170 & 3.2 & 13.3 \\
+道筋 5°＋振れ 5° & 24/24 & 66・101 & 5.2 & 5.1 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{field/field42_attitude_corridor.png}
+\caption{途中の向きの制限と時間（段階 42）。(a) 上限を付けると外れは収まり、時間は延びる。(b) 1 周の振れだけの制限では、大きく回す目標ほど外れる。}\label{fig:corridor}
+\end{figure}
+
+\textbf{選び方の目安}：途中の向きを問わないなら 2 周先＋両腕、カメラやアンテナを向けたまま動かすなら道筋 5°を使う。
+道筋 3°では候補が足りず、3 通りが届かなかった。向きを急に変えたい用途には、どれも遅い。
+
+腕 1 本（2 軸）でも、段階 40 の計画で 24 通りすべてに届いた（中央 54~s、最大 106~s）。腕 1 本で時間だけで選び、先を読まないと 21/24 に減る。先読みは、速さよりも行き詰まりを避けるために効いている。

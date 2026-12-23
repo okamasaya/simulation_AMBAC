@@ -1,0 +1,52 @@
+\chapter{動きを Maya のキーフレームにする}\label{ch:maya}
+
+\section{受け渡しの形}
+
+ROS 2 の動きを 1 つの JSON（ambac-motion、版 1）に書き、Maya のプラグイン（試験版、\url{https://github.com/okamasaya/ambac-py}）で読む。
+機体の形も入れるので、Maya の端末に ROS 2・MuJoCo・機体の設計図は要らない。長さ~m、角度~rad、時刻~s、z が上、四元数は $(x,y,z,w)$ である。
+
+\begin{intab}
+\begin{tabular}{@{}L{3.9cm}L{9.9cm}@{}}\toprule
+名前 & 中身 \\ \midrule
+\texttt{format}、\texttt{version} & \texttt{"ambac-motion"}、\texttt{1} \\
+\texttt{parts} & 部品の木（親が先）。名前、親、親から見た位置と向き、関節の名前と軸、形状（箱・球・円柱） \\
+\texttt{base} & 浮いている部品の名前。固定の機体では null \\
+\texttt{joints}、\texttt{joint\_pos} & 関節の名前と、時刻ごとの角度 \\
+\texttt{base\_pos}、\texttt{base\_quat} & 時刻ごとの胴体の位置と向き（世界座標） \\
+\texttt{time}、\texttt{start\_time} & 始めを 0 とした時刻と、始めのシミュレーションの時刻 \\
+\texttt{fixed} & 角度を受け取れず、最初の位置で固定した関節（受動の車輪など） \\
+\texttt{check} & MuJoCo が別に計算した形状の中心。読み込んだ側の答え合わせに使う \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+\section{記録する側の注意}
+
+\textbf{記録を「前から 10~ms たっていなければ捨てる」で間引かない。} 実際の周期は揺れるので、少し短い回が捨てられる。使えるデータの約 2 割を失い、表示と最大 6.5~mm ずれた（F271）。
+既定では全部残し、間引くときは決まった時刻ごとに選ぶ。直した後のずれは最大 0.001~mm である。
+
+\section{読み込む側の注意}
+
+\begin{itemize}
+\item \textbf{コマの時刻で計算し直す}。記録は約 80 回/s で間隔も揺れる。シーンのコマ数に合わせて間を補い、1 コマに 1 つキーを打つ。
+\item \textbf{回す順番を選ぶ}。Maya のキーは 3 つの角度なので、順番によっては 90°傾いた所で値が跳ぶ（ジンバルロック）。6 通りの順番のうち、動き全体で一番余裕のあるものを選ぶ。ピッチ 90°の記録で、1 コマの変化は最大 1.6°だった。
+\item \textbf{コマの間は直線でつなぐ}。角加速度の最大 $a$、コマの間隔 $h$、腕の長さ $\ell$ から、ずれは $a h^2\ell/8$ と見積もれる。$a=16~\mathrm{rad/s^2}$、$h=1/24$~s、$\ell=0.7$~m で約 2.4~mm になり、これに胴体の分が加わる。
+\end{itemize}
+
+\begin{table}[htbp]\centering\small
+\caption{受け渡しの確認（段階 48）}\label{tab:maya}
+\begin{tabular}{@{}L{8.4cm}L{5.2cm}@{}}\toprule
+確認 & 結果 \\ \midrule
+ROS 2 の通信で記録した動きと、シミュレーターの表示 & 最大 0.001~mm（ヨー・ピッチ 90°、各 40~s） \\
+読み込んだ形と MuJoCo の計算、コマの上 & 最大 0.001~mm \\
+同、コマの間（24~fps） & 最大 3.017~mm。合格の線 3~mm をわずかに超えた（F272） \\
+同、コマの間（30・60~fps） & 2.2・1.1~mm \\
+\textbf{本物の Maya での動作} & \textbf{未確認} \\ \bottomrule
+\end{tabular}
+\end{table}
+
+確認の結果を表~\ref{tab:maya} に示す。読み込みの確認は、Maya の代わりに自作した部品で行った。その部品も本プロジェクトで書いたものなので、Maya の仕様の読み違いがあっても見つけられない。
+プラグインには \texttt{check} と比べる自己診断を付けてあり、本物の Maya での最初の実行がそのまま照合になる。
+
+\section{できないこと}
+
+記録した後に再生する形で、ROS 2 の動きを同時に映すものではない。扱えるのは回転の関節だけで、直動の関節があると記録を始めるときにエラーになる。履帯の機体では、車輪と履帯の板は回らない。

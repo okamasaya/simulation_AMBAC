@@ -1,0 +1,131 @@
+\chapter{ROS 2 のノードにして実時間で動かす}\label{ch:ros}
+
+\section{構成}
+
+シミュレーターと制御を別のノードにする（図~\ref{fig:nodes}）。ROS 2 \cite{macenski2022} は Jazzy を Windows 11 に直接入れた（Pixi と RoboStack。WSL は使わない）。
+
+\begin{figure}[htbp]\centering
+\begin{tikzpicture}[box/.style={draw,rounded corners,align=center,font=\small,minimum height=1.5cm,text width=3.3cm,fill=gray!6},lab/.style={font=\scriptsize\ttfamily,align=center},>=Stealth]
+\node[box] (sim) at (0,0) {\textbf{sim\_node}\\MuJoCo、100~Hz};
+\node[box] (att) at (9,0) {\textbf{attitude\_node}\\計画と状態の管理};
+\node[box] (user) at (9,2.9) {利用者};
+\node[box] (rec) at (0,-3) {\textbf{record\_motion}\\動きの記録};
+\draw[->] ([yshift=4mm]sim.east) -- node[lab,above]{joint\_states・odom} ([yshift=4mm]att.west);
+\draw[->] (att.west) -- node[lab,fill=white]{joint\_trajectory} (sim.east);
+\draw[->] ([yshift=-4mm]sim.east) -- node[lab,below]{joint\_trajectory\_done} ([yshift=-4mm]att.west);
+\draw[->] (user) -- node[lab,left]{target\_attitude} (att);
+\draw[->] (sim) -- node[lab,right]{joint\_states・odom} (rec);
+\end{tikzpicture}
+\caption{ノードとトピック。姿勢の計画は、ROS 2 に依存しない部品 \texttt{attitude\_ctrl.py} に分けてある。}\label{fig:nodes}
+\end{figure}
+
+\begin{intab}
+\begin{tabular}{@{}L{4.4cm}L{4.6cm}L{4.8cm}@{}}\toprule
+トピック & 型 & 中身 \\ \midrule
+\texttt{/target\_attitude} & \texttt{QuaternionStamped} & 目標の向き。\texttt{frame\_id} は world だけ \\
+\texttt{/odom} & \texttt{Odometry} & 胴体の向きと角速度（機体座標） \\
+\texttt{/joint\_states} & \texttt{JointState} & 関節の角度 \\
+\texttt{/joint\_trajectory} & \texttt{JointTrajectory} & 1 周分の経路（10~ms ごとの点） \\
+\texttt{/joint\_trajectory\_done} & \texttt{Header} & 終えた経路と、終えた時刻。毎周期出す \\
+\texttt{\textasciitilde/status}、\texttt{\textasciitilde/error\_deg} & \texttt{String}、\texttt{Float64} & 状態の文と、目標までの角度 \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+核を ROS 2 から切り離したので、同じ制御を ROS なしで速く何度も試せる。本章の表は、断りがなければ ROS なしの値で、計画にかかった時間だけシミュレーションの時刻を進めて測った。
+
+\section{状態の移り変わり}
+
+\begin{intab}
+\begin{tabular}{@{}L{2.6cm}L{6.2cm}L{4.8cm}@{}}\toprule
+状態 & すること & 次へ進む条件 \\ \midrule
+to\_home & 腕を休みの形へ運ぶ & 経路を終えた \\
+measure & 向きを測り、誤差が 0.5°未満かを見る & すぐ planning か done へ \\
+planning & 別のスレッドで次の 1 周を計画する。腕は止める & 計画ができた \\
+follow & 1 周の経路をたどる & 経路を終えた知らせ \\
+settle & 0.3~s 待つ & 終えた時刻から 0.3~s \\
+hold、hold\_follow、hold\_settle & 届いた後、向きを保つ & 新しい目標が来た \\
+failed & 周の上限（150）か、減らせる動きがない & 新しい目標が来た \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+動いている途中で新しい目標が来たら、その 1 周を最後までたどってから計画し直す。計画は腕が休みの形から始まる前提なので、途中で切ると予測が合わなくなる。
+
+\section{計画の時間を隠す}
+
+計算の間もシミュレーションは進む。1 周は平均で約 2.3~s なので、毎周 1~s 近く待つと大きく遅れる。27.8°の近い目標では、計画の間だけ時刻を止めた場合の 1.40 倍かかった（F255）。
+
+\begin{enumerate}
+\item \textbf{動いている間に次を計画する}。この 1 周の後の向きを予測し、そこからの 1 周を先に計算しておく。
+\item 測った向きが\textbf{予測から 1°以内}なら、用意した 1 周をすぐ使う。外れたら計画し直す。
+\item ただし、用意した 1 周の後の残りが 3°未満なら\textbf{最後の 1 周}とみなし、測った向きから計画し直す。予測のずれ（最大約 0.5°）が合格の線と同じくらいあるためである。
+\end{enumerate}
+9 通りの目標で、止めた場合との比は 1.03〜1.40 倍から 0.99〜1.13 倍になった。
+
+保つときも同じ考えを使う（結果は表~\ref{tab:rt}）。腕を止めたままで 0.5°を超える時刻を、ジャイロの値から先に求める。その時刻の向きから 1 周を計画しておき、測った向きが予測から 0.4°以内なら使う。
+
+\begin{table}[htbp]\centering\small
+\caption{計画の時間を含めた結果（12 目標、道筋 5°、段階 46・47）。GN はガウス・ニュートン法による調整}\label{tab:rt}
+\begin{tabular}{@{}lL{4.2cm}cccc@{}}\toprule
+始めの回転 & 構成 & 届いた & 時間 中央・最大 [s] & 保つずれ [°] & 計画の最大 [s] \\ \midrule
+なし & 円錐 & 12/12 & 58.9・67.1 & 0.49 & 2.36 \\
+なし & 最適化した形 & 12/12 & 53.7・62.8 & 0.38 & 5.21 \\
+なし & 円錐、GN & 12/12 & 57.4・63.8 & 0.49 & 0.32 \\
+なし & \textbf{最適化した形、GN（既定）} & 12/12 & \textbf{49.7・56.7} & 0.43 & \textbf{0.71} \\
+0.5°/s & 円錐、GN & 12/12 & 55.4・69.2 & 3.62 & 0.29 \\
+0.5°/s & \textbf{最適化した形、GN（既定）} & 12/12 & \textbf{49.2・60.8} & 3.64 & 0.71 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+最適化した形は、時刻を止めた計算では円錐の 0.82 倍の時間で届いた。前の調整の方法のまま実時間で動かすと 0.93 倍にとどまり、合格の線 0.90 を満たさなかった（F268）。差は計画を待つ時間だったので、調整を速くして 0.86 倍になった。
+
+\section{経路はまとめて送る}
+
+始めは、関節の角度を 10~ms ごとに送っていた。同じヨー 90°が、ふつう 5 周のところ、1 回だけ 22 周・66.9~s かかった（F267）。
+計算で指令の届き方を変えると、0.3〜0.4~s ごとにしか届かないときの残り方がよく似ていた。腕が輪の角を近道し、囲む面積が減って胴体の回りが小さくなる。
+ただし、21 回の再現の試みで途切れは最大 0.18~s だった。実際に途切れていたかも、その出どころも分かっていない。
+
+原因が決まらなくても、弱点は除ける。
+\begin{itemize}
+\item 1 周の経路を 1 通の \texttt{JointTrajectory} で送り、sim\_node が\textbf{自分の時計で}たどる。
+\item 向きを測るのは、見込みの時刻ではなく\textbf{実際に終えた時刻の 0.3~s 後}にする。
+\item 終わるはずの時刻から 2~s 知らせがなければ、同じ番号の経路を送り直す。受ける側は、同じ番号を二度たどらない。
+\end{itemize}
+
+\begin{intab}
+\begin{tabular}{@{}L{5.6cm}L{3.8cm}L{4.2cm}@{}}\toprule
+条件（ROS 2、ヨー 90°） & 10~ms ごとに送る & まとめて送る \\ \midrule
+途切れなし（3 回ずつ） & 5 周、20.1~s & 5 周、20.9~s \\
+0.4~s ごとにしか受け取れない & 60~s で届かず（2/2） & 5 周、22.1〜22.5~s（3/3） \\
+どの経路も 1 通目が届かない & --- & 5 周、50.9~s \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+\section{測定の雑音をならす}\label{sec:smooth}
+
+用意した計画を使うかどうかは、予測と測定の差で決める。向きに 0.2°の雑音があると、差だけで約 0.3°になり、使える計画を何度も捨てた（F270）。
+前の推定 $\hat R_{k-1}$ をジャイロで進め、測った向き $R_k$ との差を少しだけ直す（相補フィルター）。
+\begin{align}
+P_k&=\hat R_{k-1}\Exp\!\left(\tfrac{\bm w_{k-1}+\bm w_k}2\Delta t\right)\\
+\hat R_k&=P_k\Exp\!\left(b\,\Log(P_k^{-1}R_k)\right),\qquad b=0.1
+\end{align}
+間が 0.1~s より空いたときや、時刻が戻ったときは、測った向きから始め直す。計画のやり直しは 22 回から 1 回に減った（表~\ref{tab:robust}）。
+
+\begin{table}[htbp]\centering\small
+\caption{条件を悪くした試験（0.5°/s、各 12 目標、段階 47）。雑音は向き 0.2°とジャイロ 0.02°/s、遅れは 50~ms、質量は制御の知らない胴体 $-20$\%。残りとずれは、雑音のない本当の向きで測った}\label{tab:robust}
+\begin{tabular}{@{}lccccc@{}}\toprule
+条件 & 届いた & 残りの最大 [°] & ずれの最大 [°] & 1°以内 & 計画のやり直し \\ \midrule
+質量 & 12/12 & 0.44 & 3.89 & 77\% & 1 \\
+遅れ & 12/12 & 0.53 & 3.64 & 75\% & 1 \\
+雑音、ならさない & 12/12 & 0.59 & 4.05 & 56\% & 22 \\
+雑音、ならす & 12/12 & 0.63 & 3.74 & 73\% & 1 \\
+3 つとも、ならす & 12/12 & 0.53 & 4.03 & 76\% & 1 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\section{ROS 2 の通信を通した確認}
+
+始めの回転 0.5°/s の 3 通りの向きで、ヨー 90°に 17.3〜20.7~s で届き、その後 30~s のずれは最大 3.55°だった。
+RViz2 の画面で人が見て確かめたのはヨー 90°だけである。ロールとピッチは数値だけで確かめた。
+
+\textbf{残っていること}：3 組を同時に起動した初回に、姿勢のノードが 1 つだけ動き出さなかった。原因は分かっていない（F269）。
+一定の偏りを持つジャイロ、関節の摩擦と柔らかさ、0.5°/s より速い回転は試していない。

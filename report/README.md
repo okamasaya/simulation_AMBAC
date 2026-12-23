@@ -4,6 +4,7 @@
 |---|---|---|
 | 技術報告書 | [AMBAC_technical_report.pdf](AMBAC_technical_report.pdf) | 87 |
 | 技術報告書（詳細版） | [AMBAC_technical_report_detailed.pdf](AMBAC_technical_report_detailed.pdf) | 159 |
+| 技術報告書 第 2 段階（段階 40〜48。式・手順・設定値、失敗と未解決、今後の検証） | [main_stage2.pdf](main_stage2.pdf) | 44 |
 | 学術論文（レター、格式版） | [letter/letter_formal.pdf](letter/letter_formal.pdf) | 約 6 |
 | 学術論文（full paper、詳細版、第 12 版） | [fullpaper/AMBAC_fullpaper.pdf](fullpaper/AMBAC_fullpaper.pdf) | 62 |
 
@@ -17,7 +18,8 @@
 ## ソースの構成
 
 - `main.tex`：本体（技術報告書）。`main_detailed.tex` は `\DETAILED` を定義して `main.tex` を読み込み、詳細版を組む
-- `chapters/`：両方の版に共通の章
+- `main_stage2.tex`：第 2 段階の冊。章は `stage2/`（`main.tex` とは独立に組む）
+- `chapters/`：`main.tex` と `main_detailed.tex` に共通の章
 - `detail/`：詳細版だけに入る章・節（`\Detail{...}` で挿入）。`detail/tables/` は `tools/report_tables.py` で生成した表
 - `tikz/`：模式図、`captions.tex`：図のキャプション、`references.tex`：参考文献（`tools/references.py` で生成）
 - 詳細版の追加図は `../figures/detail/`（`sims/detail_figures.py` で生成）
@@ -36,6 +38,10 @@ latexmk -lualatex main.tex
 
 ```bash
 latexmk -lualatex main_detailed.tex
+```
+
+```bash
+latexmk -lualatex main_stage2.tex
 ```
 
 参考文献や表を更新したときは、リポジトリのルートで次を実行してから組み直す。
