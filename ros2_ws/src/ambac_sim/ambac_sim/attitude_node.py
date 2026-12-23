@@ -36,11 +36,13 @@ class AttitudeNode(Node):
         corridor = self.declare_parameter("corridor_deg", 5.0).value
         tol = self.declare_parameter("tol_deg", 0.5).value
         ahead = self.declare_parameter("plan_ahead", True).value     # 動いている間に次の 1 周を先に計画する（docs/44 の 44.6）
-        shapes = self.declare_parameter("shapes", False).value        # 段階 45 の新しい腕の動かし方も使う。計画が重く、実時間では得が小さい（docs/47 の F268）
+        shapes = self.declare_parameter("shapes", True).value         # 段階 45 の新しい腕の動かし方も使う（docs/46・48）。space_arm2 で道筋の上限があるときだけ
+        fast = self.declare_parameter("fast", True).value             # 届く直前の微調整を速い方法で行う（docs/48）
+        blend = self.declare_parameter("blend", 0.1).value           # 姿勢の雑音をジャイロでならす強さ。1 でならさない（docs/48）
         hold = self.declare_parameter("hold", True).value             # 届いた後、回転が残っていても向きを保つ（段階 44、docs/45）
         self.stream = self.declare_parameter("stream", False).value   # 前の方式（比べる用）。指令が途切れると経路が崩れる（F267）
         self.get_logger().info("候補の表を読み込む（初回は作るので数分かかる）")
-        self.ctrl = AttitudeController(robot, corridor_deg=corridor, tol_deg=tol, ahead=ahead, whole=not self.stream, shapes=shapes, hold=hold)
+        self.ctrl = AttitudeController(robot, corridor_deg=corridor, tol_deg=tol, ahead=ahead, whole=not self.stream, shapes=shapes and robot == "space_arm2" and corridor > 0, fast=fast, blend=blend, hold=hold)
         self.odom = None; self.q = None; self.last_state = None; self.box = None
         self.pub_cmd = self.create_publisher(JointState, "joint_command", 10)
         self.pub_traj = self.create_publisher(JointTrajectory, "joint_trajectory", 10); self.sent = {}     # 送った経路の header.stamp → 番号

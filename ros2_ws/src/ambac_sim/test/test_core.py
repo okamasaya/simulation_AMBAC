@@ -75,6 +75,23 @@ def test_bad_trajectory_changes_nothing():
     assert s.traj is None and s.traj_id is None and (s.target == 0).all()
 
 
+def test_spin_stays_and_comes_back_after_reset():
+    s = Simulator("space_arm2", "space")
+    w = np.radians([0.3, -0.3, 0.2]); s.set_spin(w)
+    s.step(steps(s, 2.0))
+    assert np.linalg.norm(s.base_twist()[1] - w) < np.radians(0.02)
+    s.reset()
+    assert np.allclose(s.base_twist()[1], w)
+    t = Simulator("tracked_arm", "practice")
+    try:
+        t.set_spin(w)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("ValueError にならない")
+    assert not t.spin.any()
+
+
 def test_track_drives_forward():
     s = Simulator("tracked_arm", "practice")
     s.set_targets(["arm_pitch", "arm_elbow1"], [-1.2, 0.0])

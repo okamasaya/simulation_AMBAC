@@ -60,6 +60,7 @@ class Simulator:
             v = self.m.numeric_data[a:a + len(limit)]
             limit = np.where(v > 0, np.minimum(limit, v), limit)
         self.rate = limit
+        self.spin = np.zeros(3)      # 最初の状態での胴体の角速度（胴体座標）[rad/s]。reset のたびに与える
         self.reset()
 
     def reset(self, q=None):
@@ -67,10 +68,22 @@ class Simulator:
         q = np.zeros(len(self.joints)) if q is None else np.asarray(q, float)
         self.d.qpos[self.qadr] = q
         self.d.ctrl[self.act] = q
+        if self.floating:
+            self.d.qvel[3:6] = self.spin
         self.target = q.copy()
         self.loop = False
         self.traj = None; self.traj_id = None; self.traj_end = None
         mujoco.mj_forward(self.m, self.d)
+
+    def set_spin(self, w):
+        """最初の状態に、胴体の回転 w [rad/s]（胴体座標）を残す。宇宙のステージで、浮いている機体だけ"""
+        w = np.asarray(w, float)
+        if w.shape != (3,) or not np.isfinite(w).all():
+            raise ValueError("回転は有限の値 3 つで与える")
+        if w.any() and (not self.floating or self.m.opt.gravity.any()):
+            raise ValueError("始めの回転は、宇宙のステージの浮いている機体だけで使える")
+        self.spin = w
+        self.reset()
 
     def start_loop(self):
         """Sim02 のループを最初から繰り返す（腕 1 本＋脚 1 本の機体だけ）"""
