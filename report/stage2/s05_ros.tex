@@ -19,7 +19,7 @@
 \caption{ノードとトピック。姿勢の計画は、ROS 2 に依存しない部品 \texttt{attitude\_ctrl.py} に分けてある。}\label{fig:nodes}
 \end{figure}
 
-\begin{center}\small
+\begin{intab}
 \begin{tabular}{@{}L{4.4cm}L{4.6cm}L{4.8cm}@{}}\toprule
 トピック & 型 & 中身 \\ \midrule
 \texttt{/target\_attitude} & \texttt{QuaternionStamped} & 目標の向き。\texttt{frame\_id} は world だけ \\
@@ -29,24 +29,24 @@
 \texttt{/joint\_trajectory\_done} & \texttt{Header} & 終えた経路と、終えた時刻。毎周期出す \\
 \texttt{\textasciitilde/status}、\texttt{\textasciitilde/error\_deg} & \texttt{String}、\texttt{Float64} & 状態の文と、目標までの角度 \\ \bottomrule
 \end{tabular}
-\end{center}
+\end{intab}
 
 核を ROS 2 から切り離したので、同じ制御を ROS なしで速く何度も試せる。本章の表は、断りがなければ ROS なしの値で、計画にかかった時間だけシミュレーションの時刻を進めて測った。
 
 \section{状態の移り変わり}
 
-\begin{center}\small
-\begin{tabular}{@{}lL{6.2cm}L{5.4cm}@{}}\toprule
+\begin{intab}
+\begin{tabular}{@{}L{2.6cm}L{6.2cm}L{4.8cm}@{}}\toprule
 状態 & すること & 次へ進む条件 \\ \midrule
 to\_home & 腕を休みの形へ運ぶ & 経路を終えた \\
 measure & 向きを測り、誤差が 0.5°未満かを見る & すぐ planning か done へ \\
 planning & 別のスレッドで次の 1 周を計画する。腕は止める & 計画ができた \\
 follow & 1 周の経路をたどる & 経路を終えた知らせ \\
 settle & 0.3~s 待つ & 終えた時刻から 0.3~s \\
-hold・hold\_follow・hold\_settle & 届いた後、向きを保つ & 新しい目標が来た \\
+hold、hold\_follow、hold\_settle & 届いた後、向きを保つ & 新しい目標が来た \\
 failed & 周の上限（150）か、減らせる動きがない & 新しい目標が来た \\ \bottomrule
 \end{tabular}
-\end{center}
+\end{intab}
 
 動いている途中で新しい目標が来たら、その 1 周を最後までたどってから計画し直す。計画は腕が休みの形から始まる前提なので、途中で切ると予測が合わなくなる。
 
@@ -65,7 +65,7 @@ failed & 周の上限（150）か、減らせる動きがない & 新しい目�
 
 \begin{table}[htbp]\centering\small
 \caption{計画の時間を含めた結果（12 目標、道筋 5°、段階 46・47）。GN はガウス・ニュートン法による調整}\label{tab:rt}
-\begin{tabular}{@{}lL{4.4cm}cccc@{}}\toprule
+\begin{tabular}{@{}lL{4.2cm}cccc@{}}\toprule
 始めの回転 & 構成 & 届いた & 時間 中央・最大 [s] & 保つずれ [°] & 計画の最大 [s] \\ \midrule
 なし & 円錐 & 12/12 & 58.9・67.1 & 0.49 & 2.36 \\
 なし & 最適化した形 & 12/12 & 53.7・62.8 & 0.38 & 5.21 \\
@@ -91,14 +91,14 @@ failed & 周の上限（150）か、減らせる動きがない & 新しい目�
 \item 終わるはずの時刻から 2~s 知らせがなければ、同じ番号の経路を送り直す。受ける側は、同じ番号を二度たどらない。
 \end{itemize}
 
-\begin{center}\small
+\begin{intab}
 \begin{tabular}{@{}L{5.6cm}L{3.8cm}L{4.2cm}@{}}\toprule
 条件（ROS 2、ヨー 90°） & 10~ms ごとに送る & まとめて送る \\ \midrule
 途切れなし（3 回ずつ） & 5 周、20.1~s & 5 周、20.9~s \\
 0.4~s ごとにしか受け取れない & 60~s で届かず（2/2） & 5 周、22.1〜22.5~s（3/3） \\
 どの経路も 1 通目が届かない & --- & 5 周、50.9~s \\ \bottomrule
 \end{tabular}
-\end{center}
+\end{intab}
 
 \section{測定の雑音をならす}\label{sec:smooth}
 

@@ -19,6 +19,9 @@
 \renewcommand{\algorithmicensure}{\textbf{出力:}}
 \floatname{algorithm}{アルゴリズム}
 \newtcolorbox{keypoint}{colback=gray!6,colframe=gray!60,boxrule=0.5pt,arc=2pt,left=4pt,right=4pt,top=3pt,bottom=3pt}
+% 本文の中に置く表（題なし）。jlreq の center は前後の空きがないので足す
+\newenvironment{intab}{\par\addvspace{0.8\baselineskip}\begin{center}\small}{\end{center}\par\addvspace{0.8\baselineskip}}
+\AtBeginEnvironment{table}{\setlength{\belowcaptionskip}{5pt}}
 \DeclareMathOperator{\Exp}{Exp}
 \DeclareMathOperator{\Log}{Log}
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}

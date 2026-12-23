@@ -2,14 +2,14 @@
 
 \section{座標と四元数の約束}
 
-\begin{center}\small
+\begin{intab}
 \begin{tabular}{@{}lL{5.2cm}L{6.6cm}@{}}\toprule
 座標 & 意味 & 使うところ \\ \midrule
 W 世界 & 動かない & 位置、全角運動量の保存 \\
 B 機体 & 胴体と一緒に動き、傾く & 角速度（IMU、MuJoCo の \texttt{qvel[3:6]}）、関節、姿勢の誤差 \\
 H 水平な機体 & 胴体と一緒に動くが、水平を保つ & 地上の走行の指令（本報告書では使わない） \\ \bottomrule
 \end{tabular}
-\end{center}
+\end{intab}
 
 胴体の向きは $R_{WB}$（B の成分を W の成分に直す回転）で表す。四元数の並びは、MuJoCo とリポジトリの中が $(w,x,y,z)$、ROS 2 と動きのファイルと SciPy の既定が $(x,y,z,w)$ である。
 変換は \texttt{src/ambac/frames.py} に集め、ほかの場所では並べ替えない。
@@ -23,7 +23,7 @@ $q$ と $-q$ は同じ向きを表す。式~\eqref{eq:err} はいつも近い側
 
 \section{機体}
 
-\begin{center}\small
+\begin{intab}
 \begin{tabular}{@{}lL{9.8cm}@{}}\toprule
 項目 & 値（\texttt{configs/field/robots/space\_arm2.json}） \\ \midrule
 胴体 & 60~kg、$0.25\times0.4\times1.0$~m、浮いている \\
@@ -33,7 +33,7 @@ $q$ と $-q$ は同じ向きを表す。式~\eqref{eq:err} はいつも近い側
 休みの形 & 旋回 $\pm50$°、俯仰 0° \\
 隙間の条件 & 腕と胴体、腕どうしが 2~cm 以上 \\ \bottomrule
 \end{tabular}
-\end{center}
+\end{intab}
 
 腕 1 本の \texttt{space\_arm1} は、左腕を除いたものである。俯仰 $\pm90$°では旋回の軸と腕が重なる（ジンバルロック）ので、75°で止める。
 
@@ -83,7 +83,7 @@ t=1.875\,S/v_{\max}+t_s,\qquad v_{\max}=3~\mathrm{rad/s},\quad t_s=0.3~\mathrm{s
 
 \section{モデルの確認}
 
-\begin{center}\small
+\begin{intab}
 \begin{tabular}{@{}L{8.2cm}L{5.4cm}@{}}\toprule
 確認 & 結果 \\ \midrule
 円錐 1 周の回転を、別の式で作った Sim07 のモデルと比べる & 差 0.0004°以内（最大 15°/周の円錐） \\
@@ -91,4 +91,4 @@ t=1.875\,S/v_{\max}+t_s,\qquad v_{\max}=3~\mathrm{rad/s},\quad t_s=0.3~\mathrm{s
 MuJoCo で動かした回転と、式~\eqref{eq:turn} の予測 & 差の中央 0.32°。ほぼすべてサーボの遅れ（第~\ref{sec:lag}~節） \\
 時間刻みを半分にする & 4 通りすべて届く。角運動量の変化は $9\times10^{-6}\to4\times10^{-7}$~N$\cdot$m$\cdot$s \\ \bottomrule
 \end{tabular}
-\end{center}
+\end{intab}

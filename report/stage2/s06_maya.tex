@@ -5,7 +5,7 @@
 ROS 2 の動きを 1 つの JSON（ambac-motion、版 1）に書き、Maya のプラグイン（試験版、\url{https://github.com/okamasaya/ambac-py}）で読む。
 機体の形も入れるので、Maya の端末に ROS 2・MuJoCo・機体の設計図は要らない。長さ~m、角度~rad、時刻~s、z が上、四元数は $(x,y,z,w)$ である。
 
-\begin{center}\small
+\begin{intab}
 \begin{tabular}{@{}L{3.9cm}L{9.9cm}@{}}\toprule
 名前 & 中身 \\ \midrule
 \texttt{format}、\texttt{version} & \texttt{"ambac-motion"}、\texttt{1} \\
@@ -17,7 +17,7 @@ ROS 2 の動きを 1 つの JSON（ambac-motion、版 1）に書き、Maya の�
 \texttt{fixed} & 角度を受け取れず、最初の位置で固定した関節（受動の車輪など） \\
 \texttt{check} & MuJoCo が別に計算した形状の中心。読み込んだ側の答え合わせに使う \\ \bottomrule
 \end{tabular}
-\end{center}
+\end{intab}
 
 \section{記録する側の注意}
 
