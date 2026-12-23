@@ -34,9 +34,9 @@ The tools are the same as before.
 
 The footstep-placement MPC from the previous stage assumed that **the centre of mass moves exactly as commanded**. In reality it is moved by position servos, so it lags. The MPC mistook that lag for being pushed, accumulated the error and fell over.
 
-So first I measured the lag. Fitting the path from command to actual centre of mass with a first-order lag $\tau\dot c + c = g\,r$:
+So first I measured the lag. Fitting the path from command to actual centre of mass with a first-order lag {% katex inline %}\tau\dot c + c = g\,r{% endkatex %}:
 
-- **Fore-aft**: $\tau = 52 \pm 3$ ms. The residual drops by 65%, and it agrees with the 56 ms measured while standing. The model fits well.
+- **Fore-aft**: {% katex inline %}\tau = 52 \pm 3{% endkatex %} ms. The residual drops by 65%, and it agrees with the 56 ms measured while standing. The model fits well.
 - **Lateral**: the residual drops by only 5%. This axis is dominated by the large sway as the support foot changes every step, so it was never a "lagging follower" in the first place (F96).
 
 With **LEAD**, which moves the target ahead by that lag, push recovery rose from 0.24 to 0.32. The robot survives 3 of 5 pushes of 50 N·s forward and 4 of 5 pushes of 40 N·s sideways (previously 0).
@@ -45,7 +45,7 @@ With **LEAD**, which moves the target ahead by that lag, push recovery rose from
 
 I would have liked to celebrate, but then something happened.
 
-**Changing only the tolerance of the quadratic-programming solver from $10^{-6}$ to $10^{-8}$ flipped the outcome of 6.8% of the 148 test items.** The score difference was −0.036, more than half of LEAD's gain (+0.050). I had pre-registered that "if numerical error exceeds half the effect, the result is downgraded", so **the verdict became "undecided"** (F97).
+**Changing only the tolerance of the quadratic-programming solver from {% katex inline %}10^{-6}{% endkatex %} to {% katex inline %}10^{-8}{% endkatex %} flipped the outcome of 6.8% of the 148 test items.** The score difference was −0.036, more than half of LEAD's gain (+0.050). I had pre-registered that "if numerical error exceeds half the effect, the result is downgraded", so **the verdict became "undecided"** (F97).
 
 This in a simulation that uses no random numbers and returns deterministic values. Closed-loop walking turned out to be close to chaotic: tiny numerical differences flip outcomes. **A single run means nothing; only rates mean something.** From here on, every study is evaluated as the average of two runs with slightly different numerics.
 
@@ -196,9 +196,9 @@ Full numbers and every failure are in the full paper (10th edition, 45 pages, in
 
 ## After this article (December 2026)
 
-I kept pushing on the same question, this time to the limits and past them. These studies do not have their own English write-up yet; the Japanese notes, with all numbers, failures and pre-registrations, are linked.
+I kept pushing on the same question, this time to the limits and past them. They now have their own articles: [#8 Beyond the limits](DEVTO_URL_08), [#9 Hammer throw](DEVTO_URL_09), [#10 Trans-Am and V-MAX](DEVTO_URL_10), [#11 Superhero landing](DEVTO_URL_11) and [#12 Sharing out the braking](DEVTO_URL_12). The Japanese notes linked below have all numbers, failures and pre-registrations.
 
-- **Beyond the joint limits (stage 36)** ([docs/31](https://github.com/okamasaya/simulation_AMBAC/blob/main/docs/31_beyond_limits.md)): the angle a joint must keep in reserve to stop is $\theta_m = \omega t_d + I\omega^2/(2\tau)$. At ordinary speeds with a 50 ms delay, **the delay term is the larger one in every joint** (of the landing knee's 31°, 26° is delay). Cutting the delay to 20 ms halves the knee's reserve (31° → 15°), while 1.5× more muscle only brings it to 29°. Delay-free passive structures (ligaments, stoppers) are the answer. For the whole body, balance fails before the structure does.
+- **Beyond the joint limits (stage 36)** ([docs/31](https://github.com/okamasaya/simulation_AMBAC/blob/main/docs/31_beyond_limits.md)): the angle a joint must keep in reserve to stop is {% katex inline %}\theta_m = \omega t_d + I\omega^2/(2\tau){% endkatex %}. At ordinary speeds with a 50 ms delay, **the delay term is the larger one in every joint** (of the landing knee's 31°, 26° is delay). Cutting the delay to 20 ms halves the knee's reserve (31° → 15°), while 1.5× more muscle only brings it to 29°. Delay-free passive structures (ligaments, stoppers) are the answer. For the whole body, balance fails before the structure does.
 - **A robot hammer throw past 85 m (side story 12)** ([docs/32](https://github.com/okamasaya/simulation_AMBAC/blob/main/docs/32_hammer_throw.md)): a release speed of about 29 m/s pulls on the robot with 3.5–3.9 kN, far more than foot friction can hold, so the body must counter-orbit the hammer. A stiff, position-controlled counter-orbit never worked; letting the upper body and hammer orbit freely did. Balance, not speed, sets the limit.
 - **Gundam 00's Trans-Am, "3× performance" (side story 13)** ([docs/33](https://github.com/okamasaya/simulation_AMBAC/blob/main/docs/33_transam.md)): 3× torque buys only 1.73× speed; 3× speed needs 9× torque and 27× power. The delay term grows with speed, so the pilot's reaction must get 3× faster too. And a fast squat needs more than 1 g downward, which gravity cannot give: a "gravity wall".
 - **Layzner's V-MAX in zero g (side story 14)** ([docs/34](https://github.com/okamasaya/simulation_AMBAC/blob/main/docs/34_vmax.md)): AMBAC itself does not care about speed (the attitude change is the same at every speed). The limit is the **unplanned stop**: with a 50 ms delay the overshoot grows from 12.7° to 44.6° as speed rises. Plan the stop as well as the motion.

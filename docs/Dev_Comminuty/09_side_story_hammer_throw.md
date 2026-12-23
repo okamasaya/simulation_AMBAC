@@ -25,7 +25,7 @@ Three questions:
 
 ### A. Speed needed for 85 m
 
-The hammer is a point mass with air drag ($\frac12 \rho C_d A |v| v$). The head is a 12 cm sphere; at 29 m/s the Reynolds number is about $2.3\times10^5$ (just below the drag crisis), so $C_d \approx 0.47$; adding the wire and grip gives $C_dA = 0.0065\ \mathrm{m^2}$. Release height 1.6 m, distance measured from the inside edge of the circle.
+The hammer is a point mass with air drag ({% katex inline %}\frac12 \rho C_d A |v| v{% endkatex %}). The head is a 12 cm sphere; at 29 m/s the Reynolds number is about {% katex inline %}2.3\times10^5{% endkatex %} (just below the drag crisis), so {% katex inline %}C_d \approx 0.47{% endkatex %}; adding the wire and grip gives {% katex inline %}C_dA = 0.0065\ \mathrm{m^2}{% endkatex %}. Release height 1.6 m, distance measured from the inside edge of the circle.
 
 | Quantity | Value |
 |---|---|

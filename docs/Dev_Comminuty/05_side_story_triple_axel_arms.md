@@ -17,13 +17,13 @@ The core AMBAC equation says, roughly, that how far your trunk turns is set by t
 
 **The most familiar example of changing your own moment of inertia in mid-air is a figure skating jump.**
 
-In a triple axel (3A), the angular momentum $L$ is constant once the skater leaves the ice, so the number of turns is
+In a triple axel (3A), the angular momentum {% katex inline %}L{% endkatex %} is constant once the skater leaves the ice, so the number of turns is
 
-$$
+{% katex %}
 N=\frac{L}{2\pi}\int_0^{t_\mathrm{air}}\frac{dt}{I(t)}
-$$
+{% endkatex %}
 
-The arms matter only through $I(t)$. Pull them in and you spin faster. Everyone knows that part.
+The arms matter only through {% katex inline %}I(t){% endkatex %}. Pull them in and you spin faster. Everyone knows that part.
 
 A long chat from there brought me to **a paper by Yuzuru Hanyu**. It is a 2021 study, published in the journal *Ningen Kagaku Kenkyu* (Human Sciences Research), on whether wireless inertial-sensor motion capture can be used in figure skating. A skater writing a paper about measuring jumps is the point where my inner fan got very excited.
 
@@ -31,7 +31,7 @@ That led to this question:
 
 > **A triple axel with the arms stretched straight overhead, versus a normal one with the arms folded at the chest. If you compare them in a simulation built for physical-AI work, what is different?**
 
-Intuition says "arms out means larger $I$, so slower rotation". But arms pointing **straight up** are *closer* to the spin axis. Is the hard part the rotation, or something else? I started this as a joke question. It ended up back at the most serious conclusion of the robot series: **how you stop things**.
+Intuition says "arms out means larger {% katex inline %}I{% endkatex %}, so slower rotation". But arms pointing **straight up** are *closer* to the spin axis. Is the hard part the rotation, or something else? I started this as a joke question. It ended up back at the most serious conclusion of the robot series: **how you stop things**.
 
 ## What I did
 
@@ -45,20 +45,20 @@ The roles are separate, and I want to be upfront about it. **The simulation comp
 ### Body model
 
 - Segment proportions from de Leva (1996): 1.70 m, 62 kg, plus 1.3 kg of boots.
-- 3A angular momentum $L = 32.8 \pm 2.0$ kg m²/s and air time 0.68–0.76 s (Knoll & Hildebrand 1998).
+- 3A angular momentum {% katex inline %}L = 32.8 \pm 2.0{% endkatex %} kg m²/s and air time 0.68–0.76 s (Knoll & Hildebrand 1998).
 - Arm joint angles are prescribed as functions of time, and the trunk motion is solved from the conservation laws.
 
 My first attempt drove the arms with MuJoCo position servos, and it **blew up within a few milliseconds** (F63). The upper arm's inertia about its long axis is tiny, so the servo damping was far too strong. I went back to the main series' method: prescribe the shape and solve the conservation laws.
 
-Using de Leva's values as-is with tightly folded arms gave **4.62 turns, far too many** (F64), because the model's tuck is too ideal. I added the same $\Delta I = 0.256$ kg m² to every pose so that a normal 3A comes out at 3.43 turns (4.9 rev/s × 0.70 s). Where that $\Delta I$ is placed shows up later as a systematic error.
+Using de Leva's values as-is with tightly folded arms gave **4.62 turns, far too many** (F64), because the model's tuck is too ideal. I added the same {% katex inline %}\Delta I = 0.256{% endkatex %} kg m² to every pose so that a normal 3A comes out at 3.43 turns (4.9 rev/s × 0.70 s). Where that {% katex inline %}\Delta I{% endkatex %} is placed shows up later as a systematic error.
 
-The quantity I compare is $K$: the factor by which $L\,t_\mathrm{air}$ must change for a given arm pose to reach the same number of turns as a normal 3A. $K<1$ means the pose spins more easily.
+The quantity I compare is {% katex inline %}K{% endkatex %}: the factor by which {% katex inline %}L\,t_\mathrm{air}{% endkatex %} must change for a given arm pose to reach the same number of turns as a normal 3A. {% katex inline %}K<1{% endkatex %} means the pose spins more easily.
 
 ### Result 1: arms overhead actually spin *more* easily
 
 ![Arm poses and rotation in the 3A](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai03_axel_arms_en.png)
 
-| Arm pose / schedule | $K$ | Turns | Peak shoulder torque |
+| Arm pose / schedule | {% katex inline %}K{% endkatex %} | Turns | Peak shoulder torque |
 |---|---|---|---|
 | Folded at the chest (normal 3A) | 1.00 | 3.39 | 223 N·m |
 | Hands together overhead (both arms at once) | **0.85** | 3.97 | 426 N·m |
@@ -66,9 +66,9 @@ The quantity I compare is $K$: the factor by which $L\,t_\mathrm{air}$ must chan
 | Opened 20° from vertical (V shape) | 1.26 | — | — |
 | Straight out to the sides | 2.15 | — | — |
 
-With the hands together overhead, $I$ is **16% smaller** than with the arms folded at the chest. "Stretching the arms increases $I$" turned out to be true **only for arms out to the side** (F66: a wrong intuition).
+With the hands together overhead, {% katex inline %}I{% endkatex %} is **16% smaller** than with the arms folded at the chest. "Stretching the arms increases {% katex inline %}I{% endkatex %}" turned out to be true **only for arms out to the side** (F66: a wrong intuition).
 
-The catch is how sensitive this is to angle. Opening just 20° from vertical gives $K = 1.26$, which uses up the whole athletic margin in the literature (about 1.25× from the maximum $L$ and air time). Changing body proportions keeps $K$ at 0.84–0.87, so **body build is not the deciding factor**.
+The catch is how sensitive this is to angle. Opening just 20° from vertical gives {% katex inline %}K = 1.26{% endkatex %}, which uses up the whole athletic margin in the literature (about 1.25× from the maximum {% katex inline %}L{% endkatex %} and air time). Changing body proportions keeps {% katex inline %}K{% endkatex %} at 0.84–0.87, so **body build is not the deciding factor**.
 
 **Arms overhead are not "harder to spin". What is hard is holding them exactly vertical and having the strength to get them there.** Raising both arms overhead during rotation needed about 1.9× the shoulder torque of a normal tuck.
 
@@ -132,7 +132,7 @@ So I switched approaches and predicted the model's sensor signals from the hardw
 
 The trunk's peak angular velocity in a normal 3A is **2005 ± 172 °/s**, right at the gyro's limit. That is consistent with the paper's finding that the 3A rotation was tracked well. The hands and upper arms, though, reach 20–30 g of centripetal acceleration even in the air, beyond the 16 g range.
 
-I also brute-forced **3.3 million combinations** of body size, $L$, air time and arm pose (also pre-registered; it took 80 s) to find what is consistent with the finding. The finding mainly constrains air time (about 0.67 s or more), and **it cannot tell overhead arms from folded arms**. My earlier claim that "an overhead 3A would saturate the gyro and lose about half a turn" came from a fixed-$L$ comparison and was overstated (F79). Telling the poses apart would need the raw data (BVH or gyro time series).
+I also brute-forced **3.3 million combinations** of body size, {% katex inline %}L{% endkatex %}, air time and arm pose (also pre-registered; it took 80 s) to find what is consistent with the finding. The finding mainly constrains air time (about 0.67 s or more), and **it cannot tell overhead arms from folded arms**. My earlier claim that "an overhead 3A would saturate the gyro and lose about half a turn" came from a fixed-{% katex inline %}L{% endkatex %} comparison and was overstated (F79). Telling the poses apart would need the raw data (BVH or gyro time series).
 
 ### Result 5: a pitcher's release point
 
@@ -146,7 +146,7 @@ Finally, I ran a Monte Carlo study (200 runs per case, pre-registered) on whethe
 | Last-moment adjustment | −0.071 ± 0.114 | 66% | 40 ms |
 | Adjustment + one-arm tilt correction | −0.038 ± 0.078 | 84% | 40 ms |
 
-Re-choosing when to open the arms at 0.30 s into the flight **doubled the scatter of the opening time (20 → 40 ms) and halved the scatter of the landing turn count (0.236 → 0.114)**. The opening time tracks the takeoff error in $L$ closely ($r = -0.89$). **You let the middle of the motion scatter so that the result comes out the same**, which is exactly the release-point pattern.
+Re-choosing when to open the arms at 0.30 s into the flight **doubled the scatter of the opening time (20 → 40 ms) and halved the scatter of the landing turn count (0.236 → 0.114)**. The opening time tracks the takeoff error in {% katex inline %}L{% endkatex %} closely ({% katex inline %}r = -0.89{% endkatex %}). **You let the middle of the motion scatter so that the result comes out the same**, which is exactly the release-point pattern.
 
 It still **missed the pre-registered threshold** of a 20-point gain in success rate by landing at +17.5 points (F83). I did not move the threshold and called the hypothesis "partially supported". The arms can easily remove rotation but cannot add it.
 
@@ -172,7 +172,7 @@ This series records failures too, and the 3A study alone has **27** of them (F63
 | F63 | Drive the arms with position servos | Blew up in milliseconds. Switched to solving the conservation laws |
 | F64 | Fold the arms using de Leva's values as-is | 4.62 turns, too many. The tuck is too ideal |
 | F76 | Plan to compare against the paper's numbers | The paper had no numbers |
-| F79 | Compare arm poses at fixed $L$ | "Loses half a turn" was overstated. Corrected by brute force |
+| F79 | Compare arm poses at fixed {% katex inline %}L{% endkatex %} | "Loses half a turn" was overstated. Corrected by brute force |
 | F86 | Wrote that the unconstrained optimizer "rediscovered overhead arms without being told" | **The two hands overlapped by 12–22 cm, an impossible solution.** A missing no-overlap constraint. Claim withdrawn |
 | F87 | Launched long jobs detached from the environment | The environment restarted after an hour and everything was lost. Now saving checkpoints |
 | F89 | Same optimizer with contact added | Contact was never used. A local-optimizer limit |
@@ -181,18 +181,18 @@ F86 hurt the most. "The AI rediscovered overhead arms without being told!" was a
 
 ### About the errors
 
-- **Statistical**: ±0.012 on $K$ (Monte Carlo over segment values), 1.7–3.5 points on success rates, and ±0.08 turns from optimizer seeds.
-- **Numerical**: below $10^{-7}$ turns from time step and integrator. It does not change any conclusion.
-- **Systematic**: the largest is optimizer local optima, so "can't reach a 3A" only means "this method didn't find one". Others: the symmetric model can't cross the arms at the chest as in a real tuck; strength is a constant limit; the placement of the calibration $\Delta I$; and body size and $L$ aren't any real skater's values.
+- **Statistical**: ±0.012 on {% katex inline %}K{% endkatex %} (Monte Carlo over segment values), 1.7–3.5 points on success rates, and ±0.08 turns from optimizer seeds.
+- **Numerical**: below {% katex inline %}10^{-7}{% endkatex %} turns from time step and integrator. It does not change any conclusion.
+- **Systematic**: the largest is optimizer local optima, so "can't reach a 3A" only means "this method didn't find one". Others: the symmetric model can't cross the arms at the chest as in a real tuck; strength is a constant limit; the placement of the calibration {% katex inline %}\Delta I{% endkatex %}; and body size and {% katex inline %}L{% endkatex %} aren't any real skater's values.
 
 The full numbers and every failure are in the full paper (34 pages, Japanese) and the letter (5 pages, Japanese) in the repository.
 
 ## What's next
 
-- **A takeoff model**: generate $L$ on the ice while raising the arms. This is the real test of "move the arms during takeoff".
+- **A takeoff model**: generate {% katex inline %}L{% endkatex %} on the ice while raising the arms. This is the real test of "move the arms during takeoff".
 - **Global optimization and an asymmetric model**: a search that can reach the region where contact matters (for example CMA-ES), and arms that cross at the chest as in a real tuck.
 - **Sensing noise and delay**: the last-moment adjustment assumed perfect state knowledge, so it is an upper bound. Adding sensor noise and delay will show when the decision is best made, which feeds straight into a robot MPC with servo lag. (→ Done in side story 09; see section 4 of ["Robots Are Defined by How They Stop"](DEVTO_URL_06).)
-- **Testing against real data**: estimate $I(t)$ and $L$ from video or IMU data with UC-AutoMaiL's EKF/UKF, and run its consistency diagnostics (`filter_diagnostics`). This study only used the annealing, so the filters come in here.
+- **Testing against real data**: estimate {% katex inline %}I(t){% endkatex %} and {% katex inline %}L{% endkatex %} from video or IMU data with UC-AutoMaiL's EKF/UKF, and run its consistency diagnostics (`filter_diagnostics`). This study only used the annealing, so the filters come in here.
 
 I started with a joke question and ended up at the main series' most serious conclusion: robots are defined by how they stop. The same equation applies to a mobile suit in space, a triple axel on the ice and a cheap servo on my desk. AMBAC keeps being fun.
 

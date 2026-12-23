@@ -7,7 +7,7 @@ series: "AMBAC: Physical AI on a CPU"
 
 > **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
 
-> A side story in the AMBAC series ([entry article](DEVTO_URL_01)). In the "beyond the limits" article I found that a joint's margin is almost entirely $\theta_m = \omega t_d + I\omega^2/(2\tau)$ (**delay part + braking part**), and that most of it is delay ([article 08](DEVTO_URL_08)). This time I use that formula and the same body to ask what the **"performance boosts" of fiction** (Trans-Am from *Mobile Suit Gundam 00* and V-MAX from *Blue Comet SPT Layzner*) would demand of humanoid joints. Predictions were fixed before running; the wrong ones and every build mistake are included. All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
+> A side story in the AMBAC series ([entry article](DEVTO_URL_01)). In the "beyond the limits" article I found that a joint's margin is almost entirely {% katex inline %}\theta_m = \omega t_d + I\omega^2/(2\tau){% endkatex %} (**delay part + braking part**), and that most of it is delay ([article 08](DEVTO_URL_08)). This time I use that formula and the same body to ask what the **"performance boosts" of fiction** (Trans-Am from *Mobile Suit Gundam 00* and V-MAX from *Blue Comet SPT Layzner*) would demand of humanoid joints. Predictions were fixed before running; the wrong ones and every build mistake are included. All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
 ## Introduction: how many times is "3× performance" for a joint?
 
@@ -30,7 +30,7 @@ Conclusions first:
 
 ### Three readings of "3×"
 
-For an inertia-dominated motion (accelerate through an angle at full effort and stop), the torque needed is $\tau \propto I\omega^2/\theta$ and the power $P \propto \tau\omega \propto \omega^3$. So "3×" can mean three things:
+For an inertia-dominated motion (accelerate through an angle at full effort and stop), the torque needed is {% katex inline %}\tau \propto I\omega^2/\theta{% endkatex %} and the power {% katex inline %}P \propto \tau\omega \propto \omega^3{% endkatex %}. So "3×" can mean three things:
 
 | Reading | Torque | Speed | Power |
 |---|---|---|---|
@@ -44,9 +44,9 @@ If it is "3× speed", fast enough for afterimages, it needs 9× torque and 27× 
 
 From the "beyond the limits" article, the angle a joint travels before stopping (the margin) is
 
-$$
+{% katex %}
 \theta_m = \underbrace{\omega\, t_d}_{\text{delay part}} + \underbrace{\frac{I\omega^2}{2\tau}}_{\text{braking part}}
-$$
+{% endkatex %}
 
 If force grows with the square of speed (τ ∝ ω²), **the braking part stays the same and only the delay part grows with speed**. With a 50 ms delay (pilot and sensors), the margins for a human-sized body become (degrees, delay part + braking part = total):
 
@@ -170,14 +170,14 @@ The reaction to all this was: "looks like the conclusion is going to be 'don't u
 - Motion: the basic AMBAC pitch move, the **tuck**: hip 0 → 90°, knee 0 → 110°, shoulder 0 → 60° (each 30° short of its range end). Minimum jerk over T = 0.6 s / k, hold 0.4 s, return over T. The change in trunk pitch is the AMBAC effect itself.
 - Control: **computed torque** for the floating body (inverse dynamics including the trunk's reaction) as feedforward, plus delayed feedback:
 
-$$
+{% katex %}
 \tau = \mathrm{clip}\Big(\tau_{ff} + M_r\big(\omega_n^2 e + 2\omega_n \dot e\big),\ \pm\tau_{max}\Big),\quad e = q_{ref}(t-t_d) - q(t-t_d)
-$$
+{% endkatex %}
 
 - Two readings of the boost: **strong** (torque limit × k², exactly the force needed to do the same motion k× faster) and **fixed** (normal torque, only the speed command × k).
 - **Unplanned stop**: mid-tuck, at T/2 when the hip is fastest, a "stop" is issued. It reaches the joints after t_d; until then the plan continues. Three ways to stop:
   - **estop**: when it arrives, freeze the command at the angle where the stop was issued; only feedback stops the joint
-  - **ebrake**: from the planned state at arrival, build a constant-deceleration path with $a_b = 0.5\tau_{max}/I_j$ and track it (**planned braking**)
+  - **ebrake**: from the planned state at arrival, build a constant-deceleration path with {% katex inline %}a_b = 0.5\tau_{max}/I_j{% endkatex %} and track it (**planned braking**)
   - **ebrakeF**: like ebrake, but with normal torque
 
 8 individuals (trunk mass ±10 %) × 4 k × 3 delays (0, 20, 50 ms) × 2 timesteps (0.2, 0.1 ms) × 5 modes = 960 runs.
@@ -186,8 +186,8 @@ $$
 
 Test runs with one individual to build the controller failed three times:
 
-1. **F165: 10 Hz feedback with a 50 ms delay diverged.** PD with delay oscillates when $\omega_n t_d$ is large. → bandwidth lowered to $\omega_n = \min(2\pi\cdot 10,\ 0.25/t_d)$.
-2. **F166: comparing the delayed measurement with the *current* command.** Even when tracking perfectly, speed × t_d shows up as error and it overpushes (k = 1, 50 ms: knee overshoots 25°; 0° at zero delay). → compare with the command at the same time; overshoot dropped below 0.2°. Before that, computing feedforward from the floor-fixed body's diagonal inertia $M_{ii}$ also overshot badly because it ignored the trunk's reaction; I switched to computed torque for the floating body.
+1. **F165: 10 Hz feedback with a 50 ms delay diverged.** PD with delay oscillates when {% katex inline %}\omega_n t_d{% endkatex %} is large. → bandwidth lowered to {% katex inline %}\omega_n = \min(2\pi\cdot 10,\ 0.25/t_d){% endkatex %}.
+2. **F166: comparing the delayed measurement with the *current* command.** Even when tracking perfectly, speed × t_d shows up as error and it overpushes (k = 1, 50 ms: knee overshoots 25°; 0° at zero delay). → compare with the command at the same time; overshoot dropped below 0.2°. Before that, computing feedforward from the floor-fixed body's diagonal inertia {% katex inline %}M_{ii}{% endkatex %} also overshot badly because it ignored the trunk's reaction; I switched to computed torque for the floating body.
 3. **F167: bang-bang braking ("push back at max torque until the measured speed crosses zero") went wild in reverse.** The floating body's effective inertia is small (hip 1.8 kg·m², knee 0.4 kg·m²), so max torque stops it in a few ms, but the measurement is 50 ms late, so it keeps accelerating backwards (k = 1, 50 ms: hip 6° past its range end, end force 2,010 N·m, ligament 2,384 N·m, 15 g). → switched to planned braking (ebrake).
 
 Test runs used only delays of 0 and 50 ms, and the predictions were written after seeing those numbers (all of them are recorded in the docs).
@@ -211,7 +211,7 @@ In the main 960 runs (413 s), **at 20 ms delay the strong mode (planned motion) 
 
 Sweeping the delay over 5–50 ms on the spot showed **the hip feedback oscillating while saturated for every delay from 5 to 30 ms** (k = 1, 5 ms delay: 26 % saturation).
 
-The cause: $\omega_n = 0.25/t_d$ is a stable rule of thumb for a *single* joint. But setting the gain from the diagonal $I_j$ alone **raises the bandwidth of the coupled hip–knee mode (the smaller eigenvalue of the effective inertia matrix), which the delay destabilises**. At 50 ms the bandwidth is only 0.8 Hz, so it happened not to show. **The real failure was test-running only at 0 and 50 ms.**
+The cause: {% katex inline %}\omega_n = 0.25/t_d{% endkatex %} is a stable rule of thumb for a *single* joint. But setting the gain from the diagonal {% katex inline %}I_j{% endkatex %} alone **raises the bandwidth of the coupled hip–knee mode (the smaller eigenvalue of the effective inertia matrix), which the delay destabilises**. At 50 ms the bandwidth is only 0.8 Hz, so it happened not to show. **The real failure was test-running only at 0 and 50 ms.**
 
 Pre-registered verdicts:
 
@@ -230,7 +230,7 @@ Pre-registered verdicts:
 
 ### Result 2: gain from the effective inertia matrix (post hoc)
 
-I changed the feedback gain to multiply by **the floating body's full effective inertia matrix $M_r$ (a Schur complement)** instead of the diagonal $I_j$, computed every step, so every coupled mode gets the same bandwidth. Same 960 runs again (496 s). **These are post-hoc results and are not used to judge the predictions.**
+I changed the feedback gain to multiply by **the floating body's full effective inertia matrix {% katex inline %}M_r{% endkatex %} (a Schur complement)** instead of the diagonal {% katex inline %}I_j{% endkatex %}, computed every step, so every coupled mode gets the same bandwidth. Same 960 runs again (496 s). **These are post-hoc results and are not used to judge the predictions.**
 
 | Prediction | Post-hoc result |
 |---|---|

@@ -13,16 +13,16 @@ series: "AMBAC: Physical AI on a CPU"
 
 In "beyond the limits" I confirmed that a joint can stop if it keeps a margin of
 
-$$
+{% katex %}
 \theta_m = \omega\, t_d + \frac{I\omega^2}{2\tau}
-$$
+{% endkatex %}
 
 (delay part + braking part). But a real body is connected. **Brake the root joint hard and the joints further out get flung** (the whip effect). Stop the shoulder suddenly and the forearm holding a sword swings outward and straightens the elbow.
 
 So I split the stopping decision into two layers:
 
 1. **L1 (per joint)**: from each joint's spare angle (angle to the range end − θ_m), decide "control stops it / the ligament takes it / it slips / it hits the hard end"
-2. **L2 (connected body)**: using the mass matrix $M$, choose all joints' braking torques at once by bounded least squares; joints that cannot be satisfied are handed to the absorbing side (ligament, slip)
+2. **L2 (connected body)**: using the mass matrix {% katex inline %}M{% endkatex %}, choose all joints' braking torques at once by bounded least squares; joints that cannot be satisfied are handed to the absorbing side (ligament, slip)
 
 I built these as toolkit components and tested them on side story 10's **right arm + Flame Saber** (the prop sword from *Kamen Rider Agito*'s Trinity Form, 0.6 kg).
 
@@ -46,7 +46,7 @@ Conclusions first:
 ### Two ways to stop
 
 - **A (per joint, the way so far)**: each joint looks only at its own speed and brakes at full effort
-- **C (L2 allocation)**: every step, set a "stopping acceleration" target for every joint (including still ones, so they are not flung) and minimise $\|W(M^{-1}(\tau - h) - a)\|^2$ within the torque limits. **The pre-registered weights were $W_j = 1/\max(\text{angle to the end}, 2°)$** (favour joints close to their end)
+- **C (L2 allocation)**: every step, set a "stopping acceleration" target for every joint (including still ones, so they are not flung) and minimise {% katex inline %}\|W(M^{-1}(\tau - h) - a)\|^2{% endkatex %} within the torque limits. **The pre-registered weights were {% katex inline %}W_j = 1/\max(\text{angle to the end}, 2°){% endkatex %}** (favour joints close to their end)
 
 ### Predictions and rules (pre-registered)
 
@@ -62,7 +62,7 @@ My gut note said "L1 misses the flung joints (elbow, forearm, wrist), so P1 will
 
 ### One stumble before running (F181)
 
-The first version of A used the diagonal of $M$ (inertia with the other joints locked) for its gains, and **at 1 kHz it oscillated instead of stopping**. The arm's joints are strongly coupled: the largest eigenvalue of $M^{-1}\mathrm{diag}(M)$ was 4.7, beyond the stability condition (eigenvalue × dt / tc < 2) at a 1 ms step and a 10 ms braking time constant. Switching to $1/(M^{-1})_{jj}$ (inertia with the other joints free) made it stop, and only then were the predictions registered. Lesson: **decentralised gains from the diagonal of $M$ can be unstable in discrete time on a strongly coupled arm.**
+The first version of A used the diagonal of {% katex inline %}M{% endkatex %} (inertia with the other joints locked) for its gains, and **at 1 kHz it oscillated instead of stopping**. The arm's joints are strongly coupled: the largest eigenvalue of {% katex inline %}M^{-1}\mathrm{diag}(M){% endkatex %} was 4.7, beyond the stability condition (eigenvalue × dt / tc < 2) at a 1 ms step and a 10 ms braking time constant. Switching to {% katex inline %}1/(M^{-1})_{jj}{% endkatex %} (inertia with the other joints free) made it stop, and only then were the predictions registered. Lesson: **decentralised gains from the diagonal of {% katex inline %}M{% endkatex %} can be unstable in discrete time on a strongly coupled arm.**
 
 ## Result 1: the elbow that wasn't moving broke most often
 
@@ -91,7 +91,7 @@ Overruns per joint:
 
 In one diverged run, C put −78 N·m into shoulder elevation (se) and dropped the arm from 90° to 1°. As se approaches 0°, the axes of shoulder horizontal ad/abduction and rotation line up (**shoulder gimbal lock**), the mass matrix becomes nearly singular, and MuJoCo reset the state.
 
-The cause was the weights. With $W = 1/\max(\text{angle to end}, 2°)$, se, far from its end, got a weight of only $2°/78° \approx 0.03$, so **the least squares treated se as disposable and used it to stop the other joints**. Weights meant to "favour joints near their end" had become "joints far from their end can be thrown away".
+The cause was the weights. With {% katex inline %}W = 1/\max(\text{angle to end}, 2°){% endkatex %}, se, far from its end, got a weight of only {% katex inline %}2°/78° \approx 0.03{% endkatex %}, so **the least squares treated se as disposable and used it to stop the other joints**. Weights meant to "favour joints near their end" had become "joints far from their end can be thrown away".
 
 ### Verdicts
 
