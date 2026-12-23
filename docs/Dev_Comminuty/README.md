@@ -55,8 +55,8 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 | 13 | [13_tank_brake_and_waist.md](13_tank_brake_and_waist.md) | `articles/ambac-13-tank-brake-waist.md` (steps 38–39, docs/37–38) | done (links TODO) |
 | 14 | [14_side_story_kick_prep_hero_landing.md](14_side_story_kick_prep_hero_landing.md) | `articles/ambac-14-bangai-kick-prep-hero-landing.md` (side story 16, docs/39) | done (links TODO) |
 | 15 | [15_pose_from_photo_video.md](15_pose_from_photo_video.md) | `articles/ambac-15-pose-from-photo-video.md` (pose app: photo / video → pose, F231–F241) | done (links TODO) |
-| 16 | [16_space_attitude_by_arms.md](16_space_attitude_by_arms.md) | (English first; Zenn later) steps 40–42, 44, 45, docs/41–43, 45, 46 | done (links TODO) |
-| 17 | [17_ros2_realtime_to_maya.md](17_ros2_realtime_to_maya.md) | (English first; Zenn later) steps 43, 46–48, docs/44, 47–49 | done (links TODO) |
+| 16 | [16_space_attitude_by_arms.md](16_space_attitude_by_arms.md) | `articles/ambac-16-space-attitude-by-arms.md` (steps 40–42, 44, 45, docs/41–43, 45, 46) | done (links TODO) |
+| 17 | [17_ros2_realtime_to_maya.md](17_ros2_realtime_to_maya.md) | `articles/ambac-17-ros2-realtime-to-maya.md` (steps 43, 46–48, docs/44, 47–49) | done (links TODO) |
 | — | (book, 14 chapters) | `books/ambac-cpu-simulation/` | not translated yet |
 
 ## Zenn の投稿順（2026-12-04）
