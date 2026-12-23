@@ -18,12 +18,12 @@ import pickle
 from pathlib import Path
 
 import numpy as np
-from scipy.optimize import minimize
+from scipy.optimize import OptimizeResult, minimize
 from scipy.spatial.transform import Rotation
 
 from .attitude import N_PATH, PITCH_MAX, YAW_MAX, Body, cone_path, duration
 from .attitude_corridor import Corridor, off_path
-from .attitude_plan import Planner, swing_of
+from .attitude_plan import Planner, gauss_newton, swing_of
 
 ELBOW_MAX = np.radians(150)
 
@@ -336,16 +336,19 @@ class ShapePlanner(Planner):
                         out[a] = (m0[a][0], m0[a][1], tuple(float(v) for v in x[o:o + n])); o += n
                     return tuple(out)
 
-                def cost(x):
+                def resid(x):
                     m = move(x)
                     if any(not valid(m[a][0], m[a][2]) for a in act):
-                        return 10.0
+                        return None
                     path = self.path(m)
                     if path is None:
-                        return 10.0
-                    return ((self.fixed(self.b.turn(path), k) * drift(duration(path, rate, settle))).inv() * T).magnitude()
+                        return None
+                    return ((self.fixed(self.b.turn(path), k) * drift(duration(path, rate, settle))).inv() * T).as_rotvec()
+
+                def cost(x):
+                    r = resid(x); return 10.0 if r is None else np.linalg.norm(r)
                 x0 = np.concatenate([m0[a][2] for a in act])
-                s = minimize(cost, x0, method="Nelder-Mead", options=dict(maxfev=30 * len(x0), fatol=np.radians(0.02), xatol=1e-3,
+                s = OptimizeResult(zip("x fun".split(), gauss_newton(resid, x0))) if self.fast else minimize(cost, x0, method="Nelder-Mead", options=dict(maxfev=30 * len(x0), fatol=np.radians(0.02), xatol=1e-3,
                              initial_simplex=x0 + np.vstack([np.zeros(len(x0)), 0.12 * np.eye(len(x0))])))
                 if s.fun < best:
                     path = self.path(move(s.x))

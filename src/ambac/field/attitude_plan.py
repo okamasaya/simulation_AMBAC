@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from scipy.optimize import minimize
+from scipy.optimize import OptimizeResult, minimize
 from scipy.spatial.transform import Rotation
 
 from .attitude import Body, Cyclic, cone_path, duration
@@ -21,6 +21,31 @@ from .attitude import Body, Cyclic, cone_path, duration
 def swing_of(Rs):
     """周の途中の振れ [rad]: 各時刻の姿勢と、周の始め・終わりの姿勢のうち近い方との角度の最大"""
     return float(np.minimum(Rs.magnitude(), (Rs[-1].inv() * Rs).magnitude()).max())
+
+
+def gauss_newton(resid, x0, tol=np.radians(0.02), iters=6, h=1e-4, step=0.12):
+    """残りの回転ベクトル resid(x)（3 つ。形にならない x では None）を 0 にする x を、傾きを使って探す（段階 47）。
+    未知数が残りの数 3 より多いので、x の動きが一番小さい解（擬似逆行列）を選ぶ。1 回の動きは step まで。戻り値: (x, 残りの大きさ)"""
+    x = np.array(x0, float); r = resid(x)
+    if r is None:
+        return x, 10.0
+    f = np.linalg.norm(r)
+    for _ in range(iters):
+        if f < tol:
+            break
+        J = np.zeros((3, len(x)))
+        for i in range(len(x)):
+            d = np.zeros(len(x)); d[i] = h; ri = resid(x + d)
+            if ri is not None:
+                J[:, i] = (ri - r) / h
+        dx = -np.linalg.pinv(J, rcond=1e-3) @ r; dx *= min(1.0, step / max(np.abs(dx).max(), 1e-12))
+        for a in (1.0, 0.5, 0.25):          # 減らなければ、動きを半分にする
+            rn = resid(x + a * dx)
+            if rn is not None and np.linalg.norm(rn) < f:
+                x, r, f = x + a * dx, rn, np.linalg.norm(rn); break
+        else:
+            break
+    return x, float(f)
 
 
 class Planner:
@@ -33,6 +58,7 @@ class Planner:
         keep = self.sw <= self.swing
         self.moves = [m for m, ok in zip(self.moves, keep) if ok]; self.turns = Rotation.from_quat(Q[keep]); self.travel = self.travel[keep]; self.sw = self.sw[keep]
 
+    fast = False    # 届く直前の形の微調整を、Nelder–Mead ではなく gauss_newton で行う（段階 47。既定は今までどおり）
     lag = None      # 段階 45 の追記 6: 候補ごとのサーボの遅れの補正（Rotation の列。attitude_lag.apply_lag が入れる）
 
     def fixed(self, R, k):
@@ -158,13 +184,16 @@ class Planner:
                         m[i][j] = a
                     return tuple(None if p is None else tuple(p) for p in m)
 
-                def cost(x):
+                def resid(x):
                     path = self.path(move(x))
                     if path is None or any(not 0.02 < a < 1.3 for a in x[2::3]):
-                        return 10.0
-                    return ((self.fixed(self.b.turn(path), k) * drift(duration(path, rate, settle))).inv() * T).magnitude()
+                        return None
+                    return ((self.fixed(self.b.turn(path), k) * drift(duration(path, rate, settle))).inv() * T).as_rotvec()
+
+                def cost(x):
+                    r = resid(x); return 10.0 if r is None else np.linalg.norm(r)
                 x0 = np.array([m0[i][j] for i, j in idx])
-                s = minimize(cost, x0, method="Nelder-Mead", options=dict(maxfev=45 * len(x0) // 3 * 2, fatol=np.radians(0.02), xatol=1e-3,
+                s = OptimizeResult(zip("x fun".split(), gauss_newton(resid, x0))) if self.fast else minimize(cost, x0, method="Nelder-Mead", options=dict(maxfev=45 * len(x0) // 3 * 2, fatol=np.radians(0.02), xatol=1e-3,
                              initial_simplex=x0 + np.vstack([np.zeros(len(x0)), 0.12 * np.eye(len(x0))])))
                 if s.fun < best:
                     path = self.path(move(s.x))

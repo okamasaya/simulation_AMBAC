@@ -5,6 +5,7 @@
 受ける : /joint_command（sensor_msgs/JointState、name と position）, /joint_trajectory（trajectory_msgs/JointTrajectory、受けた時からたどる）, /cmd_vel（geometry_msgs/Twist、履帯の機体）
 サービス: ~/reset（std_srvs/Trigger）
 """
+import math
 import time
 
 import rclpy
@@ -103,7 +104,9 @@ class SimNode(StateNode):
         self.demo = self.declare_parameter("demo", True).value
         rate = self.declare_parameter("max_joint_rate", 2.0).value
         self.robot = robot
+        spin = self.declare_parameter("spin_deg_s", [0.0, 0.0, 0.0]).value     # 始めに残っている胴体の回転（胴体座標）[deg/s]
         self.sim = Simulator(robot, stage, rate)
+        self.sim.set_spin([math.radians(x) for x in spin])
         self._start()
         self.create_subscription(JointState, "joint_command", self.on_joint, 10)
         self.create_subscription(JointTrajectory, "joint_trajectory", self.on_trajectory, 10)

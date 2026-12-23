@@ -4,6 +4,7 @@
   ros2 topic pub --once /target_attitude geometry_msgs/msg/QuaternionStamped "{header: {frame_id: world}, quaternion: {z: 0.7071068, w: 0.7071068}}"
 """
 import sys
+from typing import List
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, Shutdown
@@ -19,13 +20,15 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("corridor_deg", default_value="5.0", description="道筋からの外れの上限 [deg]。0 で制限なし"),
         DeclareLaunchArgument("plan_ahead", default_value="true", description="動いている間に次の 1 周を先に計画する"),
-        DeclareLaunchArgument("shapes", default_value="false", description="段階 45 の新しい腕の動かし方も使う（docs/47）"),
+        DeclareLaunchArgument("spin", default_value="[0.0, 0.0, 0.0]", description="始めに残っている胴体の回転 [deg/s]（胴体座標）。例: spin:='[0.3, 0.3, 0.3]'"),
+        DeclareLaunchArgument("shapes", default_value="true", description="段階 45 の新しい腕の動かし方も使う（docs/48）。false で円錐だけ"),
         DeclareLaunchArgument("hold", default_value="true", description="届いた後も向きを保つ"),
         DeclareLaunchArgument("stream", default_value="false", description="true なら前の方式（関節角を 10 ms ごとに送る）"),
         DeclareLaunchArgument("rviz", default_value="true"),
         # sim_node と同じく、Windows では Python を直接起動する（sim.launch.py の注を参照）
         Node(executable=sys.executable, arguments=["-m", "ambac_sim.sim_node"], name="ambac_sim", output="screen",
-             parameters=[{"robot": "space_arm2", "stage": "space", "demo": False, "max_joint_rate": 4.0}]),   # 経路の速さの最大 3 rad/s を削らない
+             parameters=[{"robot": "space_arm2", "stage": "space", "demo": False, "max_joint_rate": 4.0,
+                          "spin_deg_s": ParameterValue(cfg("spin"), value_type=List[float])}]),   # 経路の速さの最大 3 rad/s を削らない
         Node(executable=sys.executable, arguments=["-m", "ambac_sim.attitude_node"], name="ambac_attitude", output="screen",
              parameters=[{"robot": "space_arm2", "corridor_deg": ParameterValue(cfg("corridor_deg"), value_type=float),
                           "stream": ParameterValue(cfg("stream"), value_type=bool),
