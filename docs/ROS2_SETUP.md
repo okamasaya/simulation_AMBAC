@@ -148,6 +148,8 @@ pixi run ros2 run ambac_sim replay recordings/arm_linked_track_arm_24cm_forward.
 | 名前 | 型 | 向き | 内容 |
 |---|---|---|---|
 | `/joint_command` | JointState | 入 | 目標角 [rad]。変化の速さは既定で 2 rad/s まで（`max_joint_rate`） |
+| `/joint_trajectory` | JointTrajectory | 入 | 関節の経路をまとめて。受けた時からたどる。`header.stamp` が経路の番号（同じ番号の送り直しは無視） |
+| `/joint_trajectory_done` | Header | 出 | 終えた経路の番号（`frame_id`）と、終えた時刻（`stamp`） |
 | `/cmd_vel` | Twist | 入 | 履帯の機体の速度。0.5 秒途切れると止まる。旋回は `twin_track_arm` だけ |
 | `/joint_states`, `/odom`, TF `world → base`, `/clock` | — | 出 | 100 Hz（実時間に追いつく機体のとき） |
 | `/markers` | MarkerArray | 出 | RViz2 の表示（約 33 Hz） |

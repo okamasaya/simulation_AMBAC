@@ -9,6 +9,9 @@ attitude_node と同じ組み合わせ：シミュレーターは sim_node の�
 届くまでの時間が、計画の間シミュレーションを止めた場合の 1.25 倍以下（計画を待つ間の腕の休みで遅くなる分）。
 --ahead（段階 44、F255 の対策：動いている間に次の 1 周を先に計画する。rt_ahead.json）の基準（回す前に決めた）：
 上と同じ 3 つを 9 本すべてで満たし、どの目標も先に計画しない場合（rt.json）より 10 % 以上は遅くならない。
+--whole（F267 の対策：1 周の経路をまとめて渡す。--ahead も付ける。rt_whole.json）の基準（回す前に決めた）：
+9 本すべて届き、残り 0.5° 未満、遅れ 0.1 秒未満。どの目標も rt_ahead.json の時間の 1.10 倍以下。
+--tag=名前 で、結果のファイル名の後ろに付ける（目標を分けて並べて回すとき）。
 """
 import json
 import os
@@ -43,11 +46,16 @@ def run(ctrl, name, realtime=True):
         p, o = sim.base_pose(); _, w = sim.base_twist(); q, _, _ = sim.joint_state(); R = Rotation.from_quat(o)
         cmd = ctrl.update(sim.d.time, R, w, q)
         if cmd is not None:
-            sim.set_targets(sim.joints, cmd)
+            sim.set_targets(sim.joints, cmd) if not ctrl.whole else None
+        path = ctrl.take_path()
+        if path is not None:
+            sim.set_trajectory(ctrl.joints, path[1], path[2], (name, path[0]))
         err.append(ctrl.error_deg(R))
         if ctrl.state in ("done", "failed"):
             break
         sim.step(n)
+        if ctrl.whole and sim.traj_end is not None:
+            ctrl.finished(sim.traj_id[1], sim.traj_end)
         if realtime:
             ahead = sim.d.time - (time.monotonic() - wall0)
             if ahead > 0:
@@ -62,13 +70,14 @@ def run(ctrl, name, realtime=True):
 
 
 if __name__ == "__main__":
-    sync, ahead = "--sync" in sys.argv, "--ahead" in sys.argv; sys.argv = [a for a in sys.argv if a not in ("--sync", "--ahead")]
+    sync, ahead, whole = ("--" + k in sys.argv for k in ("sync", "ahead", "whole")); tag = "".join("_" + a[6:] for a in sys.argv if a.startswith("--tag="))
+    sys.argv = [a for a in sys.argv if not a.startswith("--")]
     names = sys.argv[1:] or ["yaw90", "roll90", "pitch90"] + [f"r{i}" for i in range(6)]
-    ctrl = AttitudeController("space_arm2", corridor_deg=5.0, threaded=not sync, ahead=ahead); out = []
+    ctrl = AttitudeController("space_arm2", corridor_deg=5.0, threaded=not sync, ahead=ahead, whole=whole); out = []
     for nm in names:
         r = run(ctrl, nm, realtime=not sync); out.append(r)
         print(f"{nm:8s} {r['angle']:5.1f}° {r['result']:6s} {r['cycles']:3d} 周 {r['time']:6.1f} s（実時間 {r['wall']:6.1f} s、遅れ最大 {r['late']:.2f} s）"
               f" 残り {r['error']:.2f}° | 計画 中央 {r['plan_median']:.2f} 最大 {r['plan_max']:.2f} 合計 {r['plan_sum']:.1f} s"
               f" | 先の計画を使った {r['used_ahead']} 周", flush=True)
-    f = ROOT / "data" / "field43" / ("rt_sync.json" if sync else "rt_ahead.json" if ahead else "rt.json"); f.parent.mkdir(exist_ok=True)
+    f = ROOT / "data" / "field43" / (("rt_whole" if whole else "rt_sync" if sync else "rt_ahead" if ahead else "rt") + tag + ".json"); f.parent.mkdir(exist_ok=True)
     f.write_text(json.dumps(out, ensure_ascii=False, indent=0), encoding="utf-8")

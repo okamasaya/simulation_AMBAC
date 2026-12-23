@@ -69,6 +69,7 @@ class Simulator:
         self.d.ctrl[self.act] = q
         self.target = q.copy()
         self.loop = False
+        self.traj = None; self.traj_id = None; self.traj_end = None
         mujoco.mj_forward(self.m, self.d)
 
     def start_loop(self):
@@ -91,7 +92,30 @@ class Simulator:
             new[self.joints.index(n)] = p
         if self.loop:   # 手本のループから、いまの目標角を起点に引き継ぐ
             self.loop = False
+        self.traj = None
         self.target = new
+
+    def set_trajectory(self, names, times, positions, key=None):
+        """関節の経路をまとめて受け、今から自分の時計でたどる（指令が途切れても形が崩れない。docs/44 の F267）.
+        times: 受けた時からの時刻 [s]、positions: 時刻ごとの目標角 [rad]。key が今の（終えた）経路と同じなら、送り直しとみて何もしない。
+        終わると traj_end に終わった時刻が入る。不正な経路は ValueError で、何も変えない"""
+        if key is not None and key == self.traj_id:
+            return False
+        t, p = np.asarray(times, float), np.asarray(positions, float)
+        bad = [n for n in names if n not in self.joints]
+        if bad or len(set(names)) != len(names):
+            raise ValueError(f"関節の名前が正しくない（{bad or names}。使える関節: {self.joints}）")
+        if t.ndim != 1 or len(t) == 0 or p.shape != (len(t), len(names)):
+            raise ValueError("経路の点と時刻・関節の数が合わない")
+        if not (np.isfinite(t).all() and np.isfinite(p).all()) or t[0] < 0 or (np.diff(t) <= 0).any():
+            raise ValueError("経路の時刻は 0 以上で増えていくこと。値は有限であること")
+        full = np.tile(self.target, (len(t), 1))
+        full[:, [self.joints.index(n) for n in names]] = p
+        if t[0] > 0:
+            t, full = np.r_[0.0, t], np.vstack([self.target, full])
+        self.loop = False
+        self.traj, self.traj_id, self.traj_end = (self.d.time, t, full), key, None
+        return True
 
     def set_velocity(self, vx, wz=0.0):
         """台車の速さ vx [m/s] と旋回 wz [rad/s]。旋回は左右 2 本の履帯の機体だけ（滑るので実際の旋回は遅くなる）"""
@@ -107,8 +131,16 @@ class Simulator:
                 self.target = loop_target(self.d.time)
                 self.d.ctrl[self.act] = self.target
             else:
+                if self.traj is not None:
+                    t0, tt, pp = self.traj
+                    s = self.d.time - t0
+                    k = min(max(int(np.searchsorted(tt, s, side="right")) - 1, 0), max(len(tt) - 2, 0))
+                    a = 1.0 if s >= tt[-1] or len(tt) == 1 else (s - tt[k]) / (tt[k + 1] - tt[k])
+                    self.target = pp[-1].copy() if a == 1.0 else pp[k] + a * (pp[k + 1] - pp[k])
                 c = self.d.ctrl[self.act]
                 self.d.ctrl[self.act] = c + np.clip(self.target - c, -self.rate * dt, self.rate * dt)
+                if self.traj is not None and s >= tt[-1] and np.abs(self.target - self.d.ctrl[self.act]).max() < 1e-9:
+                    self.traj, self.traj_end = None, self.d.time
             t = self.d.time
             mujoco.mj_step(self.m, self.d)
             if self.d.time <= t or not np.isfinite(self.d.qpos).all():
