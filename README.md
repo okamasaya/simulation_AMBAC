@@ -226,7 +226,7 @@ python field01_space.py            # field02〜17 も同様（05: 性能表・�
 - [ ] 戦車型の自然な止まり方（駆動の部分で止めるか、ゆっくり逆向きに加速するか）
 - [ ] パッケージ化：シミュレーションの核を物理エンジンから切り離したライブラリ（配布を予定し、いまは検証中）。最初は MuJoCo のプラグイン
 - [ ] リアルタイムの較正器（センサの値で kinematic fit 型の逐次校正を実行中に回す）
-- [ ] ROS 2 との連携（着手。Windows に直接入れた ROS 2 Jazzy で、最小のノード `ros2_ws/src/ambac_sim` と RViz2 の表示、履帯の走行の再生まで確認。姿勢制御のノード化はこれから。手順は [docs/ROS2_SETUP.md](docs/ROS2_SETUP.md)、現状と次の目標は [引き継ぎ](docs/handoff/2026-12-21_ros2_handoff.md)）
+- [ ] ROS 2 との連携（着手。Windows に直接入れた ROS 2 Jazzy で、最小のノード `ros2_ws/src/ambac_sim` と RViz2 の表示、履帯の走行の再生まで確認。姿勢制御のノード化はこれから。手順は [docs/ROS2_SETUP.md](docs/ROS2_SETUP.md)、現状と次の目標は [引き継ぎ](docs/handoff/2026-12-23_attitude_handoff.md)）
 - [ ] Maya のプラグイン（構想中・使用許諾を確認中）
 
 ### 残っている個別の課題
