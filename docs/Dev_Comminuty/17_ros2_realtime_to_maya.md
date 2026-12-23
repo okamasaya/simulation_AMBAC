@@ -37,6 +37,11 @@ pixi run ros2 topic pub --once /target_attitude geometry_msgs/msg/QuaternionStam
 
 The second command asks for a 90° yaw. It takes about 20 s and 4 or 5 loops.
 
+The robot is a humble mock-up: a box with two sticks. Still, you can watch the body creep round with every arm loop until it lines up with the green box, the target.
+
+![Yaw by 90 degrees, recorded over ROS 2](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/figures/field/gifs/field48_ros_yaw90.gif)
+*A run over real ROS 2 messages, at 2× speed. This is not the RViz2 window: it is the recorded file, described further down, drawn with MuJoCo.*
+
 Before this, the same setup had one other job: driving tracked robots over steps in simulation. Moving the arm well raised the highest step a robot could climb from 17 cm to 24 cm (five starting positions per height, with one miss at 20 cm). It also exposed a mistake in an older stage of mine, where the arm had been passing *through* the step. **Watch your simulations, and measure clearances. Do not only read the success rate.**
 
 ## Making the planner fast enough
