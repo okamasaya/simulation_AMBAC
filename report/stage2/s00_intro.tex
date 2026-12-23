@@ -1,0 +1,43 @@
+\chapter{この報告書の使い方}\label{ch:intro}
+
+\section{読む人と目的}
+
+ロボットや動きの制御を作る人が、\textbf{同じものを作り直せる}ことを目的にする。
+プロジェクトの文書は、役割で分かれている。
+
+\begin{center}\small
+\begin{tabular}{@{}L{4.2cm}L{9.6cm}@{}}\toprule
+文書 & 役割 \\ \midrule
+技術報告書（第 1 段階） & 形が姿勢・安定・移動に与える意味。Sim01〜10 の理論と結果（\texttt{report/main.tex}） \\
+\textbf{本報告書（第 2 段階）} & シミュレーション場で作った制御の、式・手順・設定値・試験の方法 \\
+全体の論文（full paper） & 段階 1〜48 の結果と考察の全体 \\
+開発の記録（\texttt{docs/}） & 日ごとの経過、うまくいかなかったことの全記録 \\ \bottomrule
+\end{tabular}
+\end{center}
+
+\section{扱う範囲}
+
+第 1 版は、段階 40〜48（宇宙の姿勢制御、ROS 2、Maya）を扱う。段階 1〜39（試験場の作り方、部品の組み立て、校正、腕・歩行・止める動作）は、後の版で加える。
+それまでは \texttt{docs/11}〜\texttt{docs/40} と full paper を見てほしい。
+
+\begin{center}\small
+\begin{tabular}{@{}cL{7.6cm}L{4.2cm}@{}}\toprule
+段階 & 作ったもの & 章 \\ \midrule
+40 & 四元数の目標へ、腕の輪で向ける制御 & 第~\ref{ch:model}・\ref{ch:plan}~章 \\
+41 & 2 周先を読む、両腕を同時に動かす & 第~\ref{ch:plan}~章 \\
+42 & まっすぐ回る道筋からの外れを制限する & 第~\ref{ch:plan}~章 \\
+45 & 円錐以外の腕の動かし方、肘 & 第~\ref{ch:shapes}~章 \\
+44 & 回転が残った機体の向きを保つ & 第~\ref{ch:hold}~章 \\
+43・46・47 & ROS 2 のノード、実時間、雑音と遅れ & 第~\ref{ch:ros}~章 \\
+48 & 動きの記録と Maya への受け渡し & 第~\ref{ch:maya}~章 \\ \bottomrule
+\end{tabular}
+\end{center}
+
+\section{結果の読み方}
+
+\begin{itemize}
+\item \textbf{目標の組}：比べるときは、乱数の種 40 で作った 24 通りの向き（28〜179°）を使う。調整には別の種 41 の目標だけを使う。
+\item \textbf{合格の線}：段階 42 からは、本番を回す前に決めて書いた。段階 40・41 では事前に書いていない。
+\item \textbf{F のついた番号}（F249 など）は、うまくいかなかったことの通し番号である。第~\ref{ch:lessons}~章に、原因と直し方をまとめた。
+\item \textbf{数 \% の差は誤差とみなす}：両腕の候補を選ぶ乱数を変えただけで、目標ごとの時間は最大 1.39 倍変わった。
+\end{itemize}

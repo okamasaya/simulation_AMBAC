@@ -1,0 +1,46 @@
+\chapter{回転が残った機体の向きを保つ}\label{ch:hold}
+
+\section{「保つ」とは、打ち消し続けること}
+
+始めに回っていた分の角運動量は、外力がなければ消せない。腕を止めれば胴体はまた流れるので、流れを打ち消す小さな周回を続ける。
+
+ずれは\textbf{周の途中も含めて}測る。周と周の間だけで測ると最大 1.02°に見えた保ち方が、0.05~s ごとに測ると 7.68°振れていた（F258）。
+
+\section{1 周の選び方}
+
+目標から見た今の向きを $Y_0=R_t^{-1}R$、流れがないときの 1 周の途中の回転を $Q_i(\tau)$ とする。途中の向きを
+\begin{equation}
+Y_i(\tau)=Y_0\,Q_i(\tau)\,\Exp(\bm w\tau)
+\end{equation}
+で予測し、途中のずれの最大 $\hat e_i$ と、落ち着いた後のずれ $e_i$ から点数を付ける。
+\begin{equation}
+J_i=e_i+10\,\max(\hat e_i-e_{\mathrm{cap}},\,0),\qquad e_{\mathrm{cap}}=3.5\text{°}
+\label{eq:keep}
+\end{equation}
+点数の良い 4 個は、円錐の形を連続に調整してから比べる。0.5~s 待ってもずれが 0.5°の中なら、動かずに待つ。
+
+途中のずれの最大だけを小さくする点数では、うまくいかなかった。流れに少し負けて振れない周が選ばれ続け、ずれが周ごとに約 0.2°ずつ増えた（F257）。
+\textbf{終わりのずれを小さくし、途中は上限で抑える}形にすると直った。上限を 1.5〜2°まで厳しくすると、戻れる周が見つからず、かえって悪くなる。
+
+\section{結果}
+
+表~\ref{tab:hold} に 12 通りのまとめを、図~\ref{fig:hold} に 1 つの例を示す。
+
+\begin{table}[htbp]\centering\small
+\caption{0.5°/s の回転が残った 12 通りの目標で、届いた後 60~s 保ったときのずれ（段階 44）}\label{tab:hold}
+\begin{tabular}{@{}L{5.8cm}cccc@{}}\toprule
+保ち方 & 保てた & ずれの最大 [°] & 1°以内の時間 & 周の数（中央） \\ \midrule
+届くまでと同じ計画（道筋 5°） & 12/12 & 7.68 & 69\% & 56 \\
+段階 40 の選び方 & 12/12 & 21.63 & 59\% & 52 \\
+\textbf{途中を見て保つ（式~\ref{eq:keep}）} & 12/12 & \textbf{3.46} & \textbf{72\%} & \textbf{34} \\
+同、始めの回転なし & 12/12 & 0.41 & 100\% & 0 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{field/field44_attitude_hold.png}
+\caption{届いた後 60~s の、目標からのずれ（段階 44、0.5°/s、目標の 1 つ）。山の 1 つが腕の 1 周にあたる。}\label{fig:hold}
+\end{figure}
+
+ずれの最大は、ほぼ上限 $e_{\mathrm{cap}}$ で決まる。3°より小さく保ちたい用途では、振れの小さい候補を増やすか、リアクションホイールなど別の装置と組み合わせる必要がある。
+試したのは 0 と 0.5°/s だけである。
