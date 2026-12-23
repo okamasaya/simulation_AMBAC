@@ -74,7 +74,7 @@
 本稿は、手足の反作用で胴体の向きを変える AMBAC（Active Mass Balance Auto Control）を「答えの分かっている試験台」にして、この問いを 48 の段階で調べた記録である。
 第 12 版は、\textbf{ロボットや動きの制御を作る技術者と、本稿の数値・プログラムを使う人}に向けて、使える結果・使い方・使ってはいけない範囲を第~\ref{sec:users} 節にまとめ直した。
 主な結果は次のとおり。
-\renewcommand{\labelenumi}{(\arabic{enumi})}\begin{enumerate}\setlength{\itemsep}{1pt}
+\renewcommand{\labelenumi}{(\arabic{enumi})\ }\begin{enumerate}\setlength{\itemsep}{1pt}
 \item \textbf{学習と制御}：構造のない学習は、ループ運動の効果が振幅の 2 次であるために止まるが、振動子の構造を与えると理論上界の 98\% に達した。モデル誤差の下では学習した方策が頑健で（終端誤差 0.09°、開ループの最適制御 30.5°）、推進剤の計画は最適制御が担うべきだった。
 \item \textbf{止める}：腕・歩行・跳躍・着地のどの場面でも、限界は「速く動かす」ことより「止める」ことに来た。止めるために残す角の大半は遅れの分である。つながった腕では全関節のブレーキを質量行列で割り振ると、振られて端を越える肘が 86 → 18 組に減った。人型の上半身を載せた履帯の機体では、腰を固めて使うと止まる距離が約 3 割縮んだ。
 \item \textbf{校正}：答えを隠した仮想の実機で、推定の誤差を統計・計算・系統に分けた。「誤差約 2\%」の主因は推定法ではなく、仮想の実機の 1 次の積分法だった。当てはまりの良さ（$\chi^2$）には、この誤差は現れない。
@@ -2218,7 +2218,7 @@ pixi run ros2 run ambac_sim record_motion \
 プラグインには、読み込んだ場面を MuJoCo の計算と比べる自己診断を付けてあり、本物の Maya での最初の実行がそのまま照合になる。
 記録した後に再生する形で、同時に映すものではない。また、履帯の機体では車輪と履帯の板は回らない。
 
-\bigskip\begin{center}{\LARGE\textbf{結び}}\end{center}
+\newpage\begin{center}{\LARGE\textbf{結び}}\end{center}
 \phantomsection
 \addcontentsline{toc}{part}{結び}
 
