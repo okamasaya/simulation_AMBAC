@@ -1,0 +1,60 @@
+% AMBAC 技術報告書 第 2 段階（LuaLaTeX + jlreq）
+% ビルド: report/ で latexmk -lualatex main_stage2.tex
+% 第 1 段階（main.tex）とは別の冊。結果の一覧は full paper、ここは式・手順・設定値・再現の方法を書く。
+\documentclass[paper=a4paper,fontsize=10.5pt,report,openany]{jlreq}
+\usepackage{amsmath,amssymb,bm,mathtools}
+\usepackage{graphicx,xcolor}
+\usepackage{longtable,booktabs,array,calc}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{fancyvrb}
+\usepackage{algorithm,algpseudocode}
+\usepackage[most]{tcolorbox}
+\usepackage{url}
+\usepackage[hidelinks,bookmarksnumbered]{hyperref}
+\graphicspath{{../figures/}}
+\setcounter{tocdepth}{1}
+\newcommand{\repo}{https://github.com/okamasaya/simulation_AMBAC}
+\renewcommand{\algorithmicrequire}{\textbf{入力:}}
+\renewcommand{\algorithmicensure}{\textbf{出力:}}
+\floatname{algorithm}{アルゴリズム}
+\newtcolorbox{keypoint}{colback=gray!6,colframe=gray!60,boxrule=0.5pt,arc=2pt,left=4pt,right=4pt,top=3pt,bottom=3pt}
+% 本文の中に置く表（題なし）。jlreq の center は前後の空きがないので足す
+\newenvironment{intab}{\par\addvspace{0.8\baselineskip}\begin{center}\small}{\end{center}\par\addvspace{0.8\baselineskip}}
+\AtBeginEnvironment{table}{\setlength{\belowcaptionskip}{5pt}}
+\DeclareMathOperator{\Exp}{Exp}
+\DeclareMathOperator{\Log}{Log}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{\textbf{AMBAC 技術報告書 第 2 段階}\\[0.5em]
+\large 腕だけで向きを変える制御を作り、ROS 2 で動かし、Maya へ渡す\\
+--- 式・手順・設定値・再現の方法（段階 40〜48）---}
+\author{simulation\_AMBAC プロジェクト}
+\date{第 1 版（2026 年 12 月 23 日）}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+\input{stage2/abstract}
+\end{abstract}
+\tableofcontents
+
+\input{stage2/s00_intro}
+\part{宇宙の姿勢制御}
+\input{stage2/s01_model}
+\input{stage2/s02_plan}
+\input{stage2/s03_shapes}
+\input{stage2/s04_hold}
+\part{動かす・渡す}
+\input{stage2/s05_ros}
+\input{stage2/s06_maya}
+\part{失敗・未解決・これから}
+\input{stage2/s07_lessons}
+\input{stage2/s08_cases}
+\input{stage2/s09_open}
+\input{stage2/s10_ucautomail}
+\appendix
+\input{stage2/app_params}
+\input{stage2/app_repro}
+\input{stage2/references}
+\end{document}

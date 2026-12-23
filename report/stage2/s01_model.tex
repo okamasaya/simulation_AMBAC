@@ -1,0 +1,94 @@
+\chapter{機体のモデルと、向きの表し方}\label{ch:model}
+
+\section{座標と四元数の約束}
+
+\begin{intab}
+\begin{tabular}{@{}lL{5.2cm}L{6.6cm}@{}}\toprule
+座標 & 意味 & 使うところ \\ \midrule
+W 世界 & 動かない & 位置、全角運動量の保存 \\
+B 機体 & 胴体と一緒に動き、傾く & 角速度（IMU、MuJoCo の \texttt{qvel[3:6]}）、関節、姿勢の誤差 \\
+H 水平な機体 & 胴体と一緒に動くが、水平を保つ & 地上の走行の指令（本報告書では使わない） \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+胴体の向きは $R_{WB}$（B の成分を W の成分に直す回転）で表す。四元数の並びは、MuJoCo とリポジトリの中が $(w,x,y,z)$、ROS 2 と動きのファイルと SciPy の既定が $(x,y,z,w)$ である。
+変換は \texttt{src/ambac/frames.py} に集め、ほかの場所では並べ替えない。
+
+目標 $R_t$ までの誤差は、機体座標の回転ベクトルで持つ。
+\begin{equation}
+\bm e=\Log\!\left(R^{-1}R_t\right),\qquad \|\bm e\|\le\pi
+\label{eq:err}
+\end{equation}
+$q$ と $-q$ は同じ向きを表す。式~\eqref{eq:err} はいつも近い側を返すので、180°の近くでも値は壊れない。
+
+\section{機体}
+
+\begin{intab}
+\begin{tabular}{@{}lL{9.8cm}@{}}\toprule
+項目 & 値（\texttt{configs/field/robots/space\_arm2.json}） \\ \midrule
+胴体 & 60~kg、$0.25\times0.4\times1.0$~m、浮いている \\
+腕 & 左右 1 本ずつ、4~kg、0.7~m。肩の位置は $(0,\mp0.27,0.35)$~m \\
+肩の軸 & 旋回 $\psi$（$\pm170$°）と俯仰 $\alpha$（$\pm75$°）の 2 軸 \\
+関節の駆動 & 位置サーボ、$k_p=800$、$k_v=40$。速さの上限 3~rad/s \\
+休みの形 & 旋回 $\pm50$°、俯仰 0° \\
+隙間の条件 & 腕と胴体、腕どうしが 2~cm 以上 \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+腕 1 本の \texttt{space\_arm1} は、左腕を除いたものである。俯仰 $\pm90$°では旋回の軸と腕が重なる（ジンバルロック）ので、75°で止める。
+
+\section{関節の動きと胴体の回転}
+
+外力がなく、始めに回っていなければ、全角運動量は 0 のままである。
+\begin{equation}
+H_b(\bm q)\,\bm\omega+H_j(\bm q)\,\dot{\bm q}=\bm0
+\quad\Longrightarrow\quad
+\bm\omega=-M(\bm q)\,\dot{\bm q},\qquad M=H_b^{-1}H_j
+\label{eq:am}
+\end{equation}
+$\bm\omega$ は胴体の角速度（機体座標）、$H_b$（$3\times3$）と $H_j$（$3\times n$）は MuJoCo \cite{todorov2012} の \texttt{mj\_angmomMat} から得る。
+この関数の行列は世界座標なので、胴体を単位の向きに置いてから呼び、機体座標の行列として使う。
+
+関節の経路を点の列 $\bm q_0,\dots,\bm q_N$ で表すと、胴体の回転は中点の $M$ を使って順に掛けて求まる。
+\begin{equation}
+R_{k+1}=R_k\,\Exp\!\left(-M\!\left(\tfrac{\bm q_k+\bm q_{k+1}}2\right)(\bm q_{k+1}-\bm q_k)\right),\qquad R_0=I
+\label{eq:turn}
+\end{equation}
+時間が式に入らないので、\textbf{回転は経路の形だけで決まり、速さによらない}。
+同じ道を往復すると元に戻る。閉じた輪を描くと、腕が元に戻っても $R_N\ne I$ が残る。小さな輪では、残る回転は囲んだ面積、つまり振幅の 2 乗にほぼ比例する。
+これは落下する猫 \cite{montgomery1993} や宇宙ロボットの経路計画 \cite{nakamura1991} と同じ性質である。
+
+\begin{keypoint}
+\textbf{実装の要点}\quad 式~\eqref{eq:turn} は計画の中で何十万回も呼ばれる。1 歩ごとに回転のオブジェクトを作らず四元数の積を直接書き、$3\times3$ の連立方程式は経路全体で 1 回にまとめて解く。1 本の経路の計算は 6.3~ms から 1.4~ms になり、結果の差は $10^{-15}$~rad 以下だった。
+\end{keypoint}
+
+\section{経路をたどる時間}
+
+経路の長さを、各区間で一番大きく動く関節の角度の和 $S=\sum_k\max_j|\Delta q_{k,j}|$ とする。
+始めと終わりで速度と加速度が 0 になる最小ジャークの時間割り $s(u)=u^3(10-15u+6u^2)$ を使うと、最大の速さは平均の 1.875 倍になる。関節の速さの上限を $v_{\max}$、終わった後の静止を $t_s$ として、1 周の時間は
+\begin{equation}
+t=1.875\,S/v_{\max}+t_s,\qquad v_{\max}=3~\mathrm{rad/s},\quad t_s=0.3~\mathrm{s}
+\label{eq:time}
+\end{equation}
+
+\section{シミュレーションの設定と見張り}
+
+動かす側のモデル（\texttt{Plant}）は、計画の側のモデル（\texttt{Body}）と別に持つ。質量などを片方だけ変えれば、制御が知らない誤差を試せる。
+
+\begin{itemize}
+\item \textbf{積分法は RK4、刻み 0.5~ms}。1 次の implicitfast では角運動量が 0.02~N$\cdot$m$\cdot$s 変わり、腕を止めた後も 10~s で最大 1.5°流れた。
+\item \textbf{角運動量を見張る}。始めから 0.02~N$\cdot$m$\cdot$s を超えて変わったら、止めて失敗にする。硬すぎるサーボ（$k_p=2000$、刻み 1~ms）では計算が発散し、角運動量が約 200~N$\cdot$m$\cdot$s に増えた。値は有限のままなので、NaN を調べるだけでは見つからない（F249）。
+\item \textbf{隙間は動いた記録でも測る}。計画の経路だけでなく、実際に通った関節の角度で確かめる。
+\end{itemize}
+
+\section{モデルの確認}
+
+\begin{intab}
+\begin{tabular}{@{}L{8.2cm}L{5.4cm}@{}}\toprule
+確認 & 結果 \\ \midrule
+円錐 1 周の回転を、別の式で作った Sim07 のモデルと比べる & 差 0.0004°以内（最大 15°/周の円錐） \\
+経路を 8 倍細かく分ける & 差 0.003° \\
+MuJoCo で動かした回転と、式~\eqref{eq:turn} の予測 & 差の中央 0.32°。ほぼすべてサーボの遅れ（第~\ref{sec:lag}~節） \\
+時間刻みを半分にする & 4 通りすべて届く。角運動量の変化は $9\times10^{-6}\to4\times10^{-7}$~N$\cdot$m$\cdot$s \\ \bottomrule
+\end{tabular}
+\end{intab}

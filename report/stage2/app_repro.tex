@@ -1,0 +1,51 @@
+\chapter{再現の手順}\label{app:repro}
+
+準備は \texttt{docs/LOCAL\_SETUP.md}（Python）と \texttt{docs/ROS2\_SETUP.md}（ROS 2）にある。コマンドは PowerShell で実行する。
+
+\section{計画の試験（ROS なし、リポジトリの直下で）}
+
+\begin{intab}
+\begin{tabular}{@{}cL{7.2cm}L{4.8cm}@{}}\toprule
+段階 & プログラム & 結果 \\ \midrule
+40 & \texttt{sims/field40\_space\_attitude.py} & \texttt{data/field40/} \\
+41 & \texttt{sims/field41\_attitude\_plan.py} & \texttt{data/field41/} \\
+42 & \texttt{sims/field42\_attitude\_corridor.py} & \texttt{data/field42/} \\
+43 & \texttt{sims/field43\_plan\_speed.py}、\texttt{ros2\_ws/tools/attitude\_rt.py} & \texttt{data/field43/} \\
+44 & \texttt{sims/field44\_attitude\_hold.py} & \texttt{data/field44/} \\
+45 & \texttt{sims/field45\_arm\_shapes.py} & \texttt{data/field45/} \\
+46・47 & \texttt{ros2\_ws/tools/attitude\_hold\_rt.py} & \texttt{data/field46/}、\texttt{data/field47/} \\
+48 & \texttt{ros2\_ws/tools/record\_motion\_check.py} & \texttt{data/field48/} \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+段階 40〜42・44・45 は、引数 \texttt{main} で本番、\texttt{summary} で表を出す。例：
+\begin{Verbatim}[fontsize=\footnotesize]
+.venv\Scripts\python.exe sims\field42_attitude_corridor.py main
+.venv\Scripts\python.exe sims\field42_attitude_corridor.py summary
+\end{Verbatim}
+候補の表は、最初に 1 回だけ作る。リポジトリには入れていないので、別の端末では時間がかかる。
+
+\section{ROS 2 で動かす（\texttt{ros2\_ws} で）}
+
+\begin{Verbatim}[fontsize=\footnotesize]
+pixi install
+pixi run colcon build --base-paths src
+pixi run ros2 launch ambac_sim attitude.launch.py
+\end{Verbatim}
+
+別のターミナルから、ヨー 90°の目標を送る（1 行で入力する）。
+\begin{Verbatim}[fontsize=\scriptsize]
+pixi run ros2 topic pub --once /target_attitude geometry_msgs/msg/QuaternionStamped
+  "{header: {frame_id: world}, quaternion: {z: 0.7071068, w: 0.7071068}}"
+\end{Verbatim}
+
+始めに回転を残すときは、起動に \texttt{spin:="[0.18, 0.43, 0.17]"}（°/s、機体座標）を付ける。
+
+\section{記録して Maya へ渡す}
+
+姿勢制御を起動した後、目標を送る前に記録を始める。
+\begin{Verbatim}[fontsize=\footnotesize]
+pixi run ros2 run ambac_sim record_motion recordings/yaw90.json
+\end{Verbatim}
+Ctrl+C で保存される。\texttt{--seconds 30} を付けると、シミュレーションの 30~s で終わる。
+できた JSON を Maya の端末へ移し、メニューの「AMBAC」から「ROS 2 の動きを読み込む…」を選ぶ。
