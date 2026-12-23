@@ -13,6 +13,6 @@ setup(
     ],
     install_requires=["setuptools"],
     entry_points={"console_scripts": ["sim_node = ambac_sim.sim_node:main", "show_all = ambac_sim.show_all:main",
-                                      "replay = ambac_sim.replay:main",
+                                      "replay = ambac_sim.replay:main", "record_motion = ambac_sim.record_motion:main",
                                       "attitude_node = ambac_sim.attitude_node:main"]},
 )
