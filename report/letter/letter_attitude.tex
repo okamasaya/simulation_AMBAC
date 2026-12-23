@@ -12,7 +12,7 @@
 \DeclareMathOperator{\Exp}{Exp}
 \setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
 \setlength{\floatsep}{6pt plus 2pt minus 2pt}
-\setlength{\abovecaptionskip}{3pt}
+\setlength{\abovecaptionskip}{3pt}\setlength{\belowcaptionskip}{3pt}
 \renewcommand{\arraystretch}{1.08}
 \renewcommand{\topfraction}{0.9}\renewcommand{\dbltopfraction}{0.9}\renewcommand{\textfraction}{0.07}
 
@@ -116,8 +116,8 @@ J_i=e_i+10\,\max(\hat e_i-3.5\text{°},\,0)
 道筋 10°まで & 24/24 & 39・54 & 10.4 \\
 \textbf{道筋 5°まで} & 24/24 & 55・86 & \textbf{5.1} \\
 道筋 3°まで & 21/24 & 102・170 & 3.2 \\\midrule
-道筋 5°、最適化した形 & 24/24 & \textbf{46・57} & --- \\
-同、肘あり & 24/24 & 41・65 & --- \\\bottomrule
+道筋 5°、最適化した形 & 24/24 & \textbf{46・57} & 5.1 \\
+同、肘あり & 24/24 & 41・65 & 5.1 \\\bottomrule
 \end{tabular}
 \end{table}
 
@@ -148,17 +148,17 @@ J_i=e_i+10\,\max(\hat e_i-3.5\text{°},\,0)
 \end{tabular}
 \end{table}
 
-\begin{figure}[t]\centering
-\includegraphics[width=\linewidth]{field/field44_attitude_hold.png}
+\begin{figure*}[t]\centering
+\includegraphics[width=0.68\textwidth]{field/field44_attitude_hold.png}
 \caption{届いた後 60~s の、目標からのずれ（目標の 1 つ）。青が届くまでと同じ計画、橙が途中を見て保つ方法。山の 1 つが腕の 1 周にあたる。}\label{fig:hold}
-\end{figure}
+\end{figure*}
 
 届くまでと同じ計画で保つと、周と周の間だけで測ったずれは最大 1.02°だった。0.05~s ごとに測り直すと、周の途中で \textbf{7.68°}振れていた（F258）。途中を予測に入れると 3.46°になった（表~\ref{tab:hold}、図~\ref{fig:hold}）。
 残るずれは、ほぼ上限の 3.5°で決まる。止まっているのではなく、大きさの決まった揺れである。
 
 \subsection{実時間で動かす}
 制御とシミュレーターを ROS 2 \cite{macenski2022} の別々のノードにし、計画の間も時刻を進めた。
-(a) 今の周を動かしている間に、予測した終わりの向きから次の周を計画する。(b) 最後の 1 周の微調整を、傾きを使わない Nelder--Mead 法からガウス・ニュートン法に替える。この 2 つを入れ、計画の最大は 5.2~s から 0.71~s になった。後者は残りの回転の 3 成分だけを合わせる問題なので、よく合う。
+(a) 今の周を動かしている間に、予測した終わりの向きから次の周を計画する。(b) 最後の 1 周の微調整を、傾きを使わない Nelder--Mead 法からガウス・ニュートン法に替える。合わせたいのは残りの回転の 3 成分だけなので、傾きを使う方法がよく合い、(b) で計画の最大は 5.2~s から 0.71~s になった。
 計画の時間を含む 12 通りの中央値は 49.7~s（最大 56.7~s）である。
 
 \begin{table}[t]\centering\footnotesize
@@ -220,7 +220,7 @@ F267 は目標には届いていたので、成否だけの判定なら見逃し
 \vspace{0.5em}\noindent{\small\raggedright
 \textbf{再現}：すべてリポジトリ\footnote{\url{\repo}} にある。\texttt{src/ambac/field/attitude*.py}、\texttt{ros2\_ws/}。記録は \texttt{docs/41}〜\texttt{docs/49}、ROS 2 の入れ方は \texttt{docs/ROS2\_SETUP.md}。\par}
 
-\begin{thebibliography}{99}\footnotesize\setlength{\itemsep}{0pt}
+\begin{thebibliography}{99}\footnotesize\raggedright\setlength{\itemsep}{0pt}
 \bibitem{fullpaper} simulation\_AMBAC プロジェクト, 「安価なシミュレーションと校正値はフィジカル AI の何を助けるか（詳細版）」, 第 12 版, 2026（\texttt{report/fullpaper/AMBAC\_fullpaper\_v12.tex}）.
 \bibitem{technote} simulation\_AMBAC プロジェクト, 技術報告書 第 2 段階（段階 40〜48）, 2026（\texttt{report/main\_stage2.pdf}）.
 \bibitem{kane1969} T.~R.~Kane, M.~P.~Scher, ``A dynamical explanation of the falling cat phenomenon,'' \textit{Int. J. Solids and Structures}, 5(7), 663--670, 1969.
