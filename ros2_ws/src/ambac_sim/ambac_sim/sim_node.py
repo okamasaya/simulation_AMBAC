@@ -1,7 +1,8 @@
 """AMBAC のシミュレーターを実時間で進める ROS 2 ノード.
 
 出す   : /clock, /joint_states, /odom, /markers, TF world → base
-受ける : /joint_command（sensor_msgs/JointState、name と position）, /cmd_vel（geometry_msgs/Twist、履帯の機体）
+         /joint_trajectory_done（std_msgs/Header、毎周期）: stamp = 経路を終えた時刻、frame_id = 終えた経路の header.stamp（"秒.ナノ秒"）
+受ける : /joint_command（sensor_msgs/JointState、name と position）, /joint_trajectory（trajectory_msgs/JointTrajectory、受けた時からたどる）, /cmd_vel（geometry_msgs/Twist、履帯の機体）
 サービス: ~/reset（std_srvs/Trigger）
 """
 import time
@@ -15,8 +16,10 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rosgraph_msgs.msg import Clock as ClockMsg
 from sensor_msgs.msg import JointState
+from std_msgs.msg import Header
 from std_srvs.srv import Trigger
 from tf2_ros import TransformBroadcaster
+from trajectory_msgs.msg import JointTrajectory
 from visualization_msgs.msg import Marker, MarkerArray
 
 from . import motions
@@ -26,6 +29,13 @@ PERIOD = 0.01         # 状態を出す周期 [s]
 MARKER_EVERY = 3      # 表示は 3 回に 1 回（約 33 Hz）
 MAX_CATCHUP = 0.05    # 遅れたとき、1 回に進める時間の上限 [s]。超えた分は実時間より遅くなる
 CMD_TIMEOUT = 0.5     # /cmd_vel が途切れたら止める [s]
+
+
+def traj_key(stamp):
+    """経路の番号。送った側の header.stamp を使う"""
+    return f"{stamp.sec}.{stamp.nanosec:09d}"
+
+
 KIND = {"box": Marker.CUBE, "sphere": Marker.SPHERE, "cylinder": Marker.CYLINDER}
 
 
@@ -96,6 +106,8 @@ class SimNode(StateNode):
         self.sim = Simulator(robot, stage, rate)
         self._start()
         self.create_subscription(JointState, "joint_command", self.on_joint, 10)
+        self.create_subscription(JointTrajectory, "joint_trajectory", self.on_trajectory, 10)
+        self.pub_done = self.create_publisher(Header, "joint_trajectory_done", 10)
         self.create_subscription(Twist, "cmd_vel", self.on_vel, 10)
         self.create_service(Trigger, "~/reset", self.on_reset)
         self.last_wall, self.owed = time.monotonic(), 0.0
@@ -124,6 +136,14 @@ class SimNode(StateNode):
         try:
             self.sim.set_targets(list(msg.name), list(msg.position))
             self._stop_show()
+        except ValueError as e:
+            self.get_logger().warning(str(e))
+
+    def on_trajectory(self, msg):
+        try:
+            t = [p.time_from_start.sec + p.time_from_start.nanosec * 1e-9 for p in msg.points]
+            if self.sim.set_trajectory(list(msg.joint_names), t, [list(p.positions) for p in msg.points], traj_key(msg.header.stamp)):
+                self._stop_show()
         except ValueError as e:
             self.get_logger().warning(str(e))
 
@@ -172,6 +192,9 @@ class SimNode(StateNode):
             self.get_logger().error(f"{e}。最初の状態に戻す")
             self._start()
         self.publish()
+        if self.sim.traj_end is not None and self.sim.traj_id is not None:     # 1 通が届かなくても次で伝わるよう、毎周期出す
+            ns = int(round(self.sim.traj_end * 1e9)); h = Header(frame_id=self.sim.traj_id)
+            h.stamp = Time(sec=ns // 10**9, nanosec=ns % 10**9); self.pub_done.publish(h)
         self.count += 1
 
 

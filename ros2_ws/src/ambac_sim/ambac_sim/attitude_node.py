@@ -1,7 +1,8 @@
 """宇宙の姿勢制御の ROS 2 ノード（段階 43）. sim_node（space_arm2、宇宙）と組み合わせて使う.
 
 受ける : target_attitude（geometry_msgs/QuaternionStamped、世界座標の目標の向き）、odom（胴体の姿勢と角速度）、joint_states
-出す   : joint_command（sensor_msgs/JointState）、~/status（std_msgs/String）、~/error_deg（std_msgs/Float64）、
+         joint_trajectory_done（std_msgs/Header、sim_node が経路を終えた知らせ）
+出す   : joint_trajectory（trajectory_msgs/JointTrajectory、1 周の経路をまとめて。stream:=true なら 10 ms ごとに joint_command）、~/status（std_msgs/String）、~/error_deg（std_msgs/Float64）、
          markers（目標の向きの半透明の箱）
 1 周ずつ、測った姿勢から計画して動かす（ambac_sim.attitude_ctrl）。計画は別スレッドで計算し、その間は腕を止めて待つ。
 plan_ahead（既定 true）：1 周を動かしている間に、予測した終わりの姿勢から次の 1 周を計画しておき、予測どおりならすぐ使う。
@@ -13,14 +14,17 @@ import numpy as np
 import rclpy
 from geometry_msgs.msg import QuaternionStamped
 from nav_msgs.msg import Odometry
+from rclpy.clock import Clock, ClockType
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from scipy.spatial.transform import Rotation
 from sensor_msgs.msg import JointState
-from std_msgs.msg import Float64, String
+from std_msgs.msg import Float64, Header, String
+from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from visualization_msgs.msg import Marker, MarkerArray
 
 from .attitude_ctrl import AttitudeController
+from .sim_node import traj_key
 
 BOX = (0.25, 0.4, 1.0)      # space_arm2 の胴体の寸法 [m]（目標の箱の表示用）
 
@@ -32,17 +36,20 @@ class AttitudeNode(Node):
         corridor = self.declare_parameter("corridor_deg", 5.0).value
         tol = self.declare_parameter("tol_deg", 0.5).value
         ahead = self.declare_parameter("plan_ahead", True).value     # 動いている間に次の 1 周を先に計画する（docs/44 の 44.6）
+        self.stream = self.declare_parameter("stream", False).value   # 前の方式（比べる用）。指令が途切れると経路が崩れる（F267）
         self.get_logger().info("候補の表を読み込む（初回は作るので数分かかる）")
-        self.ctrl = AttitudeController(robot, corridor_deg=corridor, tol_deg=tol, ahead=ahead)
+        self.ctrl = AttitudeController(robot, corridor_deg=corridor, tol_deg=tol, ahead=ahead, whole=not self.stream)
         self.odom = None; self.q = None; self.last_state = None; self.box = None
         self.pub_cmd = self.create_publisher(JointState, "joint_command", 10)
+        self.pub_traj = self.create_publisher(JointTrajectory, "joint_trajectory", 10); self.sent = {}     # 送った経路の header.stamp → 番号
+        self.create_subscription(Header, "joint_trajectory_done", self.on_done, 10)
         self.pub_status = self.create_publisher(String, "~/status", 10)
         self.pub_err = self.create_publisher(Float64, "~/error_deg", 10)
         self.pub_mk = self.create_publisher(MarkerArray, "markers", 1)
         self.create_subscription(QuaternionStamped, "target_attitude", self.on_target, 10)
         self.create_subscription(Odometry, "odom", self.on_odom, 10)
         self.create_subscription(JointState, "joint_states", self.on_joints, 10)
-        self.get_logger().info(f"robot={robot} 道筋の上限={corridor}° 合格={tol}° 先に計画={ahead}。target_attitude を待つ")
+        self.get_logger().info(f"robot={robot} 道筋の上限={corridor}° 合格={tol}° 先に計画={ahead} 送り方={'10 ms ごと' if self.stream else '1 周まとめて'}。target_attitude を待つ")
 
     def on_target(self, msg):
         q = msg.quaternion; n = np.linalg.norm([q.x, q.y, q.z, q.w])
@@ -57,6 +64,23 @@ class AttitudeNode(Node):
     def on_odom(self, msg):
         self.odom = msg
 
+    def on_done(self, msg):
+        if msg.frame_id in self.sent:
+            self.ctrl.finished(self.sent[msg.frame_id], msg.stamp.sec + msg.stamp.nanosec * 1e-9)
+
+    def send(self, key, times, points):
+        """1 周の経路を送る。送り直すときは同じ header.stamp にする（sim_node が二重にたどらないように）"""
+        old = [m for m, k in self.sent.items() if k == key]
+        if old:
+            msg = self.last_traj; self.get_logger().warning("経路を終えた知らせが来ないので、同じ経路を送り直す")
+        else:
+            msg = JointTrajectory(joint_names=self.ctrl.joints); msg.header.stamp = Clock(clock_type=ClockType.SYSTEM_TIME).now().to_msg()
+            for t, q in zip(times, points):
+                p = JointTrajectoryPoint(positions=[float(x) for x in q]); ns = int(round(t * 1e9))
+                p.time_from_start.sec, p.time_from_start.nanosec = ns // 10**9, ns % 10**9; msg.points.append(p)
+            self.sent = {traj_key(msg.header.stamp): key}; self.last_traj = msg
+        self.pub_traj.publish(msg)
+
     def _R(self):
         o = self.odom.pose.pose.orientation
         return Rotation.from_quat([o.x, o.y, o.z, o.w])
@@ -69,10 +93,13 @@ class AttitudeNode(Node):
             q = np.array([msg.position[list(msg.name).index(j)] for j in self.ctrl.joints])
         except ValueError:
             self.get_logger().error(f"関節の名前が合わない（機体が違う？ 要るもの: {self.ctrl.joints}）", once=True); return
-        t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        t = min(s.sec + s.nanosec * 1e-9 for s in (msg.header.stamp, self.odom.header.stamp))     # 姿勢が古いまま測らないよう、古い方の時刻
         a = self.odom.twist.twist.angular; R = self._R()
         cmd = self.ctrl.update(t, R, [a.x, a.y, a.z], q)
-        if cmd is not None:
+        path = self.ctrl.take_path()
+        if path is not None:
+            self.send(*path)
+        elif cmd is not None and self.stream:
             self.pub_cmd.publish(JointState(name=self.ctrl.joints, position=[float(x) for x in cmd]))
         err = self.ctrl.error_deg(R); self.pub_err.publish(Float64(data=err))
         if (self.ctrl.state, self.ctrl.cycles) != self.last_state:     # 先に計画した 1 周は「計画中」を通らないので、周の数も見る

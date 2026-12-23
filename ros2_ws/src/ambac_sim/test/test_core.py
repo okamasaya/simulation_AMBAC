@@ -45,6 +45,36 @@ def test_bad_command_changes_nothing():
     assert (s.target == 0).all()
 
 
+def test_trajectory_is_followed_and_reported():
+    s = Simulator(max_joint_rate=4.0)
+    t = np.linspace(0, 1, 101); q = 0.5 * np.sin(np.pi * t)
+    assert s.set_trajectory(["arm_pitch"], t, q[:, None], "a")
+    seen = []
+    for _ in range(100):
+        s.step(steps(s, 0.01)); seen.append(s.d.ctrl[s.act[0]])
+    assert np.abs(np.array(seen) - q[1:]).max() < 0.02
+    s.step(steps(s, 0.05))
+    assert s.traj_end is not None and abs(s.traj_end - 1.0) < 0.02
+    end = s.traj_end
+    assert not s.set_trajectory(["arm_pitch"], t, q[:, None], "a") and s.traj is None and s.traj_end == end   # 送り直しは無視
+    assert s.set_trajectory(["arm_pitch"], t, q[:, None], "b") and s.traj_end is None
+    s.set_targets(["arm_pitch"], [0.0])
+    assert s.traj is None                                                                                    # 1 点の指令で経路をやめる
+
+
+def test_bad_trajectory_changes_nothing():
+    s = Simulator()
+    for n, t, p in ((["nai"], [0.1], [[1.0]]), (["arm_pitch"], [], []), (["arm_pitch"], [0.2, 0.1], [[0.0], [1.0]]),
+                    (["arm_pitch"], [0.1], [[float("nan")]]), (["arm_pitch"], [0.1], [[1.0, 2.0]]), (["arm_pitch"] * 2, [0.1], [[1.0, 2.0]])):
+        try:
+            s.set_trajectory(n, t, p, "x")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("ValueError にならない")
+    assert s.traj is None and s.traj_id is None and (s.target == 0).all()
+
+
 def test_track_drives_forward():
     s = Simulator("tracked_arm", "practice")
     s.set_targets(["arm_pitch", "arm_elbow1"], [-1.2, 0.0])

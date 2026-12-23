@@ -1,0 +1,122 @@
+[
+{
+"name": "s_gap1",
+"core": -1,
+"burn": 0,
+"who": "both",
+"mode": "stream",
+"fault": "gap",
+"wall": 60.00945210456848,
+"last": "21 周目を計画中（残り 1.1°）"
+},
+{
+"name": "s_gap2",
+"core": -1,
+"burn": 0,
+"who": "both",
+"mode": "stream",
+"fault": "gap",
+"wall": 60.0069146156311,
+"last": "18 周目（残り 1.7°）"
+},
+{
+"name": "s_none1",
+"core": -1,
+"burn": 0,
+"who": "both",
+"mode": "stream",
+"fault": "none",
+"wall": 20.052443504333496,
+"last": "届いた（5 周、残り 0.38°）"
+},
+{
+"name": "s_none2",
+"core": -1,
+"burn": 0,
+"who": "both",
+"mode": "stream",
+"fault": "none",
+"wall": 20.08472466468811,
+"last": "届いた（5 周、残り 0.39°）"
+},
+{
+"name": "s_none3",
+"core": -1,
+"burn": 0,
+"who": "both",
+"mode": "stream",
+"fault": "none",
+"wall": 20.10519528388977,
+"last": "届いた（5 周、残り 0.38°）"
+},
+{
+"name": "w_drop",
+"core": -1,
+"burn": 0,
+"who": "both",
+"mode": "whole",
+"fault": "drop",
+"wall": 50.948511362075806,
+"last": "届いた（5 周、残り 0.37°）"
+},
+{
+"name": "w_gap1",
+"core": -1,
+"burn": 0,
+"who": "both",
+"mode": "whole",
+"fault": "gap",
+"wall": 22.5037579536438,
+"last": "届いた（5 周、残り 0.37°）"
+},
+{
+"name": "w_gap2",
+"core": -1,
+"burn": 0,
+"who": "both",
+"mode": "whole",
+"fault": "gap",
+"wall": 22.50284433364868,
+"last": "届いた（5 周、残り 0.37°）"
+},
+{
+"name": "w_gap3",
+"core": -1,
+"burn": 0,
+"who": "both",
+"mode": "whole",
+"fault": "gap",
+"wall": 22.08901619911194,
+"last": "届いた（5 周、残り 0.37°）"
+},
+{
+"name": "w_none1",
+"core": -1,
+"burn": 0,
+"who": "both",
+"mode": "whole",
+"fault": "none",
+"wall": 20.877792596817017,
+"last": "届いた（5 周、残り 0.37°）"
+},
+{
+"name": "w_none2",
+"core": -1,
+"burn": 0,
+"who": "both",
+"mode": "whole",
+"fault": "none",
+"wall": 20.906481742858887,
+"last": "届いた（5 周、残り 0.37°）"
+},
+{
+"name": "w_none3",
+"core": -1,
+"burn": 0,
+"who": "both",
+"mode": "whole",
+"fault": "none",
+"wall": 20.94948434829712,
+"last": "届いた（5 周、残り 0.37°）"
+}
+]

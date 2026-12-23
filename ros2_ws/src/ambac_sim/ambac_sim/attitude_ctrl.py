@@ -7,6 +7,10 @@ attitude_node（ROS 2）と、ROS なしの試験（tools/attitude_rt.py）の�
     c = AttitudeController(robot="space_arm2", corridor_deg=5)
     c.set_target(R_target)                       # scipy の Rotation（世界座標）
     q_cmd = c.update(t, R_now, w_body, q_now)    # 毎回呼ぶ。関節の目標角（なければ None）
+
+whole=True なら、関節角を毎回返す代わりに、1 周の経路をまとめて渡す（指令の途切れで経路の形が崩れないように。docs/44 の F267）。
+    c.update(...); job = c.take_path()           # 送る経路があれば (番号, 時刻の列, 関節角の列)
+    c.finished(番号, 終わった時刻)                # たどる側から知らせる。落ち着くのを待つ時間は、この時刻から数える
 """
 from __future__ import annotations
 
@@ -28,9 +32,12 @@ CACHE = Path(ambac.__file__).resolve().parents[2] / "data" / "field41" / "cache"
 # ノードは install/ に写した先から動くので、このファイルの場所ではなく、リポジトリの src/ambac から辿る
 
 
+RESEND = 2.0     # 経路が終わるはずの時刻から、終わった知らせをこれだけ待って送り直す [s]
+
+
 class AttitudeController:
     def __init__(self, robot="space_arm2", corridor_deg=5.0, rate=3.0, settle=0.3, tol_deg=0.5, max_cycles=150, cache=CACHE, threaded=True,
-                 ahead=False, accept_deg=1.0, final_deg=3.0):
+                 ahead=False, accept_deg=1.0, final_deg=3.0, whole=False):
         """corridor_deg: 道筋からの外れの上限 [deg]。0 以下なら制限なし（段階 41 の 2 周先＋両腕）。
         threaded: 計画を別スレッドで計算する（False なら update の中で計算し終えるまで戻らない。試験用）
         ahead: 1 周を動かしている間に、予測した終わりの姿勢から次の 1 周を計画しておく（段階 44、F255 の対策。threaded のときだけ）。
@@ -44,6 +51,7 @@ class AttitudeController:
         self.ahead, self.accept, self.final = ahead and threaded, np.radians(accept_deg), np.radians(final_deg)
         self.pred_err = []; self.used_ahead = 0; self._pred = None; self._next = None; self._busy = None
         self.target = None; self.state = "idle"; self.cycles = 0; self.plan_times = []
+        self.whole, self._key, self._out, self._fin, self.resent = whole, 0, None, None, 0
         self._job = None; self._path = None; self._t0 = 0.0; self._T = 0.0; self._q_hold = None; self.message = "目標なし"
 
     # ---- 外から ----
@@ -62,7 +70,13 @@ class AttitudeController:
         q_now = np.asarray(q_now, float)
         if self.state == "home":          # 計画は home から始まるので、まず腕を home へ運ぶ
             self._start_path(t, np.linspace(q_now, self.home, 25)); self.state = "to_home"
-        if self.state in ("to_home", "follow"):
+        if self.whole and self.state in ("to_home", "follow"):
+            if self._fin is None:
+                if t - self._t0 > self._T + RESEND or t < self._t0 - 0.5:      # 届いていないか、シミュレーションが始めに戻った。同じ番号で送り直す
+                    self._out = self._sampled(); self._t0 = t; self.resent += 1
+                return self._q_hold
+            self.state, self._t0 = "settle", self._fin
+        elif self.state in ("to_home", "follow"):
             q = self._along(t)
             if q is not None:
                 return q
@@ -121,7 +135,23 @@ class AttitudeController:
             return self._along(t)
         return None
 
+    def take_path(self):
+        """まだ送っていない経路 (番号, 時刻 [s] の列, 関節角の列)。なければ None"""
+        out, self._out = self._out, None
+        return out
+
+    def finished(self, key, t):
+        """番号 key の経路を、時刻 t に終えた（何度知らせてもよい）"""
+        if self.whole and key == self._key and self.state in ("to_home", "follow"):
+            self._fin = t
+
     # ---- 中 ----
+    def _sampled(self):
+        """今の経路を 10 ms ごとの点にする（毎回 1 点ずつ送る場合と同じ時間の付け方）"""
+        n = max(int(np.ceil(self._T / 0.01)), 1); tt = np.linspace(0.0, max(self._T, 0.01), n + 1)
+        q = np.array([self._along(self._t0 + x) if x < self._T else None for x in tt[:-1]] + [None], dtype=object)
+        return self._key, tt, np.array([self._q_hold if x is None else x for x in q], float)
+
     def _ahead_ok(self, job, R_now):
         """先に計画しておいた 1 周を使ってよいか（計算が終わっていること。最後の 1 周ではないこと）"""
         out = job["out"]
@@ -148,6 +178,8 @@ class AttitudeController:
         """Plant.follow と同じ時間の付け方（関節の速さの最大が rate、始めと終わりは止まる）"""
         s = np.r_[0, np.cumsum(np.abs(np.diff(path, axis=0)).max(1))]; keep = np.r_[True, np.diff(s) > 1e-12]
         self._path, self._s, self._keep = path, s, keep; self._t0, self._T = t, 1.875 * s[-1] / self.rate; self._q_hold = path[-1].copy()
+        if self.whole:
+            self._key += 1; self._fin = None; self._out = self._sampled()
 
     def _along(self, t):
         if t - self._t0 >= self._T:
