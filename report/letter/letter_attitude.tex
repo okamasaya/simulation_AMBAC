@@ -64,8 +64,13 @@ H_b(\bm q)\,\bm\omega+H_j(\bm q)\,\dot{\bm q}=\bm0
 \bm\omega=-H_b^{-1}H_j\,\dot{\bm q}
 \label{eq:am}
 \end{equation}
-この式に時間は入らない。回転は\textbf{経路の形だけ}で決まり、往復すれば 0 に戻り、閉じた輪を描くと残る。この機体では 1 周で最大約 15°である。
+この式に時間は入らない。回転は\textbf{経路の形だけ}で決まり、往復すれば 0 に戻り、閉じた輪を描くと残る。この機体では 1 周で最大約 15°である（動く様子は図~\ref{fig:strip}）。
 シミュレーションは MuJoCo \cite{todorov2012} の RK4、刻み 0.5~ms で行い、角運動量が 0.02~N$\cdot$m$\cdot$s を超えて変わったら失敗とした。
+
+\begin{figure*}[t]\centering
+\includegraphics[width=\textwidth]{field/field42_yaw90_strip.png}
+\caption{ヨー 90°へ向ける途中（道筋 5°の計画）。数字は時刻と、目標までの残りの角度。灰色が胴体、青が腕、緑の箱が目標の向き。シミュレーションの記録を描いたもの。}\label{fig:strip}
+\end{figure*}
 
 \subsection{1 周ずつ選ぶ計画}
 制御は「向きを測る → 腕の 1 周を候補の表から選ぶ → 動かす → 0.3~s 待つ」の繰り返しで、残りが 0.5°を切れば届いたとする。
