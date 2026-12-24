@@ -15,6 +15,10 @@ from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
 
+# ノードを作る瞬間に ROS 2 の内部で落ちることがまれにある（F269、docs/48）。1 秒待って起動し直す。設定の間違いで落ち続けるときのため 3 回まで
+RESTART = dict(respawn=True, respawn_delay=1.0, respawn_max_retries=3)
+
+
 def generate_launch_description():
     cfg = LaunchConfiguration
     return LaunchDescription([
@@ -26,10 +30,10 @@ def generate_launch_description():
         DeclareLaunchArgument("stream", default_value="false", description="true なら前の方式（関節角を 10 ms ごとに送る）"),
         DeclareLaunchArgument("rviz", default_value="true"),
         # sim_node と同じく、Windows では Python を直接起動する（sim.launch.py の注を参照）
-        Node(executable=sys.executable, arguments=["-m", "ambac_sim.sim_node"], name="ambac_sim", output="screen",
+        Node(executable=sys.executable, arguments=["-m", "ambac_sim.sim_node"], name="ambac_sim", output="screen", **RESTART,
              parameters=[{"robot": "space_arm2", "stage": "space", "demo": False, "max_joint_rate": 4.0,
                           "spin_deg_s": ParameterValue(cfg("spin"), value_type=List[float])}]),   # 経路の速さの最大 3 rad/s を削らない
-        Node(executable=sys.executable, arguments=["-m", "ambac_sim.attitude_node"], name="ambac_attitude", output="screen",
+        Node(executable=sys.executable, arguments=["-m", "ambac_sim.attitude_node"], name="ambac_attitude", output="screen", **RESTART,
              parameters=[{"robot": "space_arm2", "corridor_deg": ParameterValue(cfg("corridor_deg"), value_type=float),
                           "stream": ParameterValue(cfg("stream"), value_type=bool),
                           "shapes": ParameterValue(cfg("shapes"), value_type=bool), "hold": ParameterValue(cfg("hold"), value_type=bool),

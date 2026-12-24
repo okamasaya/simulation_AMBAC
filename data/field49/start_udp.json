@@ -1,0 +1,312 @@
+[
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 1.8
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 1.5
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 1.6
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 1.7
+ },
+ {
+  "dom": 80,
+  "ok": true,
+  "sec": 1.3
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 81,
+  "ok": false,
+  "sec": 15.1,
+  "log": {
+   "sim": "1798103068.913 python\n1798103069.472 import\n1798103069.485 init\n",
+   "att": "1798103068.880 python\n1798103069.313 import\n1798103069.326 init\n1798103070.130 node\n1798103070.201 topics\nTimeout (0:00:12)!\nThread 0x00007c18 (most recent call first):\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 789 in _wait_for_ready_callbacks\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 885 in wait_for_ready_callbacks\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 915 in _spin_once_impl\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 934 in spin_once\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\__init__.py\", line 226 in spin_once\n  File \"ros2_ws\\tools\\start_hang.py\", line 29 in role\n  File \"ros2_ws\\tools\\start_hang.py\", line 54 in <module>\n",
+   "watch": "1798103068.899 python\n1798103069.361 import\n1798103069.380 init\n1798103070.218 node\n1798103070.299 topics\nTimeout (0:00:12)!\nThread 0x00006200 (most recent call first):\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 789 in _wait_for_ready_callbacks\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 885 in wait_for_ready_callbacks\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 915 in _spin_once_impl\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 934 in spin_once\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\__init__.py\", line 226 in spin_once\n  File \"ros2_ws\\tools\\start_hang.py\", line 29 in role\n  File \"ros2_ws\\tools\\start_hang.py\", line 54 in <module>\n"
+  }
+ },
+ {
+  "dom": 81,
+  "ok": false,
+  "sec": 15.0,
+  "log": {
+   "sim": "1798103083.870 python\n1798103084.160 import\n1798103084.174 init\n",
+   "att": "1798103083.873 python\n1798103084.162 import\n1798103084.174 init\n1798103084.636 node\n1798103084.693 topics\nTimeout (0:00:12)!\nThread 0x00006cac (most recent call first):\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 789 in _wait_for_ready_callbacks\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 885 in wait_for_ready_callbacks\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 915 in _spin_once_impl\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 934 in spin_once\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\__init__.py\", line 226 in spin_once\n  File \"ros2_ws\\tools\\start_hang.py\", line 29 in role\n  File \"ros2_ws\\tools\\start_hang.py\", line 54 in <module>\n",
+   "watch": "1798103083.878 python\n1798103084.159 import\n1798103084.171 init\n1798103084.613 node\n1798103084.666 topics\nTimeout (0:00:12)!\nThread 0x00005490 (most recent call first):\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 789 in _wait_for_ready_callbacks\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 885 in wait_for_ready_callbacks\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 915 in _spin_once_impl\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\executors.py\", line 934 in spin_once\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\__init__.py\", line 226 in spin_once\n  File \"ros2_ws\\tools\\start_hang.py\", line 29 in role\n  File \"ros2_ws\\tools\\start_hang.py\", line 54 in <module>\n"
+  }
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 0.9
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 1.0
+ },
+ {
+  "dom": 81,
+  "ok": true,
+  "sec": 1.0
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 1.8
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 1.6
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 1.6
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 1.6
+ },
+ {
+  "dom": 82,
+  "ok": true,
+  "sec": 1.3
+ }
+]
