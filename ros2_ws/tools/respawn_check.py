@@ -52,7 +52,7 @@ def main(case):
             return pub.get_subscription_count() > 0 and len(js) > 20
 
         def back():
-            """戻ったノードが見えるまで待つ。落とした attitude_node の受け口は、通信の上では 20 秒ほど残って見えるので、2 つになるか、残りが消えるまで待つ"""
+            """戻ったノードが見えるまで待つ。落とした attitude_node の受け口は、通信の上ではしばらく残って見えるので、2 つになるか、残りが消えるまで待つ"""
             k = pub.get_subscription_count() if i == 2 else 0; spin(20, lambda: len(pids(i)) == 2); t = time.time(); js.clear()
             spin(30, lambda: ready() and (i == 1 or pub.get_subscription_count() > k or time.time() - t > 25))
         if when == "start":
