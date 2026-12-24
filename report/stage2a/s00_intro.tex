@@ -1,0 +1,51 @@
+\chapter{この報告書の使い方}\label{ch:aintro}
+
+\section{読む人と目的}
+
+研究者と開発者に向けて、\textbf{同じものを作り直せる}ことと、\textbf{同じ失敗を繰り返さずに済む}ことを目的にする。
+
+\begin{intab}
+\begin{tabular}{@{}L{5.0cm}L{8.6cm}@{}}\toprule
+文書 & 役割 \\ \midrule
+技術報告書（第 1 段階） & Sim01〜10 の理論と結果（\texttt{report/AMBAC\_technical\_report.pdf}） \\
+\textbf{本報告書（第 2 段階 前編）} & 段階 1〜39 の式・手順・設定値・試験の方法 \\
+技術報告書（第 2 段階 後編）\cite{stage2b} & 段階 40〜48。宇宙の姿勢制御、ROS 2、Maya \\
+全体の論文（full paper） & 全段階の結果と考察 \\
+開発の記録（\texttt{docs/}） & 日ごとの経過と、うまくいかなかったことの全記録 \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+作品の動きや実物の実験を扱った番外編は、この冊には入れない。\texttt{docs/} と full paper にある。
+
+\section{段階と章}
+
+\begin{intab}
+\begin{tabular}{@{}cL{8.4cm}L{2.2cm}@{}}\toprule
+段階 & 作ったもの・確かめたこと & 章 \\ \midrule
+1〜3・5 & 宇宙と地上の試験場、部品からの組み立て、性能表 & 第~\ref{ch:field}~章 \\
+4 & 仮想の実機での校正と、誤差の評価 & 第~\ref{ch:calib}~章 \\
+6・7・9 & 腰の補正、モーターの定格、二本脚の荷物運び & 第~\ref{ch:waist}~章 \\
+8・10・11 & 履帯の段差・坂・旋回 & 第~\ref{ch:track}~章 \\
+12・13 & 腕の反作用と、車体の向き & 第~\ref{ch:reaction}~章 \\
+14〜17 & 止め方、機能の分担、熱、腕全体 & 第~\ref{ch:brake}~章 \\
+18〜20 & 宇宙の脚、足首、段 & 第~\ref{ch:legs}~章 \\
+21〜24 & 歩行、腕の振り、安定化、踏み出し & 第~\ref{ch:walk}~章 \\
+25〜31 & 状態の推定、実行中の計画、サーボの遅れ & 第~\ref{ch:mpc}~章 \\
+32〜35 & 足首と足指、しゃがみ、膝、ポーズ & 第~\ref{ch:foot}~章 \\
+36 & 止めるのに要る余力と、ストッパー & 第~\ref{ch:margin}~章 \\
+37 & 止めるトルクの割り振り & 第~\ref{ch:alloc}~章 \\
+38・39 & 戦車型の止まり方と、腰 & 第~\ref{ch:tank}~章 \\
+--- & 失敗の一覧、未解決の問題 & 第~\ref{ch:alessons}・\ref{ch:aopen}~章 \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+\section{結果の読み方}
+
+\begin{itemize}
+\item \textbf{機体は段階で違う}。同じ名前の試験でも、質量や関節の数が変わる。表の題に段階を書いた。
+\item \textbf{合格の線}：段階 31 からは、本番を回す前に仮説と線を書いた。それより前は、結果を見ながら決めた線も含む。
+\item \textbf{「事後」}と書いた結果は、本番を見た後の解析である。仮説の判定には使っていない。
+\item \textbf{$\pm$} は標準誤差、または標準偏差で、その場に書いていないものは標準誤差である。
+\item \textbf{F のついた番号}は、失敗の通し番号である。第~\ref{ch:alessons}~章に一覧がある。
+\item \textbf{点}は、歩けた（個体差に耐えた）割合と、押しに耐えた割合の平均である。
+\end{itemize}

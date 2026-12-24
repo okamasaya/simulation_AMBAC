@@ -13,15 +13,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build
-        working-directory: report/letter
+        working-directory: report
         run: |
-          latexmk -lualatex -interaction=nonstopmode -file-line-error letter_attitude.tex > build.txt 2>&1 || (tail -60 build.txt; echo failed > failed.txt; exit 1)
+          latexmk -lualatex -interaction=nonstopmode -file-line-error main_stage2a.tex main_stage2.tex > build.txt 2>&1 || (tail -60 build.txt; echo failed > failed.txt; exit 1)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: letter
+          name: technote
           retention-days: 1
           path: |
-            report/letter/letter_attitude.pdf
-            report/letter/letter_attitude.log
-            report/letter/failed.txt
+            report/main_stage2.pdf
+            report/main_stage2.log
+            report/main_stage2a.pdf
+            report/main_stage2a.log
+            report/failed.txt

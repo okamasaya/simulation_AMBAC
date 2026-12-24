@@ -1,0 +1,103 @@
+\chapter{止め方を変え、機能を分ける}\label{ch:brake}
+
+\section{トルクを決めて止める（段階 14）}\label{sec:curve}
+
+肩を、位置サーボから\textbf{トルクを直接決めるモーター}に替えた。上限は $\tau_c=0.4M_s=104$~N·m とする。始めに $0.8M_s$ で試すと、上限のトルクが長く続いて車体が 22°回った。
+
+目標までの残りを $e$、腕の慣性を $I$ として、上限の 7 割で止まれる速さを目標の速さにする。
+\begin{align}
+\omega_d&=\operatorname{sgn}(e)\,\min\bigl(7,\ \sqrt{2\cdot0.7\,(\tau_c/I)\,|e|}\,\bigr)\ \text{[rad/s]}\label{eq:curve}\\
+\tau&=\operatorname{clip}\bigl(20I(\omega_d-\omega)+30Ie\,[\,|e|<3^\circ\,],\ \pm\tau_c\bigr)
+\end{align}
+
+これだけで、180°を 1.35~s で振っても車体の向きは変わらなかった（0.00°）。位置サーボでは 1.5~s 以上かかっていた。\textbf{部品を足さずに、止め方だけで解ける}。
+
+\section{流体のブレーキを式で入れる}
+
+MuJoCo に流体はないので、速さ $\omega$ とトルクの関係を、腕と車体の間の内力として毎ステップ加えた。強さは 5~rad/s で約 50~N·m にそろえた。
+
+\begin{intab}
+\begin{tabular}{@{}L{3.6cm}L{6.0cm}L{4.0cm}@{}}\toprule
+種類 & 式 & 得意なこと \\ \midrule
+粘性 & $\tau=10\,\omega$ & --- \\
+ダイラタント & $\tau=2.0\,\omega|\omega|$ & 速い動きを止める \\
+擬塑性 & $\tau=22\,|\omega|^{0.5}$ & ゆっくりした力に耐える \\
+チキソトロピー & $\tau=(2+40\lambda)\omega$、$\dot\lambda=(1-\lambda)/2-3\lambda|\omega|$ & 休むと固まる \\
+MR（磁場で変える） & $\tau=\tau_y\operatorname{sgn}\omega+\omega$、遅れ 10~ms & 止める強さを選べる、保持 \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+到着して電源を切り、80~N·m で 0.3~s 押すと、ずれはブレーキなしで 149°、擬塑性で 51°、MR（保持 60~N·m）で 6.5°だった。
+ただし MR は、行き過ぎた位置でつかんでしまい、着くまで 2.66~s かかった。
+
+\section{動かす・止める・保持するを分ける（段階 15）}\label{sec:split}
+
+\begin{algorithm}[htbp]
+\caption{モーターと MR の受け持ち（1 関節、毎ステップ）}\label{alg:mr}
+\begin{algorithmic}[1]
+\State \textbf{加速}：モーターが式~\eqref{eq:curve} に従う。モーターが減速側のトルクを出そうとしたら次へ
+\State \textbf{減速}：モーターは 0。MR に $\tau_y=\min\bigl(\tau_c,\ I\omega^2/(2|e|)\bigr)$ をかける（目標でちょうど止まる強さ）
+\State \textbf{微調整}：$|\omega|<0.3$~rad/s で MR を外し、モーターで合わせる
+\State \textbf{保持}：0.5°以内・0.05~rad/s 未満が 0.2~s 続いたら MR でつかみ、モーターは休む
+\State 1.5°を超えてずれたら微調整へ戻る。電源が切れたら、その位置でつかむ
+\end{algorithmic}
+\end{algorithm}
+
+\begin{table}[htbp]\centering\small
+\caption{180°振って、電源を切って押す（段階 15）}\label{tab:split}
+\begin{tabular}{@{}lccccc@{}}\toprule
+組み合わせ & 着くまで [s] & 行き過ぎ [°] & モーターの逆の仕事 [J] & 熱 [J] & 押されたずれ [°] \\ \midrule
+モーターだけ & 1.35 & 3.9 & 136 & 0 & 149 \\
+\textbf{モーターと MR} & \textbf{1.18} & \textbf{0.2} & \textbf{0} & 143 & \textbf{6.5} \\
+さらにダイラタント & 1.29 & 0.2 & 1 & 166 & 6.5 \\
+受け身の 2 種だけ & 1.33 & 0.9 & 34 & 182 & 47 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+途中で同じ向きに 150~N·m の衝撃を 0.1~s 加えると、モーターだけでは 8.4°行き過ぎ、MR ありでは 0.2°だった。
+ダイラタントは、腕の速さを 3〜11~\% 下げただけである。受け身の流体は、暴走を防ぐ上限として使うのがよい。
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.98\linewidth]{field/field15_combined.png}
+\caption{段階 15：動かす・止める・保持するの分担}\label{fig:split}
+\end{figure}
+
+\section{繰り返しの熱（段階 16）}
+
+腕の 1 振り（約 1~s）と温度（数分〜数時間）は、時間の桁が違う。1 振りの熱と仕事を MuJoCo で表にし、温度は 1 次の式で追った。
+\begin{equation}
+C\dot T=P-\frac{T-T_\text{周囲}}{R}\label{eq:heat}
+\end{equation}
+モーターは銅損 $0.04\tau^2$~W、$C=600$~J/K、$R=0.8$~K/W。MR は $C=700$~J/K、$R=1.5$~K/W。どちらも上限は 120~℃ とした。\textbf{製品の値ではなく、仮定した値}である。
+
+\begin{intab}
+\begin{tabular}{@{}lccc@{}}\toprule
+ & 1 振りの銅損 [J] & 続けられる回数 [毎分] & 1 回の電池の消費 [J] \\ \midrule
+モーターだけ（回生 60~\%） & 545 & 9.5 & 716 \\
+モーターと MR & 254 & 20.4 & 459 \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+先に限界になるのは、MR ではなくモーターだった。\textbf{熱の出口を 2 つに分けた}ことが効いている。MR の効きが 60~\% に落ちても動きは変わらず、足りない分はモーターの発熱として現れる。
+MR の寿命は、流体が一生に熱に変えられる量（$10^7$~J/cm³ とされる）から、20~cm³ で約 150 万回と見積もった。温度による効きの落ち方は、値を確かめられなかったので 0.1〜0.5~\%/℃ の幅で試し、結論は変わらなかった。
+
+\section{腕全体で確かめる（段階 17）}
+
+3 軸の肩と肘の 4 関節を同時に動かした。重力に逆らって持ち上げる所が、これまでと違う。モーターの上限は旋回 104、俯仰 300、ひねり 80、肘 150~N·m とした。
+
+\begin{table}[htbp]\centering\small
+\caption{2 つの動作を続けた後、電源を切る（段階 17）}\label{tab:arm3d}
+\begin{tabular}{@{}lcccc@{}}\toprule
+方式 & 動作 [s] & 車体の向き [°] & 銅損 [J] & 電源を切ると \\ \midrule
+位置サーボ、速い & 2.14 & $-7.7$ & 2167 & 荷物が 1.0~m 落ちる \\
+位置サーボ、遅い & 3.98 & 0.0 & 1566 & 1.0~m 落ちる \\
+トルクのモーター & 2.93 & 0.1 & 2867 & 落ちた勢いで車体が 78°倒れる \\
+\textbf{モーターと MR} & \textbf{2.81} & 0.4 & 2153 & \textbf{2~mm 下がる} \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+\item \textbf{関節の慣性は、姿勢で変わる}。始めは 1 度だけ計算して使い、旋回が 28°行き過ぎた。動作中に計算し直す。
+\item 腕を上げて止まっているだけで、モーターは 330~W の熱を出し続ける。電力の要らない保持なら 0 である。
+\item モーターと MR の重さと大きさは、機体に入れていない。
+\end{itemize}

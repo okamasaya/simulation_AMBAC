@@ -1,0 +1,95 @@
+\chapter{歩く、腕を振る、安定させる、踏み出す}\label{ch:walk}
+
+\section{段階 21：前もって作る歩行の計画}\label{sec:walkplan}
+
+足の置き場所から ZMP の目標 $p_\text{ref}$ を作り、重心の動きを\textbf{線形倒立振子}で求める。
+\begin{equation}
+\ddot c=\omega^2(c-p),\qquad \omega=\sqrt{g/z_c}\approx3.26~\text{1/s}\label{eq:lipm}
+\end{equation}
+$c$ は重心の水平の位置、$p$ は ZMP、$z_c$ は重心の高さである。$p$ を $p_\text{ref}$ に合わせる問題を、プレビュー制御 \cite{kajita2003} で解く（誤差の重み 1、入力の重み $10^{-6}$、先読み 1.6~s）。
+重心に合う骨盤の位置を 10~ms ごとに逆運動学で求め、関節のサーボへ送る。実行中は直さない（開ループ）。
+
+\begin{intab}
+\begin{tabular}{@{}L{4.2cm}L{9.2cm}@{}}\toprule
+項目 & 値 \\ \midrule
+脚の関節 & 片脚 5（股関節の横・前後、膝、足首の前後・横） \\
+サーボ & $k_p=3\times10^4$、上限 250~N·m、回転子の慣性 0.05~kg·m² \\
+足 & 前後 0.25~m、幅 0.10~m \\
+歩き方 & 8 歩、両脚で支える時間 20~\%、足を上げる高さ 5~cm \\
+合格 & 転ばない、傾き 15°未満、最後の位置のずれ 10~cm 未満 \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+\textbf{結果}：歩幅 0.25~m では 1 歩 0.4〜1.2~s の多くで歩けた。重心を足の真上に置くだけの準静的な計画では、1 歩 6.14~s より速いと最初の 1〜2 歩で横に倒れた。
+
+\textbf{成功は、速さに対して飛び飛びになる}。歩幅 0.25~m では、1 歩 0.40〜0.46~s は成功、0.48〜0.60~s は失敗、0.62~s 以上は成功だった。失敗の中身は、支える足が縦の軸まわりに滑ること（最大 20°）で、摩擦を 1.5 にするとほぼ消えた。
+
+\begin{keypoint}
+\textbf{成功の並びが飛び飛びのときは、二分法も最適化も使えない。} 二分法の答えは、探す範囲によって 0.34~s にも 0.62~s にもなった。条件を等間隔に走査し、成功の並びと割合で比べる。
+\end{keypoint}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.98\linewidth]{field/field21_walk.png}
+\caption{段階 21：3 次元の二本脚の歩行}\label{fig:walk}
+\end{figure}
+
+\section{段階 22：腕を振って、足のねじれを打ち消す}\label{sec:armswing}
+
+腕 2 本（各 4~kg）を付け、右腕の角を
+\begin{equation}
+\theta_\text{右腕}=A\,\frac{x_\text{左足}-x_\text{右足}}{L}\qquad(L~\text{は歩幅。左腕は逆向き})
+\end{equation}
+とする。振り幅 $A$ は、計画した動きが足元に作る縦の軸まわりのモーメント
+\begin{equation}
+M_z=\dot H_z+\bigl[(\bm c-\bm p)\times m\ddot{\bm c}\bigr]_z
+\end{equation}
+の 2 乗和が最小になるように、最小二乗で決める。答えは 1 歩の時間によらず 23〜26°だった。
+
+\begin{table}[htbp]\centering\small
+\caption{腕の振りの効果（歩幅 0.25~m、1 歩 0.32〜0.80~s の 13 通り。段階 22）}\label{tab:swingarm}
+\begin{tabular}{@{}lccc@{}}\toprule
+腕 & 歩けた割合 & 床のモーメント（RMS、0.52~s）[N·m] & 要る摩擦（0.52~s） \\ \midrule
+固定 & 0.62 & 16.8 & 1.11 \\
+\textbf{脚と逆に 25°} & \textbf{1.00} & 10.3 & \textbf{0.38} \\
+脚と同じ向きに 25° & 0.46 & 26.2 & --- \\ \bottomrule
+\end{tabular}
+\end{table}
+
+逆向きの対照で悪くなるので、効いているのは腕の重さではなく、\textbf{角運動量を打ち消す向き}である。人の腕の振りにも、同じ役割があるとされる \cite{collins2009}。歩くときの腕の振りは、上半身の AMBAC そのものといえる。
+
+\section{段階 23：重心のずれを見て、骨盤をずらす}\label{sec:dcm}
+
+重心の位置と速度を 1 つにまとめた量（DCM、capture point \cite{pratt2006,englsberger2015}）を使う。
+\begin{equation}
+\xi=c+\dot c/\omega,\qquad \Delta_\text{骨盤}=-K(\xi-\xi_\text{ref}),\quad|\Delta|\le8~\text{cm}\label{eq:dcm}
+\end{equation}
+10~ms ごとに測り、骨盤を水平にずらす。骨盤のずれに対する関節の変化は、計画のときに求めておく。
+
+押されたとき、足首だけで戻せる力積の上限は
+\begin{equation}
+J_\text{max}=M\omega d\label{eq:capture}
+\end{equation}
+と見積もれる。$d$ は ZMP の目標から足裏の端までの距離で、前後 0.125~m なら 39.5~N·s になる。
+
+\begin{intab}
+\begin{tabular}{@{}lcccc@{}}\toprule
+$K$ & 歩けた割合（24 通り） & 前の押し [N·s] & 後ろ & 横（外側） \\ \midrule
+0 & 0.58 & 10〜20 & 10〜20 & 0〜10 \\
+\textbf{1} & \textbf{0.79} & 40〜50 & 30〜40 & 20〜30 \\
+3 & 0.58 & --- & --- & --- \\
+6 & 0 & --- & --- & --- \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+前後の回復は、見積もりの上限にほぼ届いた。弱点は測定で、\textbf{重心の速度に 5~cm/s の雑音を入れると、すべての歩き方で倒れた}。制御が 10~ms 遅れるだけでも、割合は 0.58 に戻る。
+
+\section{段階 24：足を踏み出す}\label{sec:stepout}
+
+DCM のずれ $e$ が 3~cm を超えたら、次の足を $e\,e^{\omega\Delta t}$ だけずらす（最大 0.3~m、$\Delta t$ は着地までの時間）。1 歩で止まれる上限は
+\begin{equation}
+J_\text{max}=M\omega\,(d+\delta_\text{max}\,e^{-\omega\Delta t})
+\end{equation}
+で、前後では 73~N·s になる。
+
+実際には、前後 50~N·s まで耐えた（足首だけでは 30〜40）。横は 30・40~N·s で倒れ、50 で歩け、60 で倒れるという並びで、頼れない。
+踏み出しすぎた後に、逆向きの踏み出しが続いた。\textbf{1 歩ずつ別々に直すのではなく、数歩先と重心を同時に決める必要がある}（第~\ref{ch:mpc}~章）。

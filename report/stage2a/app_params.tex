@@ -1,0 +1,46 @@
+\chapter{設定値の一覧}\label{app:aparam}
+
+\small
+\begin{longtable}{@{}L{4.3cm}L{5.6cm}L{3.9cm}@{}}
+\caption{主な設定値と置き場所}\label{tab:aparam}\\ \toprule
+項目 & 値 & 置き場所 \\ \midrule \endfirsthead
+\toprule 項目 & 値 & 置き場所 \\ \midrule \endhead
+\bottomrule \endfoot
+\multicolumn{3}{@{}l}{\textbf{試験場}} \\
+宇宙 & RK4、0.5~ms、$k_p=4000$、$k_v=150$ & \texttt{ambac/field/space.py} \\
+地上 & implicitfast、0.5~ms、摩擦 0.6 & \texttt{ambac/field/assembly.py} \\
+接触 & \texttt{solref} 0.004・1、\texttt{solimp} 0.95・0.99・0.001、\texttt{impratio} 10 & 同上 \\
+つないだ履帯 & 拘束の \texttt{solref} 0.002、起動輪の摩擦 2.0、駆動 $k_v=200$ & 同上 \\
+性能の線 & 傾き 1°、ずれ 5~mm & \texttt{field05\_export.py} \\
+\multicolumn{3}{@{}l}{\textbf{腕を止める}} \\
+モーターの上限（旋回） & 104~N·m（$0.4M_s$） & \texttt{field14\_braking.py} \\
+減速に使う割合・最大の速さ & 0.7・7~rad/s & 同上 \\
+速さ・位置の戻し & $20I$・$30I$（3°以内） & 同上 \\
+MR の微調整・保持 & 0.3~rad/s 未満・60~N·m & \texttt{field15\_combined.py} \\
+保持に入る・離す & 0.5°が 0.2~s 続く・1.5° & 同上 \\
+3 軸の肩と肘のモーター & 104・300・80・150~N·m & \texttt{field17\_arm3d.py} \\
+同じ関節の MR の最大 & 150・350・100・200~N·m & 同上 \\
+\multicolumn{3}{@{}l}{\textbf{歩行}} \\
+脚のサーボ & $k_p=3\times10^4$、上限 250~N·m & \texttt{field21\_walk.py} \\
+先読み（前もって作る計画） & 1.6~s、重み 1・$10^{-6}$ & 同上 \\
+腕の振り & 24.6°、肩の $k_p=3000$ & \texttt{field22\_armswing.py} \\
+骨盤のずらし & $K=1$（推定では 0.3）、8~cm、10~ms & \texttt{field23\_stabilizer.py} \\
+踏み出し & 3~cm（推定では 6~cm）から、最大 0.3~m & \texttt{field24\_stepping.py} \\
+接地・離地 & 体重の 0.1・0.05 倍 & \texttt{field21\_walk.Estimator} \\
+推定の雑音 & 0.002~rad、足圧中心 1~cm & \texttt{field25\_estimation.py} \\
+実行中の計画 & 0.05~s が 32 個、10~ms ごと & \texttt{field29\_mpc.py} \\
+同、重み & ZMP 10、変化 0.1、足 50、終わり 1 & 同上（\texttt{WW}） \\
+同、測った値 & 不感帯 6~cm、割合 0.5 & 同上 \\
+重心の遅れ & 前後 52~ms、左右 70~ms & \texttt{data/field31/ident.json} \\
+\multicolumn{3}{@{}l}{\textbf{足と膝}} \\
+足指 & $k_p=3000$、上限 60~N·m & \texttt{field32\_foot.py} \\
+しゃがみのずらし & $K=0.5$、6~cm & \texttt{field33\_squat.py} \\
+膝の靭帯 & $k=8000$、$c=20$、端の 20°手前から & \texttt{field35\_poses.py} \\
+\multicolumn{3}{@{}l}{\textbf{止める}} \\
+割り振りの時定数 & 10~ms、重みは同じ & \texttt{field37\_brake\_alloc.py} \\
+戦車型の減速 & 0.35~g・0・1.05~s & \texttt{field38\_tank\_brake.py} \\
+腰を固める & 2000~N·m/rad、130~N·m·s/rad、上限 120~N·m & \texttt{field39\_tank\_waist.py} \\
+\end{longtable}
+\normalsize
+
+プログラムは \texttt{sims/}、\texttt{ambac/} は \texttt{src/} の下にある。

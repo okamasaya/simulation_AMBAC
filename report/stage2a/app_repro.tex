@@ -1,0 +1,42 @@
+\chapter{再現の手順}\label{app:arepro}
+
+準備は \texttt{docs/LOCAL\_SETUP.md} にある。MuJoCo などは、次で入れる。
+\begin{Verbatim}[fontsize=\footnotesize]
+pip install -r requirements-field.txt
+\end{Verbatim}
+
+段階 30 には UC\_AutoMaiL、段階 37 には作者の別のパッケージ ambac-py が要る。どちらも別に入れる。
+表の \texttt{NN} の数値の要約は、段階 1〜32 では \texttt{data/fieldNN\_summary.txt}、段階 31 からは \texttt{data/fieldNN/} の JSON にある。
+
+\small
+\begin{longtable}{@{}cL{7.0cm}L{5.6cm}@{}}
+\caption{段階とプログラム（\texttt{sims/} の下）}\label{tab:arepro}\\ \toprule
+段階 & プログラム & 引数（段階 1〜30 は、なしで本番） \\ \midrule \endfirsthead
+\toprule 段階 & プログラム & 引数（段階 1〜30 は、なしで本番） \\ \midrule \endhead
+\bottomrule \endfoot
+1〜3 & \texttt{field01\_space}、\texttt{field02\_ground}、\texttt{field03\_assembly} & --- \\
+4 & \texttt{field04\_calibration}、\texttt{field04b\_error\_budget}、\texttt{field04c\_kinfit}、\texttt{field04d\_dispersion\_pool} & --- \\
+5〜9 & \texttt{field05\_export}、\texttt{field06\_waist}、\texttt{field07\_actuator}、\texttt{field08\_steps}、\texttt{field09\_biped} & --- \\
+10 & \texttt{field10\_linked\_track}、\texttt{field10\_arm\_clearance} & 後者は \texttt{report} で表だけ \\
+11〜13 & \texttt{field11\_turning}、\texttt{field12\_heading}、\texttt{field13\_reaction}、\texttt{check\_heading\_rate} & --- \\
+14〜17 & \texttt{field14\_braking}、\texttt{field15\_combined}、\texttt{field16\_thermal}、\texttt{field17\_arm3d} & --- \\
+18・19 & \texttt{field18\_legcone}、\texttt{field19\_ankle} & 後者は \texttt{errors}、\texttt{figure} \\
+20〜26 & \texttt{field20\_biped\_steps}、\texttt{field21\_walk}、\texttt{field22\_armswing}、\texttt{field23\_stabilizer}、\texttt{field24\_stepping}、\texttt{field25\_estimation}、\texttt{field26\_odometry} & \texttt{errors}、\texttt{figure} など（各ファイルの先頭） \\
+27・28 & \texttt{field27\_push\_estimated}、\texttt{field28\_threshold} & 段階 28 は前者の \texttt{threshold} の後 \\
+29・30 & \texttt{field29\_mpc}、\texttt{field30\_uc\_automail} & \texttt{main}、\texttt{figure} など \\
+31・32 & \texttt{field31\_mpc\_delay}、\texttt{field32\_foot} & \texttt{ident}（31 だけ、最初に 1 回）、\texttt{tune}、\texttt{test}、\texttt{sense}、\texttt{sys}（なしは要約） \\
+33〜35 & \texttt{field33\_squat}、\texttt{field34\_double\_knee}、\texttt{field35\_poses} & \texttt{depth}、\texttt{test}（35 は \texttt{pose}、\texttt{drop}）、\texttt{sys}、\texttt{summary} \\
+36 & \texttt{field36\_beyond} & \texttt{stop}、\texttt{impact}、\texttt{drop2}、\texttt{drop1}、\texttt{fast}、\texttt{sys}、\texttt{summary} \\
+37 & \texttt{field37\_brake\_alloc} & \texttt{main}、\texttt{confirm}、\texttt{ext}、\texttt{wrist}、\texttt{m3}、\texttt{summary} \\
+38・39 & \texttt{field38\_tank\_brake}、\texttt{field39\_tank\_waist} & \texttt{main}、\texttt{confirm}、\texttt{sys}（38 は \texttt{select2} も） \\
+\end{longtable}
+\normalsize
+
+例：
+\begin{Verbatim}[fontsize=\footnotesize]
+.venv\Scripts\python.exe sims\field01_space.py
+.venv\Scripts\python.exe sims\field39_tank_waist.py main
+\end{Verbatim}
+
+\textbf{版による違い}：段階 35 の値は MuJoCo 4.0.1、段階 37 は 4.1.0 で出した。版が変わると、境目の試験の成否が入れ替わることがある。確かめた版は \texttt{requirements-lock.txt} にある。
+どのプログラムも、同じ名前の結果と図を上書きする。元の値と比べるときは、先に写しておく。

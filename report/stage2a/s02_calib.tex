@@ -1,0 +1,94 @@
+\chapter{校正：答えを隠した仮想の実機}\label{ch:calib}
+
+\section{試験の作り方（段階 4）}
+
+実機がなくても、校正の\textbf{手順}が正しいかは試せる。
+\begin{enumerate}
+\item 腕と脚の質量を $\pm15$~\%、胴体の慣性を $\pm10$~\% の範囲で乱数でずらした機体を作り、正解を推定する側に隠す。総質量 76~kg は知っているとする。
+\item 関節の空間の 6 か所で、円の輪を 1 周ずつ回す（1 周 4~s）。
+\item センサーの値を 100~Hz で作る。ジャイロは雑音 0.2°/s と最大 $\pm0.2$°/s の一定の偏り、関節の角度は雑音 0.05°、トルクは雑音 0.2~N·m とする。
+\item 推定し、隠した正解と比べる。
+\end{enumerate}
+
+\section{3 つの推定の式}
+
+求めるのは、腕の質量・脚の質量・胴体の慣性の倍率 $\bm p$ と、ジャイロの偏り $b$ である。ジャイロの値を $\omega_m$、関節の角度を $\bm q$ とする。
+
+\textbf{(a) 1 周の正味の回転だけ}を使う。脚の質量はほとんど決まらない（誤差 210~\%）。
+
+\textbf{(b) 角速度の波形}を、関節の角度を微分して比べる。
+\begin{equation}
+\min_{\bm p,b}\sum_k\bigl(\omega_{m,k}-b+\bm\Gamma(\bm q_k;\bm p)\cdot\dot{\bm q}_k\bigr)^2
+\end{equation}
+
+\textbf{(b$'$) 微分を使わない形}。0.1~s の区間ごとに、ジャイロの積分と、関節の道のりに沿った和を比べる。
+\begin{equation}
+\min_{\bm p,b}\sum_{\text{区間}}\Bigl(\int(\omega_m-b)\,dt+\sum_k\bm\Gamma(\bar{\bm q}_k;\bm p)\cdot\Delta\bm q_k\Bigr)^2,\qquad \bar{\bm q}_k=\tfrac12(\bm q_k+\bm q_{k+1})\label{eq:path}
+\end{equation}
+式~\eqref{eq:gamma} は時間を含まないので、角度の差だけで書ける。
+
+始めの 5 回の試験では、誤差（腕・脚・慣性）は (b) で 3.0・3.2・4.4~\%、(b$'$) で 1.7・2.1・2.4~\% だった。
+
+\section{偏りの正体は、仮想の実機の側にあった}\label{sec:intbias}
+
+5 回とも誤差がプラスにそろっていたので、偶然ではないと考えて切り分けた。雑音をすべて除いても $+1.3$〜1.8~\% が残り、時間の刻みに比例した（2~ms で $+5$〜7~\%、0.1~ms で $+0.2$〜0.3~\%）。
+原因は、\textbf{仮想の実機の積分法}（implicitfast）だった。式~\eqref{eq:gamma} からのずれは角速度の 0.02~\% ほどだが、推定しにくい方向に沿って 2 桁大きくなる。RK4 にすると、雑音なしの誤差は 0.08~\% 以下になった。
+
+\begin{table}[htbp]\centering\small
+\caption{誤差の内訳（腕・脚・慣性の順、RK4 を基準。50 回）}\label{tab:budget}
+\begin{tabular}{@{}lcc@{}}\toprule
+種類 & (b$'$) 微分なし [\%] & (b) 微分あり [\%] \\ \midrule
+統計（1 回のばらつき） & 1.2・1.3・1.4 & 1.4・1.4・1.6 \\
+偏り（50 回の平均） & $+0.09$・$+0.10$・$+0.18$ & $+1.9$・$+1.7$・$+2.7$ \\
+積分法 implicitfast & $+1.2$・$+1.6$・$+1.8$ & $+1.3$・$+1.7$・$+1.9$ \\
+総質量の仮定が 2~\% 違う & 2.0・2.0・0.0 & --- \\
+刻み 0.5 → 0.1~ms（RK4） & 0.02 以下 & --- \\ \bottomrule
+\end{tabular}
+\end{table}
+
+(b$'$) の偏りは、50 回では 0 と区別できない（95~\% の幅は 0.3〜0.45~\%）。(b) の偏りは本物で、雑音の入った角度を微分したためである。200~Hz に上げると、かえって $+3$〜7~\% に増えた。
+
+\section{拘束条件つきの当てはめ}\label{sec:kinfit}
+
+素粒子の実験で使う kinematic fit の考え方で、関節の角度も「誤差のある測定値」として動かす。真の角度の列 $Q$、$\bm p$、$b$ を同時に求める。
+\begin{equation}
+\chi^2=\sum_k\frac{\|Q_k-\bm q_{m,k}\|^2}{\sigma_q^2}+\sum_k\frac{\bigl(\omega_{m,k}-b+\bm\Gamma(Q_k;\bm p)\cdot\dot Q_k\bigr)^2}{\sigma_\omega^2},\qquad
+\dot Q_k=\frac{Q_{k+1}-Q_{k-1}}{2\Delta t}\label{eq:kinfit}
+\end{equation}
+変数は約 5200 個だが、ヤコビアンは疎なので、CPU で 1 回約 50~s で解ける。推定の誤差（共分散）は、解での $(J^\top J)^{-1}$ から取り出す。
+
+\begin{table}[htbp]\centering\small
+\caption{当てはめの検査（腕・脚・慣性）。pull は（推定 $-$ 正解）÷ 推定した誤差で、正しければ平均 0・標準偏差 1 になる}\label{tab:kinfit}
+\begin{tabular}{@{}lcc@{}}\toprule
+ & RK4（50 回） & implicitfast（20 回） \\ \midrule
+誤差の平均 [\%] & $-0.01$・$+0.04$・$+0.04$ & $+1.5$・$+1.8$・$+2.1$ \\
+誤差の標準偏差 [\%] & 1.1・1.1・1.3 & 1.1・1.2・1.3 \\
+pull の平均 & $+0.01$〜0.05 & $+1.4$〜1.6 \\
+pull の標準偏差 & 1.04〜1.05 & 1.10〜1.11 \\
+$|\text{pull}|<1$ の割合 & 66〜68~\% & 30〜40~\% \\
+$\chi^2/\text{自由度}$ & $0.997\pm0.032$ & \textbf{$1.003\pm0.034$} \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{keypoint}
+\textbf{当てはまりの良さ（$\chi^2$）は、偏りを教えてくれない。} implicitfast の偏りは推定の誤差の約 1.5 倍もあるのに、$\chi^2$ は正常のままだった。3 つの値の相関が 0.99 以上で、ずれが「全体が同じ割合で増える」方向に吸収されるからである。答えの分かる照合を、別に行う必要がある。
+\end{keypoint}
+
+輪を 1 本ずつ加え、前の推定と共分散を事前の情報にする逐次の形でも解ける。推定の誤差は 1.8~\% から 1.0~\% に縮み、最後の値は一度に解いた値と 0.23~\% 以内で合った。
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.98\linewidth]{field/field04c_kinfit.png}
+\caption{段階 4：拘束条件つきの当てはめ}\label{fig:kinfit}
+\end{figure}
+
+\section{校正の手順として残すこと}
+
+\begin{enumerate}
+\item 1 周の正味ではなく、\textbf{周の途中の波形}を記録する。
+\item 雑音のある角度を微分しない式（式~\eqref{eq:path}・\eqref{eq:kinfit}）を使う。
+\item 輪を、関節の空間の離れた場所に置く。
+\item 姿勢の波形が決めるのは質量と慣性の\textbf{比}である。絶対の大きさには、総質量かトルクの情報が要る。総質量の誤差は、腕と脚の質量にそのまま移る。
+\item 推定する側だけでなく、\textbf{データを作る側の数値の設定}も検査する。
+\end{enumerate}
+
+書き出したデータは \texttt{data/field\_calibration\_dataset.csv}（6 本の輪、2586 行）、正解は \texttt{data/field\_calibration\_truth.json} にある。別の推定の方法を同じデータで試せる。
