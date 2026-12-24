@@ -152,7 +152,7 @@ The import was tested against a stand-in for Maya that I wrote myself, so it can
 | F256 | the node rebuilt its lookup table in the wrong folder | installed ROS 2 nodes run from a copy; do not locate data relative to the source file |
 | F267 | 22 loops instead of 5, once | look at outliers that still pass, and send shapes instead of streams |
 | F268 | "18 % faster" shrank to 7 % in real time | include the computing time when you compare planners |
-| F269 | once, one of three nodes started together never got ready | cause unknown; the test now fails loudly after 45 s |
+| F269 | once, one of three nodes started together never got ready | it most likely crashes inside ROS 2 while the node is being created (I got the same pattern in 4 of 200 starts); the launch file now restarts it, but **the crash itself is not fixed** |
 | F270 | noise made the planner discard good plans | smooth before you compare |
 | F271 | thinning by time difference dropped good samples | thin on a fixed time grid, or not at all |
 | F272 | straight lines between 24 fps keys miss fast arm turns by 3 mm | import at 60 fps when it matters (1.1 mm) |
