@@ -1,5 +1,5 @@
 % レター（学術論文版）：腕だけで宇宙の機体の向きを変え、保つ（段階 40〜48）
-% 技術報告書 第 2 段階（../main_stage2.tex）と full paper 第 12 版、docs/41〜49 を元に、短い論文の形にまとめた版。
+% 技術報告書 第 2 段階（../main_stage2.tex）と full paper 第 12.1 版、docs/41〜49 を元に、短い論文の形にまとめた版。
 % ビルド: report/letter/ で latexmk -lualatex letter_attitude.tex
 \documentclass[paper=a4paper,fontsize=10pt,twocolumn,column_gap=2zw,line_length=24zw,number_of_lines=46,head_space=20mm]{jlreq}
 \usepackage{amsmath,amssymb,bm}
@@ -34,7 +34,7 @@
 (2) その途中で、胴体はまっすぐ回る道筋から最大 65°外れる。1 周ごとの振れを抑えても外れは積み重なり、\textbf{道筋そのものに上限を付けて}初めて 5°に収まった（中央値 55~s）。同じ制限の下で腕の動かし方を最適化すると 46~s に縮んだ。
 (3) 始めの回転が 0.5°/s 残っていても、目標から 3.5°以内に保てた。周の途中を測らない評価では、同じ制御のずれ 7.68°が 1.02°に見えていた。
 (4) ROS 2 のノードにして、計画の間も時刻を止めずに動かした。計画は最大 0.71~s になり、雑音・遅れ・質量の誤差を同時に入れても 12 通りすべてに届いた。1 周の経路を 1 通で送ると、0.4~s の通信の途切れを入れても動きの形が崩れなかった。
-結果はすべてシミュレーションの値で、実機とは照合していない。うまくいかなかった 24 件（F249〜F272）も原因とともに記録した。原因が分かっていないものが 2 件残る。
+結果はすべてシミュレーションの値で、実機とは照合していない。うまくいかなかった 24 件（F249〜F272）も原因とともに記録した。原因を確定できていないものが 2 件残る。
 \end{minipage}\end{center}
 \vspace{1em}
 \end{@twocolumnfalse}
@@ -208,7 +208,7 @@ F257 & 保つずれが周ごとに増える & 途中のずれだけを小さく�
 F258 & ずれを小さく報告した & 周の間だけで測った。途中も測る \\
 F268 & 18\% 速い動きが、実時間で 7\% に & 計画の時間を比べていなかった \\
 F267 & 5 周が 1 回だけ 22 周に & \textbf{原因は未確定}。経路をまとめて送り、弱点は除いた \\
-F269 & ノードが 1 回だけ動き出さない & \textbf{原因は未確定}。45~s で失敗と出す \\\bottomrule
+F269 & ノードが 1 回だけ動き出さない & 起動の瞬間に ROS 2 の内部で落ちるとみられる。落ちたら起動し直す（\textbf{原因は直していない}） \\\bottomrule
 \end{tabular}
 \end{table}
 
@@ -226,7 +226,7 @@ F267 は目標には届いていたので、成否だけの判定なら見逃し
 \textbf{再現}：すべてリポジトリ\footnote{\url{\repo}} にある。\texttt{src/ambac/field/attitude*.py}、\texttt{ros2\_ws/}。記録は \texttt{docs/41}〜\texttt{docs/49}、ROS 2 の入れ方は \texttt{docs/ROS2\_SETUP.md}。\par}
 
 \begin{thebibliography}{99}\footnotesize\raggedright\setlength{\itemsep}{0pt}
-\bibitem{fullpaper} simulation\_AMBAC プロジェクト, 「安価なシミュレーションと校正値はフィジカル AI の何を助けるか（詳細版）」, 第 12 版, 2026（\texttt{report/fullpaper/AMBAC\_fullpaper\_v12.tex}）.
+\bibitem{fullpaper} simulation\_AMBAC プロジェクト, 「安価なシミュレーションと校正値はフィジカル AI の何を助けるか（詳細版）」, 第 12.1 版, 2026（\texttt{report/fullpaper/AMBAC\_fullpaper\_v12.tex}）.
 \bibitem{technote} simulation\_AMBAC プロジェクト, 技術報告書 第 2 段階（段階 40〜48）, 2026（\texttt{report/main\_stage2.pdf}）.
 \bibitem{kane1969} T.~R.~Kane, M.~P.~Scher, ``A dynamical explanation of the falling cat phenomenon,'' \textit{Int. J. Solids and Structures}, 5(7), 663--670, 1969.
 \bibitem{montgomery1993} R.~Montgomery, ``Gauge theory of the falling cat,'' in \textit{Dynamics and Control of Mechanical Systems}, Fields Inst. Commun. 1, AMS, 1993.
