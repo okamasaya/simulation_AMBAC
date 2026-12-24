@@ -7,7 +7,7 @@
 | 技術報告書 第 2 段階（段階 40〜48。式・手順・設定値、失敗と未解決、今後の検証） | [main_stage2.pdf](main_stage2.pdf) | 45 |
 | 学術論文（レター、格式版） | [letter/letter_formal.pdf](letter/letter_formal.pdf) | 約 6 |
 | レター：腕だけで宇宙の機体の向きを変え、保つ（段階 40〜48） | [letter/letter_attitude.pdf](letter/letter_attitude.pdf) | 4 |
-| 学術論文（full paper、詳細版、第 12 版） | [fullpaper/AMBAC_fullpaper.pdf](fullpaper/AMBAC_fullpaper.pdf) | 62 |
+| 学術論文（full paper、詳細版、第 12.1 版） | [fullpaper/AMBAC_fullpaper.pdf](fullpaper/AMBAC_fullpaper.pdf) | 63 |
 
 詳細版には、技術報告書の内容に加えて次のものを収めた。
 
