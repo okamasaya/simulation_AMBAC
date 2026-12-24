@@ -20,12 +20,12 @@ series: "AMBAC: Physical AI on a CPU"
 ## The setup
 
 ```
-simulator node (MuJoCo, 100 Hz) ── /joint_states, /odom ──▶ attitude node
-             ▲                                                   ▲
-             └────────────── one arm loop at a time ─────────────┘   /target_attitude
+simulator node (MuJoCo) ── /joint_states, /odom ──▶ attitude node
+             ▲                                           ▲
+             └────────── one arm loop at a time ─────────┘   /target_attitude
 ```
 
-The simulator node runs MuJoCo in real time and publishes what a robot would. The attitude node measures, picks the next arm loop, sends it, waits for things to settle, and measures again. RViz2 shows both.
+The simulator node runs MuJoCo in real time and publishes what a robot would. Its timer is set to 10 ms, but on my Windows PC about 73 messages per second actually go out, typically 16 ms apart; the simulation itself keeps real time. The attitude node measures, picks the next arm loop, sends it, waits for things to settle, and measures again. RViz2 shows both.
 
 ```powershell
 pixi run ros2 launch ambac_sim attitude.launch.py
@@ -41,6 +41,9 @@ The robot is a humble mock-up: a box with two sticks. Still, you can watch the b
 
 ![Yaw by 90 degrees, recorded over ROS 2](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/figures/field/gifs/field48_ros_yaw90.gif)
 *A run over real ROS 2 messages, at 2× speed. This is not the RViz2 window: it is the recorded file, described further down, drawn with MuJoCo.*
+
+![The RViz2 window: roll 45, pitch 45 and yaw 90 degrees](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art17_rviz2_roll_pitch_yaw.gif)
+*This one is the real RViz2 window, at 2× speed: three separate runs, shown side by side. The translucent green box is the target. They arrived in 8.8, 5.4 and 16.6 s, each with about 0.3° left.*
 
 Before this, the same setup had one other job: driving tracked robots over steps in simulation. Moving the arm well raised the highest step a robot could climb from 17 cm to 24 cm (five starting positions per height, with one miss at 20 cm). It also exposed a mistake in an older stage of mine, where the arm had been passing *through* the step. **Watch your simulations, and measure clearances. Do not only read the success rate.**
 
@@ -157,7 +160,7 @@ The import was tested against a stand-in for Maya that I wrote myself, so it can
 ## Limits, and what is next
 
 - Everything is simulated. "Robust to noise" means robust to *my* noise. Constant gyro bias, joint friction and flexible joints are not included.
-- I tried only one leftover rotation speed, 0.5°/s. By eye in RViz2, only yaw has been checked so far, not roll or pitch.
+- I tried only one leftover rotation speed, 0.5°/s. In the RViz2 window I have checked yaw by 90° and roll and pitch by 45°. Roll and pitch by 90° have only been checked by numbers.
 - The bridge to Maya plays back a recording. It is not a live link, and on tracked robots the wheels and track links do not turn.
 - Next: run the plug-in in real Maya, fix what breaks, and then get back to packaging.
 

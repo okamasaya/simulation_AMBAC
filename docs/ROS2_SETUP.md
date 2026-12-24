@@ -151,11 +151,13 @@ pixi run ros2 run ambac_sim replay recordings/arm_linked_track_arm_24cm_forward.
 | `/joint_trajectory` | JointTrajectory | 入 | 関節の経路をまとめて。受けた時からたどる。`header.stamp` が経路の番号（同じ番号の送り直しは無視） |
 | `/joint_trajectory_done` | Header | 出 | 終えた経路の番号（`frame_id`）と、終えた時刻（`stamp`） |
 | `/cmd_vel` | Twist | 入 | 履帯の機体の速度。0.5 秒途切れると止まる。旋回は `twin_track_arm` だけ |
-| `/joint_states`, `/odom`, TF `world → base`, `/clock` | — | 出 | 100 Hz（実時間に追いつく機体のとき） |
-| `/markers` | MarkerArray | 出 | RViz2 の表示（約 33 Hz） |
+| `/joint_states`, `/odom`, TF `world → base`, `/clock` | — | 出 | 10 ms ごとを狙う。この PC で測ると 1 秒に約 73 通（下の注） |
+| `/markers` | MarkerArray | 出 | RViz2 の表示（上の 3 回に 1 回。約 24 通/秒） |
 | `/ambac_sim/reset` | Trigger | サービス | 最初の状態に戻す |
 
 `/odom` はシミュレーターの真値で、推定値ではない。
+
+> **送る回数の注（2026-12-24 に測定）**：タイマーは 10 ms だが、Windows のタイマーは約 16 ms おきにしか起きないことが多い。姿勢制御（`space_arm2`）を保っている間の `/joint_states` は 1 秒に 73 通、間隔は中央 16 ms・最大 25 ms だった。計算は、過ぎた実時間の分だけまとめて進めるので、シミュレーションの速さは実時間のまま（比 1.00）。受ける側は「100 Hz ちょうどで届く」と決めず、`header.stamp` の時刻を使う。
 
 ## この PC での計算の速さ（Windows、核だけ、実時間に対する倍率）
 
