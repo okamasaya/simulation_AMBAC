@@ -1,0 +1,74 @@
+\chapter{止めるトルクの割り振り}\label{ch:alloc}
+
+\section{根元を止めると、先が振られる（段階 37）}
+
+体はつながっている。肩を急に止めると、\textbf{動いていない肘まで振られる}。7 関節の右腕に 0.6~kg・約 0.91~m の武器を持たせ、薙ぎ払いの途中で「止まれ」と言う試験をした。
+
+\begin{intab}
+\begin{tabular}{@{}L{3.6cm}L{9.8cm}@{}}\toprule
+項目 & 設定 \\ \midrule
+条件 & 速さ 0.5・1・1.5・2 倍、遅れ 20・50~ms、止める時刻 4 通り、体 5 つの 160 通り \\
+計算 & RK4、刻み 0.1~ms、制御 1~kHz \\
+ストッパー & 範囲の端から 20°の靭帯の形、その先は硬い端 \\
+数える量 & 範囲の端を 1°より深く越えた（条件、関節）の組 1120 個 \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+\section{2 つの止め方}
+
+運動方程式を $M\ddot{\bm q}=\bm\tau-\bm h$ とする。
+
+\textbf{A：関節ごと}。それぞれが自分の速さだけを見る。
+\begin{equation}
+\tau_j=\operatorname{clip}\Bigl(h_j-\frac{I_j^e\,\dot q_j}{t_c},\ \text{上限}\Bigr),\qquad I_j^e=\frac{1}{(M^{-1})_{jj}},\quad t_c=10~\text{ms}\label{eq:perjoint}
+\end{equation}
+\textbf{ゲインに $M$ の対角を使うと、1~kHz で振動した}。つながりの強い腕では、対角（ほかを固めた慣性）が、ほかを自由にした慣性よりずっと大きいためである。
+
+\textbf{C：一度に割り振る}。全関節の目標の減速 $\bm a=-\dot{\bm q}/t_c$ に、上限の中で一番近いトルクを求める。
+\begin{equation}
+\min_{\bm\tau}\ \bigl\|W\bigl(M^{-1}(\bm\tau-\bm h)-\bm a\bigr)\bigr\|^2\qquad\text{条件：}\ \bm\tau_\text{min}\le\bm\tau\le\bm\tau_\text{max}\label{eq:alloc}
+\end{equation}
+止まっている関節にも、目標 0 を置く。
+
+\begin{table}[htbp]\centering\small
+\caption{止め方の比較（160 条件。段階 37）}\label{tab:alloc}
+\begin{tabular}{@{}L{5.8cm}cccc@{}}\toprule
+止め方 & 端を越えた組 & うち肘 & 硬い端 & 計算の発散 \\ \midrule
+A：関節ごと & 278 & 86 & 6 & 0 \\
+C：端に近い関節を重くする & 184 & 18 & \textbf{38} & \textbf{7} \\
+C：重みを全部同じにする（事後） & 192 & 27 & 6 & 0 \\ \midrule
+A、新しい体 & 312 & 90 & 10 & 0 \\
+C：重みは同じ、新しい体 & \textbf{208} & 34 & 13 & 0 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{keypoint}
+\textbf{優先のつもりの重みが、「ほかを捨てる」になった。} 端に近い関節を重くすると、端から遠い肩の重みが 0.03 まで下がった。最小二乗は、肩を犠牲にしてほかを止め、肩の 2 つの軸が重なる姿勢へ入って計算が壊れた。重みは全部同じにする。
+\end{keypoint}
+
+事前の線は「越えた数が 30~\% 減る」だけだったので、硬い端と発散が増えても合格になった。\textbf{止める動作の判定には、一番悪い結果が悪くならないことも入れる}。新しい体での確認では、そう直した線を使い、硬い端が 10 から 13 に増えたため不合格とした。硬い端は、ほぼ全部が 2 倍の速さの手首である。
+
+\section{どの関節が越えるかを、先に言えるか}
+
+\begin{table}[htbp]\centering\small
+\caption{予想と実際の一致（Jaccard 指数。1 で完全に一致。別の新しい体 5 つ。段階 37）}\label{tab:predict}
+\begin{tabular}{@{}L{8.4cm}cc@{}}\toprule
+予想の方法 & A & C（同じ重み） \\ \midrule
+関節ごとに式~\eqref{eq:margin} で判定 & 0.41 & 0.52 \\
+$M$ と $\bm h$ を固定して 0.3~s 先まで計算 & 0.65 & 0.56 \\
+MuJoCo を複製して 0.3~s 先まで回す & 0.69 & 0.65 \\
+同上、ストッパーと、遅れの間の計画も入れる（事後） & \textbf{0.89} & \textbf{0.97} \\
+同上、体の値は名目のまま（事後、4 つの体） & 0.75 & 0.76 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+事前に決めた合格の線は、体の値が正しい予想で 0.8、名目の体で 0.7 だった。\textbf{事後でない予想は、どれも届いていない}。
+効いたのは物理エンジンそのものではなく、\textbf{分かっていることを全部入れること}だった。残りの差は、体の質量や寸法の誤差である。
+「1°より深く越えたか」という二択は、計算の最後の桁の違いでもひっくり返る。予想は、深さとその誤差で出すのがよい。
+
+手首のストッパーは、靭帯の長さを 20°から 40°にすると硬い端がほぼ消えた。同じ 20°の逃がしに替えると、3〜4 倍に増えた。ただし、比べる事象が少なく、事前の決まりでは「判定できない」である。
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.92\linewidth]{field/field37_brake_alloc.png}
+\caption{段階 37：止めるトルクの割り振り}\label{fig:alloc}
+\end{figure}

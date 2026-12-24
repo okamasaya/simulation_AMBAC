@@ -1,0 +1,75 @@
+\chapter{余力と、超えたときの構造}\label{ch:margin}
+
+\section{止めるのに要る角（段階 36）}\label{sec:margin}
+
+関節 1 つを、慣性 $I$、トルクの上限 $\tau$ で表す。速さ $\omega$ で動いているときに「止まれ」と言われ、遅れ $t_d$ の後に全力で止めると、止まるまでに進む角は
+\begin{equation}
+\theta_m=\omega t_d+\max\Bigl(\frac{I\omega^2}{2\tau},\ \frac{\omega}{e\,\omega_n}\Bigr)\label{eq:margin}
+\end{equation}
+になる。$\omega_n$ はサーボの帯域（10~Hz）、$e$ は自然対数の底である。始めの式は $\max$ のない形で、速い側では測った値と 1.000〜1.071 倍で合った。遅い側では最大 3.7 倍ずれたので、結果を見てから帯域の項を足した。
+
+\begin{table}[htbp]\centering\small
+\caption{残すべき角 $\theta_m$ [°]（段階 36。着地は両足で 0.20~m から）}\label{tab:margin}
+\begin{tabular}{@{}lccccc@{}}\toprule
+関節 & 速さ [rad/s] & 遅れ 0 & 20~ms & 50~ms & 速さ 1.5 倍・50~ms \\ \midrule
+股関節（着地） & 5.0 & 10 & 15 & 24 & 43 \\
+膝（着地） & 9.1 & 5 & 15 & 31 & 50 \\
+足首（着地） & 4.2 & 0 & 5 & 12 & 18 \\
+肩と武器 0.6~kg & 6.9 & 14 & 22 & 33 & 60 \\
+手首と武器 0.6~kg & 4.7 & 7 & 12 & 20 & 35 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{keypoint}
+\textbf{余力の大半は、遅れの分である。} 着地の膝は、遅れを 50 から 20~ms にすると 31°が 15°になる。トルクを 1.5 倍にしても 29°にしかならない。遅れのないもの、つまり受け身のストッパーが、少ない余力で動くための答えになる。
+\end{keypoint}
+
+\section{ストッパーの形を比べる}
+
+基準の速さを $\omega_c=\sqrt{2\tau s/I}$（$s=20$°で止まれる一番速い速さ）とする。どの形も、$2\omega_c$ で当たって、サーボと一緒に 20°で止まるように作った。40°の先に硬い端がある。
+
+\begin{table}[htbp]\centering\small
+\caption{構造の負荷（$\tau$ の何倍か）と行き過ぎ（20°の何倍か）（段階 36、全関節の中央値）}\label{tab:stopper}
+\begin{tabular}{@{}L{4.6cm}cccc@{}}\toprule
+当たる速さ ÷ $\omega_c$ & 2 & 3 & 4 & 跳ね返り \\ \midrule
+逃がし（一定の力で滑る） & 3.0・1.01 & \textbf{14.9}・2.10 & \textbf{43}・2.27 & 0〜0.10 \\
+線形のばね & 6.0・1.00 & 9.5・1.58 & \textbf{21.6}・2.12 & 0.73〜0.85 \\
+2 乗のばね & 9.1・1.00 & 16.9・1.37 & 25.7・1.69 & 0.75〜0.91 \\
+2 乗のばねと粘り（式~\eqref{eq:lig}） & 3.9・0.95 & 7.8・1.37 & 12.4・1.74 & 0.36〜0.59 \\ \bottomrule
+\end{tabular}
+
+\smallskip{\footnotesize 太字は、40°を使い切って硬い端に当たったもの。}
+\end{table}
+
+逃がしは負荷が一番小さいが、想定を超えると使い切り、急に悪くなる。\textbf{2 乗のばねに粘りを足した形が、超えたときのつり合いが一番よい}。
+
+硬い端に当たったときの負荷は、端の時定数を $t_c$ として
+\begin{equation}
+\tau_\text{peak}\approx\frac{2I\omega}{t_c}
+\end{equation}
+でよく見積もれる（中央値で 0.91 倍）。MuJoCo の既定の $t_c$ は 20~ms で、金属の端より柔らかい。\textbf{既定のままでは、端に当たる負荷を小さく見積もる}（膝に 5~rad/s で、20~ms なら 225、2~ms なら 4100~N·m）。
+
+\section{体全体を、超えるまで強くする}
+
+\begin{intab}
+\begin{tabular}{@{}L{3.6cm}L{4.0cm}L{5.8cm}@{}}\toprule
+動作 & 成功が半分になる所 & 失敗の形 \\ \midrule
+両足の着地 & 高さ 0.38〜0.41~m & 傾いて重心が流れる。関節の端には当たらない \\
+片足のつま先の着地 & 0.11〜0.12~m & 転ぶ。0.3~m 以上で足指が端に当たる \\
+速いしゃがみ & 下ろす時間 0.36〜0.37~s & 0.25~s 以下では底で止めきれず、10〜23~cm 沈む \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+\begin{itemize}
+\item \textbf{限界は、構造より先に「つり合い」に来た}。
+\item 両足の着地は、5~cm でも上体に約 9~g かかる。0.8~m では 15〜16~g だった。片足のつま先では 2〜5~g である。足指が逃げて衝撃を減らすが、その分つり合いが崩れる。
+\item 靭帯は、速いしゃがみの沈みを $1/4$〜$1/3$ 減らした。
+\item 速いしゃがみの限界は、後で読み直した。計画が自由落下より速く下りようとする所（0.346~s で 1.19~g）と重なり、止める力の不足だけではない。
+\end{itemize}
+
+\textbf{台の作り方の失敗}：始めは、遅れの間もサーボが止め始めていた。止まる角が式より短くなり、物理的にありえないので気づいた。\textbf{下限の式を先に持っておくと、作り方の誤りを見つけられる}。
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.98\linewidth]{field/field36_beyond.png}
+\caption{段階 36：余力、ストッパーの形、体全体の限界}\label{fig:beyond}
+\end{figure}

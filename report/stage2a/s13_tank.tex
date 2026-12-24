@@ -1,0 +1,84 @@
+\chapter{戦車型の止まり方}\label{ch:tank}
+
+\section{モデル（段階 38）}
+
+上半身を載せた履帯の台車を、横から見た 2 次元で解く。履帯の滑りとブレーキの固着を式で書くため、MuJoCo は使わない（RK4、0.5~ms。\texttt{src/ambac/tank\_brake.py}）。
+
+\begin{intab}
+\begin{tabular}{@{}L{3.6cm}L{9.8cm}@{}}\toprule
+部分 & 値 \\ \midrule
+車体 & 70~kg、重心の高さ 0.30~m、接地長の半分 0.40~m \\
+上半身 & 30~kg、腰から重心 0.35~m。腰のばね 500~N·m/rad、減衰比 0.10 \\
+足回り & 転輪 5 つ、合計 140~kN/m（上下 6~Hz）、減衰比 0.3 \\
+モーター & 上限 100~N·m と\textbf{1.5~kW}（回生も同じ）、遅れ 5~ms、駆動輪の半径 0.1~m \\
+摩擦ブレーキ & 上限 200~N·m、遅れ 40~ms、止まったら固着 \\
+初速 & 3~m/s \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+履帯の摩擦は、滑り $\kappa$ から求める。タイヤの式の形を借りたもので、\textbf{ゴムの履帯で合うかは確かめていない}。
+\begin{equation}
+\mu(\kappa)=c_1(1-e^{-c_2\kappa})-c_3\kappa,\qquad(c_1,c_2,c_3)=(1.2801,\,23.99,\,0.52)
+\end{equation}
+最大は 1.17（滑り 0.17）、固着すると 0.76 になる。全体の重心の高さは 0.47~m なので、静的に前へ倒れる減速度は $0.40/0.47=0.85$~g である。\textbf{滑るより先に倒れる}。
+
+\section{減速の形}\label{sec:profile}
+
+計画は、強さ $a_p$、立ち上がり $T_\text{on}$、抜き $T_\text{off}$ の 3 つで決める。立ち上がりと抜きは余弦の形で、保つ時間は
+\begin{equation}
+T_\text{hold}=\frac{v_0}{a_p}-\frac{T_\text{on}+T_\text{off}}{2}
+\end{equation}
+とする。負になるときは 0 にして、$a_p$ を下げる。モーターを優先し、足りない分を摩擦ブレーキに回す。
+
+制約は、倒れない、滑走しない、腰 120~N·m 以下、荷重の偏り 0.9 以下、止まった後の上半身の揺れ 2°以下とした。格子 1755 通りから、体のばらつき（訓練の体 50）でも守れて、距離が最短のものを選ぶ。
+
+\begin{table}[htbp]\centering\small
+\caption{止め方の比較（新しい体 200。段階 38）}\label{tab:tank}
+\begin{tabular}{@{}L{5.6cm}cccc@{}}\toprule
+止め方 & 距離 [m] & 揺れ [°] & 揺れ 2°以下 & 転倒 \\ \midrule
+急ブレーキ（最大の摩擦） & --- & --- & --- & \textbf{200} \\
+一定の 0.5~g & 1.03 & 11.7 & 0~\% & 2 \\
+ゆっくり 0.3~g & 2.32 & 2.40 & 26~\% & 0 \\
+\textbf{0.35~g ですぐ始め、1.05~s かけて抜く} & \textbf{1.44} & 0.97 & 98~\% & 0 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+抜きの時間は、上半身の揺れの周期（0.76~s）の約 1.4 倍にあたる。\textbf{止める強さの上限は転倒が、止める時間の形は上半身の揺れが決める}。エネルギーの 98~\% は、モーターの回生が受け持った。
+
+\textbf{選び方の失敗}：始めは、名目の体で距離の短い 30 通りを選び、ばらつきで確かめた。どれも揺れの線の際にいて、合格が 1 つもなかった。選び方を変えて決めた値なので、最適の形そのものは事後の結果である。確認の体は、値を固定してから新しく作った。
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.9\linewidth]{field38_tank_brake.png}
+\caption{段階 38：戦車型の止まり方}\label{fig:tank}
+\end{figure}
+
+\section{腰を使う（段階 39）}\label{sec:waistbrake}
+
+受け身のばねを、サーボに替えた。
+\begin{equation}
+\tau=-K_a(\varphi-\varphi_r)-C_a(\dot\varphi-\dot\varphi_r),\qquad \varphi_r=\min\Bigl(\arctan\frac{a_\text{ref}}{g},\ 25^\circ\Bigr)
+\end{equation}
+$K_a=2000$~N·m/rad、$C_a=130$~N·m·s/rad、上限 120~N·m である。$\varphi_r$ は、減速中に上半身がつり合う後ろへの傾きで、「固める」ときは 0 とする。「先回り」では、0.15~s 先の減速度を使う。
+
+\begin{table}[htbp]\centering\small
+\caption{腰の使い方と、それぞれの一番よい減速の形（新しい体 200。段階 39）}\label{tab:waistbrake}
+\begin{tabular}{@{}L{4.2cm}lccc@{}}\toprule
+腰 & $a_p$・$T_\text{on}$・$T_\text{off}$ & 距離 [m] & 揺れ [°] & 揺れ 2°以下 \\ \midrule
+受け身のばね & 0.4~g・0・1.20~s & 1.31 & 1.28 & 94.0~\% \\
+\textbf{固める} & 0.5~g・0・0.75~s & 1.01 & \textbf{0.42} & \textbf{97.5~\%} \\
+先回りして後ろへ傾ける & 0.8~g・0.15・0.60~s & \textbf{0.92} & 1.68 & 94.5~\% \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+\item 距離は 3 割縮んだ。その\textbf{4 分の 3 は、固めるだけ}で得られる。
+\item 傾ける腰は、揺れの線（95~\%）に 1 体分届かず、不合格である。訓練で選ぶときの線を、確認と同じにしていたためで、\textbf{訓練の線は確認より厳しくする}。
+\item 傾けすぎない方がよい。上限を 15°にすると、距離も揺れも良くなった（0.887~m、1.16°）。
+\item 転倒の限界を上げると、次は地面の摩擦が限界になる。軟らかい土では、0.8~g で滑走した。
+\item 上体を後ろへ傾けると、反作用で車体が前へ押される（3.0 から 3.17~m/s）。宇宙の AMBAC と同じ仕組みである。
+\end{itemize}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.9\linewidth]{field39_tank_waist.png}
+\caption{段階 39：止まるときの腰の使い方}\label{fig:waistbrake}
+\end{figure}

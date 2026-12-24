@@ -1,0 +1,119 @@
+\chapter{試験場を作り、答えの分かる試験で確かめる}\label{ch:field}
+
+\section{なぜ物理エンジンの試験場か}
+
+第 1 段階（Sim01〜10）は、式を自分で書いた簡単なモデルだった。正しさは確かめやすいが、床との接触や、いくつもの部品の組み合わせは扱いにくい。
+そこで、物理エンジン MuJoCo \cite{todorov2012} の上に「試験場」を作り、次の 3 層で照合することにした。
+
+\begin{intab}
+\begin{tabular}{@{}L{4.6cm}L{4.2cm}L{4.8cm}@{}}\toprule
+層 & 役割 & 弱い所 \\ \midrule
+1. Python の基準モデル & 正解を出す物差し & 環境が簡素 \\
+2. 試験場（MuJoCo） & 部品を組み、床の上で動かす & 接触などは近似 \\
+3. 実機 & 最後の確認 & \textbf{まだ行っていない} \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+1 と 2 を同じ条件で比べ、答えの分かっている試験に合格してから、MuJoCo でしかできない試験へ進む。
+
+\section{計算の設定}\label{sec:solver}
+
+\begin{intab}
+\begin{tabular}{@{}L{3.4cm}L{4.9cm}L{5.3cm}@{}}\toprule
+項目 & 宇宙（手作りの機体） & 地上（部品表から組む機体） \\ \midrule
+時間の刻み & 0.5~ms & 0.5~ms \\
+積分法 & RK4 & implicitfast（1 次） \\
+接触 & なし & 楕円の摩擦円錐、\texttt{impratio}~10 \\
+接触の硬さ & --- & \texttt{solref} 0.004・1、\texttt{solimp} 0.95・0.99・0.001 \\
+摩擦係数 & --- & 0.6（練習場）、0.1（氷） \\
+関節 & 位置サーボ & 位置サーボ。既定は $k_p=20000$、$k_v=1000$ \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+\textbf{保存量を見る試験に、implicitfast を使わない}。角運動量がわずかに保たれず、校正で 2~\% 近い偏りになった（第~\ref{sec:intbias}~節）。
+
+\section{段階 1：宇宙の試験場}
+
+全角運動量が 0 の機体では、胴体の角速度は関節の速さだけで決まる。
+\begin{equation}
+\dot\theta=-\bm\Gamma(\bm q)\cdot\dot{\bm q}\label{eq:gamma}
+\end{equation}
+往復すれば元に戻り、関節の空間で輪を描くと向きが残る。この小さな効果を MuJoCo が再現できるかを見た。
+
+\textbf{照合の方法}：MuJoCo が\textbf{実際にたどった}関節の角度を、式~\eqref{eq:gamma} に入れて計算し直す。サーボの遅れに左右されず、物理の計算だけを比べられる。
+
+\begin{table}[htbp]\centering\small
+\caption{宇宙の照合（段階 1）}\label{tab:space}
+\begin{tabular}{@{}lccc@{}}\toprule
+試験 & MuJoCo & 同じ動きを式へ & 第 1 段階の値 \\ \midrule
+腕 1 本の往復、4~s & $-16.0356$° & $-16.0356$° & $-16.04$° \\
+同、1~s & $-15.6924$° & $-15.6925$° & $-16.04$° \\
+腕と脚の輪、1 周 & $+2.963$° & $+2.970$° & $+2.978$° \\ \bottomrule
+\end{tabular}
+\end{table}
+
+往復の後の残りは $10^{-5}$° ほど、角運動量のずれは $10^{-6}$ ほどだった。
+第 1 段階の値との差は、物理の計算ではなく\textbf{サーボの遅れ}から来る。1~s で速く振ると腕は 90°に届かず 87.5°で止まり、輪の形も最大 12.6°崩れた。関節の遅れは、そのまま向きの誤差になる。
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.98\linewidth]{field/field01_space.png}
+\caption{段階 1：宇宙の試験場と、式の照合}\label{fig:space}
+\end{figure}
+
+\section{段階 2：地上の試験場}
+
+\textbf{荷物運び}：前の床の荷物を、頭の上を通して後ろへ回す。台車が傾き始める時間は、Python（ZMP が接地の端に届く）で 1.50~s、MuJoCo（1°以上傾く）で 1.39~s だった。差の約 7~\% は、傾き始めと、目に見えて傾く時の違いで説明できる。
+
+\textbf{腕を水平に振る旋回}：第 1 段階のモデルは「台車は接地したまま、ヨーだけ回る」と仮定していた。ところが月の重力では、振る時間が 0.4〜1.4~s のとき\textbf{台車が浮いた}。荷物の遠心力（最大約 550~N）が、台車の重さ（約 160~N）を超えたためである。
+別に作った 3 次元の ZMP の判定とは、すべての条件で一致した。簡単なモデルの前提が崩れる所を、試験場が見つけたことになる。
+
+\section{段階 3：部品表から機体を組む}\label{sec:assembly}
+
+機体とステージを JSON で書き、\texttt{assembly.build(robot, stage)} が MuJoCo のモデルにする。
+
+\begin{intab}
+\begin{tabular}{@{}L{3.0cm}L{10.4cm}@{}}\toprule
+項目 & 選べるもの \\ \midrule
+\texttt{base} & 固定、箱形の台車、浮いた胴体、転輪の列の履帯、板をつないだ履帯（1 本・2 本）、二本脚 \\
+\texttt{waist} & 前後に傾く上体。高さ、質量、可動域 \\
+\texttt{arms} & 付け根、肩の種類（1 軸、旋回と俯仰、3 軸）、リンク、肘、荷物 \\
+\texttt{actuator} & サーボのゲイン、トルクの上限、速さの上限 \\
+\texttt{stage} & 重力、摩擦、段、坂、壁、柱 \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+手作りの機体と同じものを部品表で組み、比べた。総質量 97.000~kg と重心は同じ、宇宙の輪 1 周は $+2.969$°（手作りは $+2.963$°）だった。転倒が始まった後の傾きだけは 4~\% 違う（5.46°と 5.70°）。倒れ始めた後の動きは、始めの小さな違いに敏感なためと考えられる。
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.98\linewidth]{field/field03_gallery.png}
+\caption{段階 3：部品から組んだ機体とステージ}\label{fig:gallery}
+\end{figure}
+
+\section{段階 5：性能表の作り方}\label{sec:perf}
+
+荷物運びを、\textbf{傾き 1°未満、ずれ 5~mm 未満}で行える最短の時間を二分法で求める。動きは最小ジャークの軌道
+\begin{equation}
+s(u)=10u^3-15u^4+6u^5,\qquad u=t/T\label{eq:minjerk}
+\end{equation}
+である。角度 $\theta$ を時間 $T$ で動かすと、角加速度の最大は $5.77\,\theta/T^2$、速さの最大は平均の 1.9 倍になる。
+
+\begin{table}[htbp]\centering\small
+\caption{荷物運びの最短の時間 [s]（段階 5。括弧は、練習場の値から $\sqrt{g_\text{地球}/g}$ 倍で予測した値）}\label{tab:perf}
+\begin{tabular}{@{}lcccc@{}}\toprule
+機体 & 練習場 & 氷（摩擦 0.1） & 火星 & 月 \\ \midrule
+戦車型と腕 & 1.35 & 2.22（1.35） & 2.21（2.19） & 3.34（3.32） \\
+戦車型、腰、3 軸の肩 & 1.41 & 2.43（1.41） & 2.28（2.29） & 3.44（3.46） \\ \bottomrule
+\end{tabular}
+\end{table}
+
+重力だけが違うなら、予測は 1~\% ほどで合う。\textbf{氷では合わない}。限界が「傾く」から「滑る」に変わるからである。1 回の試験から別の環境を予測するときは、何が限界になるかが同じかを先に確かめる。
+
+\section{目で見て見つけたもの}
+
+数値は合っているのに、動画にすると間違いが見えたことが何度もあった。
+\begin{itemize}
+\item 腕を下ろした姿勢で、腕と荷物が床の下 25~cm に入っていた。腕には当たり判定がない。
+\item 履板が車輪に約 2~mm 食い込み、重さの約 20 倍の張力が出ていた。
+\item 電源を切った腕が、数値の試験の終わった後もゆっくり動き続けていた（試験は切った後 2~s しか見ていなかった）。
+\end{itemize}
+MuJoCo は計算が発散すると状態を始めに戻すので、「止まった」という結果に紛れる。走る試験では、発散を見つけて別に記録する。
