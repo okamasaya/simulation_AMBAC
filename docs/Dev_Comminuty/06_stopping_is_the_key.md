@@ -103,6 +103,9 @@ So I added a "ligament" to the knee that engages 20° before the end of the rang
 
 ![Kuuga and Ryuki poses](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/field35_poses.png)
 
+![The mock taking the Ryuki and Kuuga stances](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art06_poses.gif)
+*The mock in motion (1.5x speed). Left to right: Ryuki with a human knee, Ryuki with a double-jointed knee, and Kuuga's one-leg stance (all three knees have the ligament). The upper body is just a box.*
+
 - **Human knee + ligament**: it really did stop over-bending, and Ryuki's lowest point became 5 cm shallower. It worked as a stopper.
 - **Double-jointed knee + ligament**: depth unchanged, but **at the bottom the ligament carries 289 N·m of the load**, the knee servo works less, and success under individual variation rose from 0.75 to 0.90.
 
@@ -135,6 +138,9 @@ From the AMBAC point of view, this is the question **"when two arms with differe
 - Arms: 8 degrees of freedom per side. **The wrist has no long-axis rotation; rotation comes from the forearm and upper arm.** This models the user's note directly: "the wrist covers roughly 180°, and rotation comes from the forearm and upper arm."
 
 ![Trinity Form weapons](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai10_trinity_en.png)
+
+![The mock swinging two weapons](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art06_trinity.gif)
+*The mock in motion (1/4 speed, nominal body, prop weights). Left to right: same direction, opposite directions, and opposite with the halberd swing scaled to 0.6. The computed model has no visible shapes, so the joints and weapon ends are joined with sticks for the drawing.*
 
 | Material (Saber/Halberd) | Fastest Saber swing | Fastest Halberd swing | Ratio | Tip error |
 |---|---|---|---|---|

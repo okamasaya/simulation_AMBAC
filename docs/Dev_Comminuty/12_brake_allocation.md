@@ -66,6 +66,9 @@ The first version of A used the diagonal of {% katex inline %}M{% endkatex %} (i
 
 ## Result 1: the elbow that wasn't moving broke most often
 
+![The mock stopping a saber swing midway](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art12_brake_alloc.gif)
+*The mock in motion (1/10 speed, nominal body, 1.5× swing speed, 50 ms delay, stop order at half swing). Left: A, each joint brakes on its own. Right: C, braking is shared out. Red balls mark joints past the end of their range. C does not always win; as the results below show, it was worse under some conditions.*
+
 | | A (per joint) | C (L2, pre-registered weights) |
 |---|---|---|
 | Pairs > 1° past the range end (of 1120) | **278** | **184** (−33.8 %) |

@@ -108,6 +108,9 @@ Force limit (how hard you can push) and position stiffness (control bandwidth) a
 
 ### Result 2: with kp back to normal, "3× force lands from 3× height" held
 
+![The mock landing with 3x and 9x torque](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art10_transam.gif)
+*The mock in motion (1/3 speed, kp back to normal, one of the 16 bodies). Left to right: normal from 0.2 m, 3× torque from 0.6 m, 9× torque from 1.8 m.*
+
 | Name | Motion | Success [95 %] | Trunk G | Knee speed [rad/s] |
 |---|---|---|---|---|
 | Normal | squat 0.6 s / land 0.2 m | 1.00 / 1.00 | 2.1 / 11.9 | 2.0 / 9.3 |
@@ -229,6 +232,9 @@ Pre-registered verdicts:
 | Timestep difference < 1° | 32° (F168 oscillation) | ✗ |
 
 ### Result 2: gain from the effective inertia matrix (post hoc)
+
+![The mock tucking in zero gravity](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art10_vmax.gif)
+*The mock in motion (1/4 speed, zero gravity, 50 ms delay, with the control fixed afterwards). Left to right: normal speed, 3× speed, and 3× speed with an unplanned stop order midway.*
 
 I changed the feedback gain to multiply by **the floating body's full effective inertia matrix {% katex inline %}M_r{% endkatex %} (a Schur complement)** instead of the diagonal {% katex inline %}I_j{% endkatex %}, computed every step, so every coupled mode gets the same bandwidth. Same 960 runs again (496 s). **These are post-hoc results and are not used to judge the predictions.**
 

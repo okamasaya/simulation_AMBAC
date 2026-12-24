@@ -114,6 +114,9 @@ This round had **more failures while building than in the main run**.
 
 ### Human baseline: the film's three-point fails even at 0.25 m
 
+![The human mock landing from 1 m](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art11_hero_landing.gif)
+*The mock in motion (1/5 speed, 75 kg human, from 1 m). Left to right: two feet, the film three-point, and the roll style. The simulation starts at contact; the fall is only drawn. The roll is shown for the one simulated second, before it goes all the way over.*
+
 | Style | h50 (half survive) | 95 % interval |
 |---|---|---|
 | two (two feet) | **1.49 m** | [1.41, 1.66] |

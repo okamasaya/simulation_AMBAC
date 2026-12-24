@@ -59,6 +59,9 @@ The rules were written before running (where A first leaves the support, predict
 
 ![A as is (left) and B shift onto the left foot first (right), midway through the forward swing](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai16_kick_prep_en.png)
 
+![A and B in motion](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai16_kick_prep_en.gif)
+*The same two versions in motion. When the centre-of-mass dot turns red, it has left the support area.*
+
 | Segment (heading to) | A min. margin | B min. margin | Hardest stance-leg joint on one foot (B) |
 |---|---|---|---|
 | Hips down | +5.0 cm | +5.0 cm | (two feet) |
@@ -114,6 +117,9 @@ Reproducibility: all 124 runs of stage 35's depth search **match the record file
 
 ### All Might: re-running side story 15's landing as is
 
+![Human and All Might landing](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art14_landing.gif)
+*The re-run landings in motion (1/5 speed). Left to right: human on two feet from 1 m, human three-point from 1 m, All Might three-point from 30 m. The simulation starts at contact; the fall is only drawn.*
+
 This was a scare: **on the pinned MuJoCo 4.1.0, the side story 15 script would not run at all** (F224). It set the floor contact attribute `solmix`, which 4.1 no longer reads. When I pinned the dependencies on 2026-12-04, I hadn't re-run side story 15.
 
 On 4.0.1, presumably the version it was recorded with, All Might's 216 runs and the human's 512 runs **match the record files byte for byte**. Side story 15 worked back then. On 4.1+ the script now drops `solmix` with a warning (All Might: pass/fail all identical; human: 2 of 512 flip).
@@ -140,6 +146,9 @@ I was given a link to a video of the actor (on X; it can't be opened from this e
 - Two ranges: ordinary (hip abduction 45°, ankle inversion 25°) and a "performer" range widened just enough for the photo (60°, 40°).
 
 ![Ryuki's stance: ordinary ranges (left) and performer's ranges (right), hips fully down](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai16_ryuki_stance_en.png)
+
+![Moving into Ryuki's stance](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai16_ryuki_stance_en.gif)
+*Moving into the stance: ordinary ranges on the left, performer's ranges on the right.*
 
 | Key | Ordinary ranges | Performer's ranges |
 |---|---|---|
@@ -168,6 +177,9 @@ So I **fixed the performance constraints first** and searched again:
 - The right leg's path as before (the part the feedback said was right stays). Final hip flexion 165° (the photo's shape; range widened to 170°).
 
 ![Kiva's leg raise: front (left, upper body still) and side (right, hip 165°)](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai16_kiva2_en.png)
+
+![Kiva's leg raise in motion](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai16_kiva2_en.gif)
+*The leg raise in motion: front on the left, side on the right.*
 
 | Segment | Min. margin | Highest point of the right foot / head | Stance-leg tilt | Hardest stance-leg joint |
 |---|---|---|---|---|

@@ -88,6 +88,9 @@ As a check, the low hull's maximum-regeneration stopping distance, 0.698 m, matc
 
 ## Result 1 (stage 38): a hard brake tips over before it slides
 
+![The tracked robot stopping in three ways](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art13_tank_brake.gif)
+*The computed motion (1/4 speed, nominal body, from 3 m/s). Left to right: A hard brake, B constant 0.5 g, D optimum.*
+
 ![Stage 38: natural braking of a tracked robot with a humanoid upper body](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/field38_tank_brake_en.png)
 
 | Method | Stopping distance | Sway after stop | Max waist | cop | Tip / skid | Regen | Brake heat |
@@ -185,6 +188,9 @@ Predictions: H1 the waist shortens the distance by ≥ 20%; H2 it allows harder 
 In the pre-run check, a hard 0.9 g brake tipped W0 and W1, W2 stopped in 0.82 m (but with 17.6° of sway), and W2L brought the sway down to 2.06°.
 
 ## Result 2 (stage 39): stiffening helps most; leaning back is the bonus
+
+![The tracked robot stopping with three waists](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art13_tank_waist.gif)
+*The computed motion (1/4 speed, nominal body, each with its own best braking). Left to right: W0 passive, W1 stiffened, W2L lean back early.*
 
 ![Stage 39: the waist during braking](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/field39_tank_waist_en.png)
 
