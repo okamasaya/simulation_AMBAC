@@ -1,0 +1,412 @@
+[
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 1.7
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 1.8
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 1.7
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 90,
+  "ok": true,
+  "sec": 1.5
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 1.8
+ },
+ {
+  "dom": 91,
+  "ok": false,
+  "sec": 1.3,
+  "code": {
+   "sim": 3221225477,
+   "att": null,
+   "watch": null
+  },
+  "log": {
+   "sim": "1798103123.476 python\n1798103124.142 import\n1798103124.158 init\nWindows fatal exception: access violation\n\nCurrent thread 0x00009118 (most recent call first):\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\node.py\", line 188 in __init__\n  File \"ros2_ws\\.pixi\\envs\\default\\Lib\\site-packages\\rclpy\\__init__.py\", line 184 in create_node\n  File \"ros2_ws\\tools\\start_hang.py\", line 26 in role\n  File \"ros2_ws\\tools\\start_hang.py\", line 61 in <module>\n\nCurrent thread's C stack trace (most recent call first):\n  <cannot get C stack on this system>\n",
+   "att": "1798103123.491 python\n1798103124.081 import\n1798103124.095 init\n",
+   "watch": "1798103123.520 python\n1798103124.087 import\n1798103124.102 init\n"
+  }
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 1.7
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 1.7
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 1.7
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 1.8
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 2.4
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 91,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 2.5
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 1.8
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 1.8
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 1.8
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 2.4
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 1.8
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 92,
+  "ok": true,
+  "sec": 1.4
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 2.4
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 1.7
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 1.8
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 1.7
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 1.8
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 2.1
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 1.7
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 1.9
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 2.3
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 2.0
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 2.2
+ },
+ {
+  "dom": 93,
+  "ok": true,
+  "sec": 1.8
+ }
+]
