@@ -6,7 +6,7 @@
 
 \begin{figure}[htbp]\centering
 \begin{tikzpicture}[box/.style={draw,rounded corners,align=center,font=\small,minimum height=1.5cm,text width=3.3cm,fill=gray!6},lab/.style={font=\scriptsize\ttfamily,align=center},>=Stealth]
-\node[box] (sim) at (0,0) {\textbf{sim\_node}\\MuJoCo、100~Hz};
+\node[box] (sim) at (0,0) {\textbf{sim\_node}\\MuJoCo を実時間で};
 \node[box] (att) at (9,0) {\textbf{attitude\_node}\\計画と状態の管理};
 \node[box] (user) at (9,2.9) {利用者};
 \node[box] (rec) at (0,-3) {\textbf{record\_motion}\\動きの記録};
@@ -30,6 +30,9 @@
 \texttt{\textasciitilde/status}、\texttt{\textasciitilde/error\_deg} & \texttt{String}、\texttt{Float64} & 状態の文と、目標までの角度 \\ \bottomrule
 \end{tabular}
 \end{intab}
+
+sim\_node のタイマーは 10~ms だが、この PC（Windows 11）で測ると、\texttt{/joint\_states} は 1 秒に約 73 通、間隔は中央 16~ms・最大 25~ms だった。Windows のタイマーが約 16~ms おきにしか起きないことが多いためとみている。
+計算は過ぎた時間の分だけまとめて進めるので、シミュレーションの速さは実時間のまま（比 1.00）である。受ける側は間隔を決めつけず、\texttt{header.stamp} の時刻を使う。
 
 核を ROS 2 から切り離したので、同じ制御を ROS なしで速く何度も試せる。本章の表は、断りがなければ ROS なしの値で、計画にかかった時間だけシミュレーションの時刻を進めて測った。
 
@@ -82,7 +85,7 @@ failed & 周の上限（150）か、減らせる動きがない & 新しい目�
 
 始めは、関節の角度を 10~ms ごとに送っていた。同じヨー 90°が、ふつう 5 周のところ、1 回だけ 22 周・66.9~s かかった（F267）。
 計算で指令の届き方を変えると、0.3〜0.4~s ごとにしか届かないときの残り方がよく似ていた。腕が輪の角を近道し、囲む面積が減って胴体の回りが小さくなる。
-ただし、21 回の再現の試みで途切れは最大 0.18~s だった。実際に途切れていたかも、その出どころも分かっていない。
+ただし、21 回の再現の試みで途切れは最大 0.18~s だった。実際に途切れていたかも、その出どころも分かっていない（第~\ref{sec:open-267}~節）。
 
 原因が決まらなくても、弱点は除ける。
 \begin{itemize}
@@ -125,7 +128,30 @@ P_k&=\hat R_{k-1}\Exp\!\left(\tfrac{\bm w_{k-1}+\bm w_k}2\Delta t\right)\\
 \section{ROS 2 の通信を通した確認}
 
 始めの回転 0.5°/s の 3 通りの向きで、ヨー 90°に 17.3〜20.7~s で届き、その後 30~s のずれは最大 3.55°だった。
-RViz2 の画面で人が見て確かめたのはヨー 90°だけである。ロールとピッチは数値だけで確かめた。
 
-\textbf{残っていること}：3 組を同時に起動した初回に、姿勢のノードが 1 つだけ動き出さなかった。原因は分かっていない（F269）。
+RViz2 の画面では、ロール 45°・ピッチ 45°・ヨー 90°の 3 つで、胴体が目標の箱に重なることを見た（図~\ref{fig:rviz}）。ロールとピッチの 90°は数値だけで確かめた。
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{field/field43_rviz2_rpy.png}
+\caption{RViz2 の窓を撮ったもの。上からロール 45°、ピッチ 45°、ヨー 90°。灰色の箱が胴体、青が腕、薄い緑の箱が目標の向き。各コマの数字は、目標を送ってからの時間と残りの角度}\label{fig:rviz}
+\end{figure}
+
+\section{落ちたノードを起動し直す}\label{sec:respawn}
+
+ノードを作る瞬間に、ROS 2 の内部（C++ の部分）でまれに落ちる（F269、第~\ref{sec:open-269}~節）。こちらのプログラムでは直せないので、起動ファイルで、落ちたノードを 1~s 後に起動し直す。設定の間違いで落ち続けても止まるように、やり直しは 3 回までとした。
+
+わざと落とす試験 12 回は、すべて合格した。
+\begin{intab}
+\begin{tabular}{@{}L{4.2cm}cL{3.0cm}L{4.6cm}@{}}\toprule
+落とした時 & 回 & 使えるまで & ヨー 90°に届くまで \\ \midrule
+起動の直後 & 4 & 5.1〜5.4~s & 16.5〜16.7~s \\
+動いている途中 & 8 & 3.0〜5.5~s & 目標を送り直して 12.3〜15.4~s \\ \bottomrule
+\end{tabular}
+\end{intab}
+動いている途中に姿勢のノードが落ちると、\textbf{目標は消える}。もう一度送る必要がある。sim\_node が落ちると、機体は始めの姿勢に戻る。
+
+落としたノードの受け口は、通信の上では 20~s ほど残って見える。始めの試験はそれを新しいノードと取り違え、準備の前に目標を 1 回だけ送って、4 回とも届かなかった。目標が届いたかは、受け口の数ではなく \texttt{\textasciitilde/status} で確かめる。
+
+\section{残っていること}
+
 一定の偏りを持つジャイロ、関節の摩擦と柔らかさ、0.5°/s より速い回転は試していない。
