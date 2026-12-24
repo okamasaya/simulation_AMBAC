@@ -140,6 +140,9 @@ The load on hitting a hard end was ≈ {% katex inline %}2I\omega/t_c{% endkatex
 
 ### Two-foot landing: failed at a third of the predicted height
 
+![The mock dropped onto the floor](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art08_landing.gif)
+*The mock in motion (1/3 speed, one of the 16 bodies). Left to right: two feet from 0.2 m, two feet from 0.5 m, one foot on the toes from 0.2 m.*
+
 | Drop height [m] | 0.05 | 0.10 | 0.20 | 0.35 | 0.50 | 0.80 | 1.20 |
 |---|---|---|---|---|---|---|---|
 | Success (human knee) | 1.00 | 1.00 | 1.00 | 0.62 | 0 | 0 | 0 |

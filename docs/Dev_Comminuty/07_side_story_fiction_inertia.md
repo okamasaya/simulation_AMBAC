@@ -51,6 +51,9 @@ First case: lift off at 144 km/h, turn 90° in 0.5 s, **stop the rotation**, and
 
 ![Lifting turn](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_lifting_turn_en.png)
 
+![Top view of the car turning in the air and landing](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art07_lifting_turn.gif)
+*The computed motion from above (1/4 speed). Left: turn 45° and stop the turn before landing. Right: turn 90° by accelerating only. Green is the direction you want to go; red is the path actually taken.*
+
 A hidden effect was the **gyroscope of the wheels**. The six wheels rolling forward carry angular momentum pointing left (582 N·m·s at 144 km/h). Turning the car crosses that with the yaw rate and **rolls the car 45° toward the outside of the turn**.
 
 - Braking the wheels right after lift-off cuts the roll to 2.6°, but the angular momentum does not disappear. It moves into an **11° nose-down pitch** (the same as braking the rear wheel of a motorbike in a jump).
@@ -134,6 +137,9 @@ These are the conditions I checked in volume 10 (Kindle edition).
 My assumptions in sections 2 and 3 had a speed difference of 137 km/h or more. The story has **50 km/h**, and that changes the picture completely.
 
 ![The story's actual numbers](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai11_dlive_canon_en.png)
+
+![Top view of the airliner sliding between two trains and stopping](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art07_dlive.gif)
+*The computed motion from above (3x speed, nominal values). Grey lines mark every 10 m of ground. The touchdown point (20 m from the rear of the trains) was picked just for the drawing.*
 
 | Quantity | Nominal | Monte Carlo, 200 draws |
 |---|---|---|

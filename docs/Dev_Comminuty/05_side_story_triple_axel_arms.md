@@ -56,6 +56,9 @@ The quantity I compare is {% katex inline %}K{% endkatex %}: the factor by which
 
 ### Result 1: arms overhead actually spin *more* easily
 
+![The mock skater with three arm patterns](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art05_axel_arms.gif)
+*The mock in motion (1/10 speed). Same angular momentum and air time; only the arms differ. The red dot marks the face. The body is just sticks and balls.*
+
 ![Arm poses and rotation in the 3A](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai03_axel_arms_en.png)
 
 | Arm pose / schedule | {% katex inline %}K{% endkatex %} | Turns | Peak shoulder torque |

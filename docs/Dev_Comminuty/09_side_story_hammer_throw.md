@@ -92,6 +92,9 @@ Only after these fixes did I write and commit the predictions (pre-registration)
 
 ## Results: decide stiffly and it falls; let it follow softly and it stands
 
+![The mock spinning the hammer](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art09_hammer.gif)
+*The mock in motion (1/2 speed, one of the 16 bodies). Left to right: stiff counter-rotation (50 ms delay), soft with no delay, soft with 50 ms delay. The legs are fixed and the floor force needed to keep standing is measured; the picture freezes where it passes the limit.*
+
 | Scheme | Delay 0 | 20 ms | 50 ms | 100 ms | How it fails |
 |---|---|---|---|---|---|
 | lock | 0/16 | 0/16 | 0/16 | 0/16 | As soon as judging starts (friction needed is orders of magnitude off) |
