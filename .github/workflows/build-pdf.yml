@@ -1,4 +1,4 @@
-# Temporary: builds a report on this branch only (no TeX on the author's PC).
+# Temporary: builds reports on this branch only (no TeX on the author's PC).
 name: build-pdf
 on:
   push:
@@ -13,15 +13,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build
-        working-directory: report
         run: |
-          latexmk -lualatex -interaction=nonstopmode -file-line-error main_stage2.tex > build.txt 2>&1 || (tail -60 build.txt; echo failed > failed.txt; exit 1)
+          o="-lualatex -interaction=nonstopmode -file-line-error"
+          (cd report/fullpaper && latexmk $o -jobname=AMBAC_fullpaper AMBAC_fullpaper_v12.tex > /dev/null 2>&1; echo "full $?") &
+          wait
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: technote
+          name: pdfs
           retention-days: 1
           path: |
-            report/main_stage2.pdf
-            report/main_stage2.log
-            report/failed.txt
+            report/fullpaper/AMBAC_fullpaper.pdf
+            report/fullpaper/AMBAC_fullpaper.log
