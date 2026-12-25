@@ -42,6 +42,7 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 
 1. `python tools/article_export.py` を実行する。貼り付け用のファイルが `publish/devto`・`publish/zenn`・`publish/qiita` にできる
 2. 表の順に投稿する。貼るのは `docs/` や `articles/` の下書きではなく、**`publish/` の側**（下書きには仮のリンクが残っている）
+   - Zenn は Web の画面に貼る。`publish/zenn/` は本文だけで、画像は GitHub の URL になっている。題名・絵文字・トピックは `publish/zenn/00_題名とトピック.md` から画面の欄に入れる
 3. 公開したら、その URL を `docs/article_urls.json` に入れて、もう一度 1 を実行する。URL のある記事だけがリンクになり、まだの記事は文字だけになる
 4. 全部出し終えたら、先に出した記事を `publish/` の中身で上書きする（後の記事へのリンクが入る）
 
