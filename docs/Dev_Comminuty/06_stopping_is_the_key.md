@@ -1,11 +1,12 @@
 ---
-title: "Robots Are Defined by How They Stop: Figuarts-Style Ankles, Gunpla Double-Jointed Knees and Kamen Rider Agito's Two Weapons in a Physics Simulation"
+title: "Robots Are Defined by How They Stop: Figure-Style Ankles, Double-Jointed Knees and Agito's Two Weapons in Simulation"
 tags: [physics, simulation, mujoco, python]
 published: false
+ai_disclosure_level: some_ai
 series: "AMBAC: Physical AI on a CPU"
 ---
 
-> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
+> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F273, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
 
 > Part of the AMBAC series. Starting from Gundam's AMBAC (changing your attitude through the reaction of swinging your arms and legs), I have been asking what CPU-only simulations, with no real robot and no GPU, can tell us about physical AI ([entry article](DEVTO_URL_01)). In the previous side story I found that the hard part of a triple axel with arms overhead is the control that **stops and holds** the arms ([previous article](DEVTO_URL_05)). All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
@@ -53,7 +54,7 @@ The other big finding was **sensing delay**. Delaying the measurements by just 2
 
 ### 2. A Shinkocchou-style ankle and toes that give way (stage 32)
 
-At this point a remark from the user (my partner on this project) pulled the story into tokusatsu: "The ankle really is complicated. Let's picture the Figuarts Shinkocchou line, including driven toes."
+At this point a remark of mine pulled the story into tokusatsu: "The ankle really is complicated. Let's picture the Figuarts Shinkocchou line, including driven toes."
 
 On a Shinkocchou figure, the base of the ankle ball joint has one more movable stage, and the toes are a separate hinged piece. That is why the sole stays flat on the floor even in a wide stance. The human foot also has a two-stage ankle (talocrural and subtalar joints) and the toe base joints (MTP joints). I put these into MuJoCo.
 
@@ -97,7 +98,7 @@ In the first test, though, **the double-jointed knee went 3 cm *less* deep than 
 
 Changing the path so that the heel lifts from the start of the descent let the knee fold to 160–169° and the robot squat **11–14 cm deeper than the human knee**. **Depth is set not only by the pose but by the path you take to get there.** Also, in the same pose the double-jointed knee needs 12% less knee torque and is more robust to pushes and individual variation. RG's double joints are no gimmick.
 
-**Ligaments and poses (stage 35)**: then came the user's next remark: "The double joint is a way to widen the range, but maybe we also need protection against over-bending, like a ligament."
+**Ligaments and poses (stage 35)**: then came my next remark: "The double joint is a way to widen the range, but maybe we also need protection against over-bending, like a ligament."
 
 So I added a "ligament" to the knee that engages 20° before the end of the range (a quadratic spring plus damping in the bending direction only). The controller does not know it exists.
 
@@ -133,9 +134,9 @@ Kamen Rider Agito's Trinity Form holds two weapons of different length: the Flam
 
 From the AMBAC point of view, this is the question **"when two arms with different inertia move at once, what reaction is left on the body, and can it be cancelled?"** The answer applies directly to robots that handle tools of different length with both arms.
 
-- Dimensions: estimated from photos the user took at an Agito exhibition, using the grip thickness as the scale. Saber 0.91 m, Halberd 1.65 m (ratio 1.8).
+- Dimensions: estimated from photos I took at an Agito exhibition, using the grip thickness as the scale. Saber 0.91 m, Halberd 1.65 m (ratio 1.8).
 - Mass: not published, so three cases: filming props (0.6 / 1.2 kg), aluminium, and steel.
-- Arms: 8 degrees of freedom per side. **The wrist has no long-axis rotation; rotation comes from the forearm and upper arm.** This models the user's note directly: "the wrist covers roughly 180°, and rotation comes from the forearm and upper arm."
+- Arms: 8 degrees of freedom per side. **The wrist has no long-axis rotation; rotation comes from the forearm and upper arm.** This models my own note directly: "the wrist covers roughly 180°, and rotation comes from the forearm and upper arm."
 
 ![Trinity Form weapons](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai10_trinity_en.png)
 

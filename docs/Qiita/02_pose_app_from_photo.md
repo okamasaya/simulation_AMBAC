@@ -18,7 +18,7 @@ ignorePublish: false
 
 # はじめに
 
-前回の記事（「CPU だけのフィジカル AI の実証から製品版へ」<!-- TODO: Qiita 01 の URL を入れる -->）では、自作のフィジカル AI 向けシミュレーターを、エンジンに依存しない「物理のコア」のパッケージにする道筋を書きました。
+前回の記事（[「CPU だけのフィジカル AI の実証から製品版へ」](QIITA_URL_01)）では、自作のフィジカル AI 向けシミュレーターを、エンジンに依存しない「物理のコア」のパッケージにする道筋を書きました。
 
 今回はその**コアを使う最初のアプリ**の話です。作ったのは、デスクトップで動く**ポーズ確認アプリ**（仮称 AMBAC Pose）です。
 
@@ -278,5 +278,5 @@ Godot と Python の組み合わせ、MediaPipe の Tasks API の使い方、可
 ## リンク
 
 - シミュレーターと検証の記録（docs/39 が今回の番外編 16）：[GitHub okamasaya/simulation_AMBAC](https://github.com/okamasaya/simulation_AMBAC)
-- 前回の Qiita の記事：<!-- TODO: Qiita 01 の URL --> 公開後にリンクを追加します
+- 前回の Qiita の記事：[CPU だけのフィジカル AI の実証から製品版へ](QIITA_URL_01)
 - 参考：MediaPipe Pose Landmarker（Google、Apache-2.0）、Godot Engine 4.8（MIT）、de Leva P. (1996) Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters, J. Biomech. 29(9)

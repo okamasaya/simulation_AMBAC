@@ -1,11 +1,12 @@
 ---
-title: "From One Photo or a Video to a 3D Figure's Pose, Then Asking Physics \"Can It Stand?\": Solving MediaPipe's 33 Landmarks Inside Joint Ranges"
+title: "From One Photo or Video to a 3D Figure's Pose, Then Asking Physics \"Can It Stand?\" (MediaPipe Inside Joint Ranges)"
 tags: [mediapipe, python, godot, simulation]
 published: false
+ai_disclosure_level: some_ai
 series: "AMBAC: Physical AI on a CPU"
 ---
 
-> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F241, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
+> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F273, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
 
 > The AMBAC series continues ([entry article](DEVTO_URL_01)). Last time ([14](DEVTO_URL_14)) I checked Ryuki's stance, Kiva's leg raise and All Might's landing with a prototype pose-check app. The most useful lesson there was **when borrowing a pose, first turn a photo of it into numbers**. This time I build that step into the app: **copy a person's pose from one photo or a video onto a 3D figure, and check with physics whether it can stand.** Every failure (F231–F241, eleven of them) is included. Code and records are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 

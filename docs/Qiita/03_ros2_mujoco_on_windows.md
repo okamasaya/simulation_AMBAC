@@ -18,7 +18,7 @@ ignorePublish: false
 
 # はじめに
 
-以前の記事（「CPU だけのフィジカル AI の実証から製品版へ」<!-- TODO: Qiita 01 の URL を入れる -->）のロードマップでは、ROS 2 を「機材待ちで保留」にしていました。WSL2 か Linux の PC が要ると思っていたからです。
+以前の記事（[「CPU だけのフィジカル AI の実証から製品版へ」](QIITA_URL_01)）のロードマップでは、ROS 2 を「機材待ちで保留」にしていました。WSL2 か Linux の PC が要ると思っていたからです。
 
 調べてみると、**Windows 11 に直接入りました**。管理者権限も再起動も Visual Studio も要りません。この記事では、その入れ方と、MuJoCo（物理エンジン）のシミュレーションを ROS 2 のノードにして実時間で動かす方法を書きます。後半は、実際につまずいた所と直し方です。
 
@@ -213,8 +213,7 @@ pixi run ros2 topic pub --once /target_attitude geometry_msgs/msg/QuaternionStam
 | `spin:='[0.3, 0.3, 0.3]'` | 0 | 始めに残っている胴体の回転（度/秒） |
 | `hold:=false` | true | 届いた後、向きを保つかどうか |
 
-どうやって腕の動かし方を選んでいるかは、Zenn に書きます。
-<!-- TODO: Zenn 16・17 の URL が分かったらリンクにする -->
+どうやって腕の動かし方を選んでいるかは、Zenn に書きます（[腕だけで好きな向きに向ける](ZENN_URL_16)、[ROS 2 の実時間と Maya](ZENN_URL_17)）。
 
 # 4. つまずいた所と直し方
 
@@ -336,5 +335,5 @@ Windows の ROS 2 で、タイマーをもっと正確にする方法や、デ�
 ## リンク
 
 - コードと記録：[GitHub okamasaya/simulation_AMBAC](https://github.com/okamasaya/simulation_AMBAC)（入れ方の詳細は `docs/ROS2_SETUP.md`、見本のコードは `docs/Qiita/tools/03_*.py`）
-- 前回までの Qiita の記事：<!-- TODO: Qiita 01・02 の URL --> 公開後にリンクを追加します
+- 前回までの Qiita の記事：[1 本目：実証から製品版へ](QIITA_URL_01)、[2 本目：写真からポーズを写す](QIITA_URL_02)
 - [RoboStack](https://robostack.github.io/)、[Pixi](https://pixi.sh/)、[MuJoCo](https://mujoco.org/)、[ROS 2 Jazzy](https://docs.ros.org/en/jazzy/)

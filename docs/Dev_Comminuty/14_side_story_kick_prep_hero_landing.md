@@ -1,13 +1,14 @@
 ---
-title: "Can an Ordinary Body Hold Ryuki's Stance, Can Kiva Kick Up Without Moving the Upper Body, Can All Might Land from the 10th Floor? (Side Story 16)"
+title: "Can an Ordinary Body Hold Ryuki's Stance, and Can All Might Land from the 10th Floor? (Side Story 16)"
 tags: [simulation, physics, python, godot]
 published: false
+ai_disclosure_level: some_ai
 series: "AMBAC: Physical AI on a CPU"
 ---
 
-> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F241, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
+> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F273, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
 
-> A side story in the AMBAC series ([entry article](DEVTO_URL_01)). Using a prototype pose-check app built on the toolkit, plus earlier simulations, I checked three poses: **the crouch before Kamen Rider Ryuki's Dragon Rider Kick**, **the leg raise before Kamen Rider Kiva's Darkness Moon Break**, and **All Might's superhero landing** (a follow-up to [11](DEVTO_URL_11)). The versions I got wrong and redid after feedback are kept, and every failure (F221–F230, ten of them) is included. All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
+> A side story in the AMBAC series ([entry article](DEVTO_URL_01)). Using a prototype pose-check app built on the toolkit, plus earlier simulations, I checked three poses: **the crouch before Kamen Rider Ryuki's Dragon Rider Kick**, **the leg raise before Kamen Rider Kiva's Darkness Moon Break**, and **All Might's superhero landing** (a follow-up to [11](DEVTO_URL_11)). The versions I got wrong and redid after my own critique are kept, and every failure (F221–F230, ten of them) is included. All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
 ## Introduction: what happens *before* the kick
 
@@ -15,11 +16,11 @@ Sometimes the wind-up before a Rider Kick is more interesting than the kick. Ryu
 
 Earlier in this series I computed a Ryuki-like squat (stage 35) and the superhero landing (side story 15). Over the last few days I have been turning those checks (is the centre of mass over the feet's support, are the joint torques within limits) into **a desktop app for posing a 3D figure and seeing the answer** (a Godot 4.8 front end plus a Python physics core). This article is one day's record (2026-12-12) of using it on requests from me, the author.
 
-The request started like this:
+AI helps me with the simulations and the code, so I quote my own requests and critiques as they were. The first request:
 
 > For Ryuki and Kiva, tracking the centre-of-mass shift in the pose before the jump before the kick is fine. Try dropping the hips and swinging the right leg around backwards and up. Let's start with the easy parts.
 
-From there came two rounds of feedback, and finally "the conditions that make All Might's hero landing work". Conclusions first:
+From there came two rounds of critique, and finally "the conditions that make All Might's hero landing work". Conclusions first:
 
 - **Ryuki's stance (1.1 m between the ankles, hips down near knee height) cannot be made with ordinary joint ranges.** What's missing is **8° of hip abduction and 11° of ankle inversion**. With a performer's ranges, the centre of mass sits near the middle of the support (+4.8 cm margin), and the knees actually carry little.
 - **Kiva's leg raise works with the upper body completely still.** All it needs is tilting the stance leg 4–6° to move the centre of mass 4.9 cm. In exchange, **the hip must flex 165°** (an ordinary range is 120°).
@@ -81,7 +82,7 @@ This version produced three failures (F221–F223, in the table below). **F221 (
 
 ## What I did 2: separating Ryuki and Kiva, and re-running earlier simulations
 
-I got corrections:
+I looked at the result and corrected my request:
 
 > For Ryuki, reusing what we did before as is should be fine. Ignore the arms.
 > In Kamen Rider Kiva's finisher, Darkness Moon Break, the right leg is raised from the left side in a circle up to head height.
@@ -97,7 +98,7 @@ Stance (knees 15°) → shift onto the left foot → right leg to low-left → m
 - **With an ordinary range the foot doesn't reach the head** (foot 1.42 m, head 1.67 m). 150° reaches (1.74 m).
 - The higher the leg, the more the torso leaned back 15–25° and sideways 5–25°; the head dropped from 1.73 to 1.57 m.
 
-…That torso lean is what the next round of feedback hit (F228).
+…That torso lean is what the next round of critique hit (F228).
 
 ### Ryuki (first try): re-running stage 35's squat as is
 
@@ -132,11 +133,11 @@ On 4.0.1, presumably the version it was recorded with, All Might's 216 runs and 
 
 From 30 m on three points the body is crushed to the floor within 50 ms of contact. The conclusion (what decides it is where, and over what distance, you stop) stands.
 
-## What I did 3: feedback 1, Ryuki is "the stance in the photo"
+## What I did 3: critique 1, Ryuki is "the stance in the photo"
 
 > I'm going to critique these one at a time. First, the Dragon Rider Kick.
 
-I was given a link to a video of the actor (on X; it can't be opened from this environment) and a photo of the stance (reference material is not reproduced here). The stance in the photo: **feet very wide, hips dropped almost to knee height, toes turned out**. Nothing like stage 35's Ryuki (0.40 m between the ankles) (F227). Stage 35 had set the shape as "a deep squat" without looking at any reference.
+As reference I handed over a link to a video of the actor (on X) and a photo of the stance (reference material is not reproduced here). The video could not be opened from the environment that runs the simulations, so only the photo was used. The stance in the photo: **feet very wide, hips dropped almost to knee height, toes turned out**. Nothing like stage 35's Ryuki (0.40 m between the ankles) (F227). Stage 35 had set the shape as "a deep squat" without looking at any reference.
 
 ### Turning the photo into numbers
 
@@ -162,11 +163,11 @@ I was given a link to a video of the actor (on X; it can't be opened from this e
 
 In stage 35's "Ryuki" the knees hit their limit. The same "drop the hips" **swaps which joints take the load entirely, depending on how wide the feet are**. Misreading the shape means misreading the conclusion.
 
-## What I did 4: feedback 2, Kiva's upper body doesn't move at all
+## What I did 4: critique 2, Kiva's upper body doesn't move at all
 
 > It's a plastic model, but it's the pose with the leg raised before Darkness Moon Break, on one foot with no support. The way you move the right leg isn't wrong, but the upper body doesn't wobble at all as the leg goes up.
 
-I was given a CG image from the model kit's development. The stance leg (left) is straight, the torso upright, and the right foot almost straight up in front of the body (the foot above the head). My first Kiva leaned the torso 25° back and 25° sideways, so it was wrong.
+As reference I handed over a CG image from the model kit's development. The stance leg (left) is straight, the torso upright, and the right foot almost straight up in front of the body (the foot above the head). My first Kiva leaned the torso 25° back and 25° sideways, so it was wrong.
 
 The cause was clear: **I picked the shift that maximised the minimum margin**. Leaning the torso always adds margin, so it leaned to the edge of the grid (F228). Just standing never needed that much.
 
@@ -174,7 +175,7 @@ So I **fixed the performance constraints first** and searched again:
 
 - Torso and chest lean: 0. Stance knee: 0° (straight).
 - Balance only through **the stance leg's tilt** (left hip adduction with the ankle opposite).
-- The right leg's path as before (the part the feedback said was right stays). Final hip flexion 165° (the photo's shape; range widened to 170°).
+- The right leg's path as before (the part I had said was right stays). Final hip flexion 165° (the photo's shape; range widened to 170°).
 
 ![Kiva's leg raise: front (left, upper body still) and side (right, hip 165°)](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/bangai16_kiva2_en.png)
 
@@ -198,7 +199,7 @@ My verdict as the author: "we're at the trying stage, this is fine." The wrong v
 
 ## What made it work
 
-I was asked to sum up what made the redo succeed:
+Here is what made the redo succeed:
 
 | Factor | Ryuki | Kiva |
 |---|---|---|
@@ -206,9 +207,9 @@ I was asked to sum up what made the redo succeed:
 | Fixed the performance constraints before searching | flat soles, toe direction, symmetric | torso lean 0, stance knee 0° |
 | Solved angles from constraints instead of hand-tuning | 7 angles by least squares (3 initial guesses) | a grid over one quantity, the stance-leg tilt |
 | Put joint ranges on the table as assumptions | ordinary (falls) vs performer (stands), naming the shortfall | stated that 165° of hip flexion is needed |
-| Didn't change what was already right | arms ignored, as instructed | the right leg's path kept |
+| Didn't change what was already right | arms ignored, as requested | the right leg's path kept |
 
-What both had in common: **with reference material (a photo or CG), a misread shape gets fixed in one round** (both passed on the first try after feedback). Videos can't be opened from this environment, so screenshots of the key moments help most.
+What both had in common: **with reference material (a photo or CG), a misread shape gets fixed in one round** (both passed on the first try after the critique). The video could not be opened, so screenshots of the key moments helped most.
 
 ## What I did 5: the conditions that make All Might's hero landing work
 
@@ -311,7 +312,7 @@ One more thing: **with one photo, a misread shape gets fixed in one round.** The
 ## References and sources
 
 - P. de Leva, "Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters," *J. Biomech.*, 29(9), 1223–1230, 1996 (segment proportions and masses).
-- *Kamen Rider Ryuki* (2002), *Kamen Rider Kiva* (2008), Kōhei Horikoshi, *My Hero Academia* (Shueisha). **Only the movement patterns are referenced; no character shapes are modelled.** The reference photos, CG and video I was given are not reproduced in the article or repository.
+- *Kamen Rider Ryuki* (2002), *Kamen Rider Kiva* (2008), Kōhei Horikoshi, *My Hero Academia* (Shueisha). **Only the movement patterns are referenced; no character shapes are modelled.** The reference photos, CG and video are not reproduced in the article or repository.
 - Side story 15 (superhero landing) and stage 35 (poses and the ligament stopper): article [11](DEVTO_URL_11) of this series and docs/28, docs/35 in the repository.
 - Godot Engine 4.8 (MIT), MuJoCo 4.0.1 / 4.1.0 (Apache-2.0).
 - Code, numbers and pre-registration documents: https://github.com/okamasaya/simulation_AMBAC (`docs/39_kick_prep.md`, `sims/bangai16_kick_prep.py`, `sims/bangai16_ryuki_stance.py`, `sims/bangai16_hero_boundary.py`, `apps/ambac-app/`)
