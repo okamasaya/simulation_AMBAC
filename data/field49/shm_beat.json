@@ -1,0 +1,249 @@
+[
+ {
+  "name": "stream_sim",
+  "where": "sim",
+  "mode": "stream",
+  "net": "shm",
+  "reached": true,
+  "laps": 19,
+  "wall": 56.7,
+  "left": [
+   74.8,
+   60.5,
+   42.4,
+   24.2,
+   9.9,
+   3.8,
+   2.7,
+   2.9,
+   2.2,
+   1.0,
+   1.7,
+   1.6,
+   1.6,
+   1.5,
+   1.1,
+   0.8,
+   0.9,
+   0.8
+  ],
+  "beat": 0.269,
+  "beat_fit": 0.342,
+  "stuck": [
+   {
+    "port": 19161,
+    "total": 512,
+    "readers": 1,
+    "free_after": 502
+   }
+  ],
+  "shm_ports": 3,
+  "last": "届いた（19 周、残り 0.29°）",
+  "f267_form": false
+ },
+ {
+  "name": "stream_att",
+  "where": "att",
+  "mode": "stream",
+  "net": "shm",
+  "reached": true,
+  "laps": 13,
+  "wall": 45.9,
+  "left": [
+   73.1,
+   58.1,
+   39.4,
+   22.6,
+   3.9,
+   3.7,
+   2.2,
+   3.3,
+   2.6,
+   2.4,
+   1.9,
+   1.8
+  ],
+  "beat": 0.341,
+  "beat_fit": 0.936,
+  "stuck": [
+   {
+    "port": 19413,
+    "total": 512,
+    "readers": 1,
+    "free_after": 485
+   }
+  ],
+  "shm_ports": 3,
+  "last": "届いた（13 周、残り 0.45°）",
+  "f267_form": true
+ },
+ {
+  "name": "stream_none",
+  "where": "none",
+  "mode": "stream",
+  "net": "shm",
+  "reached": true,
+  "laps": 5,
+  "wall": 20.7,
+  "left": [
+   68.9,
+   49.8,
+   27.9,
+   8.9
+  ],
+  "beat": null,
+  "beat_fit": null,
+  "stuck": [],
+  "shm_ports": 3,
+  "last": "届いた（5 周、残り 0.40°）",
+  "f267_form": false
+ },
+ {
+  "name": "whole_both",
+  "where": "both",
+  "mode": "whole",
+  "net": "shm",
+  "reached": true,
+  "laps": 4,
+  "wall": 18.1,
+  "left": [
+   63.9,
+   38.0,
+   11.1
+  ],
+  "beat": null,
+  "beat_fit": null,
+  "stuck": [
+   {
+    "port": 21911,
+    "total": 512,
+    "readers": 1,
+    "free_after": 490
+   },
+   {
+    "port": 21913,
+    "total": 512,
+    "readers": 1,
+    "free_after": 481
+   }
+  ],
+  "shm_ports": 3,
+  "last": "届いた（4 周、残り 0.39°）",
+  "f267_form": false
+ },
+ {
+  "name": "whole_udp",
+  "where": "none",
+  "mode": "whole",
+  "net": "udp",
+  "reached": true,
+  "laps": 4,
+  "wall": 16.5,
+  "left": [
+   63.9,
+   38.0,
+   11.1
+  ],
+  "beat": null,
+  "beat_fit": null,
+  "stuck": [],
+  "shm_ports": 0,
+  "last": "届いた（4 周、残り 0.40°）",
+  "f267_form": false
+ },
+ {
+  "name": "stream_att2",
+  "where": "att",
+  "mode": "stream",
+  "net": "shm",
+  "reached": false,
+  "laps": 25,
+  "wall": 70.0,
+  "left": [
+   72.7,
+   54.5,
+   40.2,
+   23.0,
+   6.2,
+   3.6,
+   3.0,
+   2.3,
+   1.7,
+   1.7,
+   1.5,
+   2.5,
+   1.5,
+   0.5,
+   0.6,
+   0.7,
+   1.6,
+   2.2,
+   1.2,
+   0.6,
+   0.6,
+   0.6,
+   0.6,
+   0.6
+  ],
+  "beat": 0.3345,
+  "beat_fit": 0.967,
+  "stuck": [
+   {
+    "port": 23413,
+    "total": 512,
+    "readers": 1,
+    "free_after": 484
+   }
+  ],
+  "shm_ports": 3,
+  "last": "25 周目（残り 0.6°）",
+  "f267_form": false
+ },
+ {
+  "name": "stream_both",
+  "where": "both",
+  "mode": "stream",
+  "net": "shm",
+  "reached": true,
+  "laps": 18,
+  "wall": 56.3,
+  "left": [
+   74.2,
+   55.7,
+   40.8,
+   26.0,
+   10.6,
+   2.0,
+   1.4,
+   1.6,
+   3.9,
+   2.3,
+   1.5,
+   1.3,
+   1.1,
+   0.8,
+   1.1,
+   1.1,
+   1.0
+  ],
+  "beat": 0.339,
+  "beat_fit": 0.963,
+  "stuck": [
+   {
+    "port": 23661,
+    "total": 512,
+    "readers": 1,
+    "free_after": 508
+   },
+   {
+    "port": 23663,
+    "total": 512,
+    "readers": 1,
+    "free_after": 481
+   }
+  ],
+  "shm_ports": 3,
+  "last": "届いた（18 周、残り 0.37°）",
+  "f267_form": true
+ }
+]
