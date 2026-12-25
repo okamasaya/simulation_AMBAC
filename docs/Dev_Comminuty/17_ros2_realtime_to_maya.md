@@ -15,7 +15,7 @@ series: "AMBAC: Physical AI on a CPU"
 - **ROS 2 Jazzy runs natively on Windows 11** through Pixi and RoboStack. No WSL, no Linux machine. Earlier in this series I wrote that ROS 2 was on hold until I had better hardware. It turned out I did not need it.
 - Planning one arm loop went from "pauses the world" to **0.71 s at most**, while the robot keeps moving.
 - With orientation noise, a 50 ms delay and a wrong body mass all at once, the controller still reached and held **12 out of 12** targets.
-- One run out of six needed 22 loops instead of 5. I could not find where it came from, so I changed the design so that **dropped commands no longer matter**.
+- One run out of six needed 22 loops instead of 5. I changed the design so that **late commands no longer matter**, and later traced the gaps to shared memory inside the ROS 2 middleware.
 - The motion can be recorded to a single file and turned into **Maya keyframes**. That part has not run inside a real copy of Maya yet.
 
 ## The setup
@@ -95,9 +95,7 @@ At that point the attitude node was streaming joint angles every 10 ms. I tried 
 
 The odd run sits between 0.3 s and 0.4 s. With gaps like that the arm **cuts the corners of its loop**, and the rotation comes from the area of the loop. A constant delay does not fit, because it leaves the first loop unchanged.
 
-Then I tried to produce such gaps for real. In 21 runs, some with the node pinned to one CPU core next to eight busy processes, the longest gap was 0.18 s. **I never reproduced it, and I still do not know what caused the gaps, or whether there really were any.**
-
-I could still remove the weakness. The node now sends a **whole loop as one trajectory message**. The simulator follows it on its own clock and keeps reporting which trajectory it finished, and when. If no report comes, the same trajectory is sent again, and duplicates are ignored.
+Then I tried to produce such gaps for real. In 21 runs, some with the node pinned to one CPU core next to eight busy processes, the longest gap was 0.18 s. So I removed the weakness first. The node now sends a **whole loop as one trajectory message**. The simulator follows it on its own clock and keeps reporting which trajectory it finished, and when. If no report comes, the same trajectory is sent again, and duplicates are ignored.
 
 | 90° yaw over ROS 2 | Streaming angles | One message per loop |
 |---|---|---|
@@ -106,6 +104,23 @@ I could still remove the weakness. The node now sends a **whole loop as one traj
 | the first copy of every message is lost | — | 5 loops, 50.9 s |
 
 If the *shape* of a motion matters, do not let the network draw it.
+
+### Two days later: the clue was in the old log
+
+The gaps were real. In the log of the odd run, all 20 intervals between loop starts were close to whole multiples of **0.341 s**. None of my other long runs showed such a beat.
+
+That number led me to Fast DDS, the middleware under ROS 2. Its shared-memory port wakes the reader only if the port was empty before the new message. Otherwise the reader looks again by itself every 333 ms, which Windows' coarse clock stretches to about 341 ms. If the port never counts as empty again, the reader gets everything in batches, three times a second.
+
+I forced that state on purpose, by changing one counter in the shared memory of a test-only setup:
+
+| Streaming angles | Left after loops 1–4 | Loops | Beat |
+|---|---|---|---|
+| **the odd run** | 73.0 → 58.7 → 40.1 → 25.2° | 22 | 0.339 s |
+| forced, attitude node's port | 73.1 → 58.1 → 39.4 → 22.6° | 13 | 0.341 s |
+| forced, both ports | 74.2 → 55.7 → 40.8 → 26.0° | 18 | 0.339 s |
+| not forced | 68.9 → 49.8 → 27.9 → 8.9° | 5 | none |
+
+With one message per loop, the forced state costs almost nothing: 4 loops, 18.1 s. I have also stopped using shared memory. **What starts it naturally is still unknown.** 32 restarts did not trigger it, and a different fault that loses the wake-up would give the same beat.
 
 ## Noise, delay and a wrong body
 
@@ -151,21 +166,21 @@ The import was tested against a stand-in for Maya that I wrote myself, so it can
 |---|---|---|
 | F255 | small targets took 1.40× as long in real time | plan the next step while the current one runs |
 | F256 | the node rebuilt its lookup table in the wrong folder | installed ROS 2 nodes run from a copy; do not locate data relative to the source file |
-| F267 | 22 loops instead of 5, once | look at outliers that still pass, and send shapes instead of streams |
+| F267 | 22 loops instead of 5, once: a shared-memory port handed over data only every 0.33 s (trigger unknown) | look at outliers that still pass, look at the *intervals* in the log, and send shapes instead of streams |
 | F268 | "18 % faster" shrank to 7 % in real time | include the computing time when you compare planners |
-| F269 | once, one of three nodes started together never got ready | it most likely crashes inside ROS 2 while the node is being created (I got the same pattern in 4 of 200 starts); the launch file now restarts it, but **the crash itself is not fixed** |
+| F269 | once, one of three nodes started together never got ready | nodes crash or hang while Fast DDS sets up its shared-memory ports; with UDP only, failures went from 6 to 0 in 120 starts. **The bug itself is avoided, not fixed** |
 | F270 | noise made the planner discard good plans | smooth before you compare |
 | F271 | thinning by time difference dropped good samples | thin on a fixed time grid, or not at all |
 | F272 | straight lines between 24 fps keys miss fast arm turns by 3 mm | import at 60 fps when it matters (1.1 mm) |
 
 ## Limits, and what is next
 
-- Everything is simulated. "Robust to noise" means robust to *my* noise. Constant gyro bias, joint friction and flexible joints are not included.
-- I tried only one leftover rotation speed, 0.5°/s. In the RViz2 window I have checked yaw by 90° and roll and pitch by 45°. Roll and pitch by 90° have only been checked by numbers.
+- Everything is simulated. "Robust to noise" means robust to *my* noise. A constant gyro bias came later and works with a small Kalman filter. Drifting bias, joint friction and flexible joints are not included.
+- I tried only one leftover rotation speed, 0.5°/s. In the RViz2 window I have now checked yaw, roll and pitch by 90°, all without leftover rotation.
 - The bridge to Maya plays back a recording. It is not a live link, and on tracked robots the wheels and track links do not turn.
 - Next: run the plug-in in real Maya, fix what breaks, and then get back to packaging.
 
-If you run ROS 2 natively on Windows and have seen commands stall for a few hundred milliseconds, I would really like to hear about it.
+If you run ROS 2 natively on Windows and have seen data arrive in batches about 0.33 s apart, I would really like to hear what triggered it.
 
 ## How AI was used
 
