@@ -1,0 +1,72 @@
+\chapter{履帯：段差、坂、旋回}\label{ch:track}
+
+\section{2 つの履帯のモデル（段階 8・10）}
+
+\begin{intab}
+\begin{tabular}{@{}L{2.6cm}L{5.3cm}L{5.5cm}@{}}\toprule
+ & 転輪の列（段階 8） & 板をつないだ輪（段階 10） \\ \midrule
+作り & 転輪 30 個の回転を拘束でそろえる & 履板 57 枚をヒンジでつなぎ、最後を拘束で閉じる \\
+駆動 & 転輪 & 起動輪と履板の摩擦（歯はない） \\
+弱い所 & 段の角が転輪の間に挟まる & 計算が実時間の約 2.6 倍かかる \\ \bottomrule
+\end{tabular}
+\end{intab}
+
+板をつないだ履帯を安定させるには、次の 4 つが要った。
+\begin{enumerate}
+\item \textbf{板を外へずらす}。まっすぐな板を車輪の円に沿わせると、真ん中が約 2~mm 食い込む。そのまま閉じると、重さの約 20 倍の張力が出た。
+\item \textbf{張り装置}。誘導輪をばねで前へ押す。ないと、逆回転させた側が空回りする。
+\item \textbf{転輪のばね}。硬い床に硬い板を何点も置くと、荷重の分かれ方が 1~mm 以下の高さの差で決まり、両端に集まる。
+\item \textbf{起動輪を 1~cm 浮かせる}。地面を柔らかくする方法は、計算が発散した。
+\end{enumerate}
+
+\section{段差と坂}
+
+坂は摩擦だけで決まった。28°は上れ、31°で滑る（$\arctan0.6=31.0$°）。腕の姿勢は効かない。
+
+段差は、機体の形で決まった。
+
+\begin{table}[htbp]\centering\small
+\caption{越えられた段の高さ（腕を前に伸ばす。段の位置を 3 通りに変え、3 回とも越えた最大。段階 10）}\label{tab:step}
+\begin{tabular}{@{}lcc@{}}\toprule
+機体の形 & 高さ [m] & 次の高さでの失敗 \\ \midrule
+元の形（接地長 0.8~m、車体の重心 0.30~m） & 0.17 & 後ろに倒れる \\
+重心を 0.15~m に下げる & 0.21 & 止まる \\
+接地長を 1.2~m にする & \textbf{0.29} & 0.295~m は 1/3、0.30~m は止まる \\
+両方 & 0.29 & 同上 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+短い機体は、段の角で\textbf{シーソー}になる。後ろの端が床に、腹が段の角に乗ると、進むほど支える点の間が縮み、機首が上がる。重心が角を越える前に後ろの支えの外へ出ると、後ろに倒れる。第 1 段階の見積もり（0.25~m）は、これを考えていなかった。
+
+\begin{keypoint}
+\textbf{取り消した結論}：始めは「荷物を前の低い所に置くとよい」「長い履帯は 0.30~m を越える」と書いていた。どちらも、腕と荷物が段や車体に最大 12~cm めり込んだ姿勢の結果だった。当たり判定のない部品を使うときは、めり込みを別に測る（\texttt{sims/field10\_arm\_clearance.py}）。
+\end{keypoint}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.98\linewidth]{field/field10_linked_track.png}
+\caption{段階 10：板をつないだ履帯と段差}\label{fig:track}
+\end{figure}
+
+\section{旋回の基準モデル（段階 11）}\label{sec:skid}
+
+左右の履帯の速さ $u_L,u_R$ の差で曲がる。接地面を小片に分け、車体の速度 $(v_x,v_y)$ と角速度 $\omega$ から、小片 $i$（位置 $(x_i,y_i)$、荷重 $p_i$）の滑りを求める。
+\begin{equation}
+\bm s_i=\begin{pmatrix}v_x-\omega y_i-u_{L/R}\\ v_y+\omega x_i\end{pmatrix},\qquad
+\bm f_i=-\mu p_i\frac{\bm s_i}{\|\bm s_i\|}\label{eq:skid}
+\end{equation}
+前後・左右の力と、縦の軸まわりのモーメントの和が 0 になる $(v_x,v_y,\omega)$ を数値で解く。
+
+\begin{table}[htbp]\centering\small
+\caption{定常の旋回の角速度の大きさ [rad/s]（段階 11）}\label{tab:turn}
+\begin{tabular}{@{}cccccc@{}}\toprule
+接地長 [m] & 左右の速さ [m/s] & MuJoCo & 測った荷重の分布 & 一様な荷重 & 滑りなし \\ \midrule
+0.8 & 0.15・$-0.15$ & 0.529 & 0.506 & 0.362 & 0.667 \\
+0.8 & 0.20・0.10 & 0.168 & 0.168 & 0.120 & 0.222 \\
+1.2 & 0.15・$-0.15$ & 0.320 & 0.336 & 0.217 & 0.667 \\
+1.2 & 0.20・0.10 & 0.100 & 0.112 & 0.072 & 0.222 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+荷重の分布を測って入れると、MuJoCo と 0〜11~\% で合う。\textbf{一様と仮定すると約 3 割小さく見積もる}。接地の荷重の分布は、旋回の校正値である。
+
+その場で回るのに要る駆動力は、1 本あたり $\mu WL/(4B)$ でよく見積もれる（$W$ は総重量、$L$ は接地長、$B$ は左右の間隔）。0.8~m で 418~N、1.2~m で 674~N になる。長い履帯は段差に強いが、曲がるのに約 1.6 倍の力が要る。

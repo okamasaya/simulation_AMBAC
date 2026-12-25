@@ -1,0 +1,67 @@
+% AMBAC 技術報告書 第 2 段階 前編（LuaLaTeX + jlreq）
+% ビルド: report/ で latexmk -lualatex main_stage2a.tex
+% 段階 1〜39。後編（段階 40〜48）は main_stage2.tex。結果の一覧は full paper、ここは式・手順・設定値・再現の方法を書く。
+\documentclass[paper=a4paper,fontsize=10.5pt,report,openany]{jlreq}
+\usepackage{amsmath,amssymb,bm,mathtools}
+\usepackage{graphicx,xcolor}
+\usepackage{longtable,booktabs,array,calc}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{fancyvrb}
+\usepackage{algorithm,algpseudocode}
+\usepackage[most]{tcolorbox}
+\usepackage{url}
+\usepackage[hidelinks,bookmarksnumbered]{hyperref}
+\graphicspath{{../figures/}}
+\setcounter{tocdepth}{1}
+\newcommand{\repo}{https://github.com/okamasaya/simulation_AMBAC}
+\renewcommand{\algorithmicrequire}{\textbf{入力:}}
+\renewcommand{\algorithmicensure}{\textbf{出力:}}
+\floatname{algorithm}{アルゴリズム}
+\newtcolorbox{keypoint}{colback=gray!6,colframe=gray!60,boxrule=0.5pt,arc=2pt,left=4pt,right=4pt,top=3pt,bottom=3pt}
+% 本文の中に置く表（題なし）。jlreq の center は前後の空きがないので足す
+\newenvironment{intab}{\par\addvspace{0.8\baselineskip}\begin{center}\small}{\end{center}\par\addvspace{0.8\baselineskip}}
+\AtBeginEnvironment{table}{\setlength{\belowcaptionskip}{5pt}}
+\DeclareMathOperator{\Exp}{Exp}
+\DeclareMathOperator{\Log}{Log}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{\textbf{AMBAC 技術報告書 第 2 段階 前編}\\[0.5em]
+\large 試験場を作り、歩かせ、止める\\
+--- 式・手順・設定値・再現の方法（段階 1〜39）---}
+\author{simulation\_AMBAC プロジェクト}
+\date{第 1 版（2026 年 12 月 25 日）}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+\input{stage2a/abstract}
+\end{abstract}
+\tableofcontents
+
+\input{stage2a/s00_intro}
+\part{試験場を作る}
+\input{stage2a/s01_field}
+\input{stage2a/s02_calib}
+\part{地上の機体と腕}
+\input{stage2a/s03_waist}
+\input{stage2a/s04_track}
+\input{stage2a/s05_reaction}
+\input{stage2a/s06_brake}
+\part{脚と歩行}
+\input{stage2a/s07_legs}
+\input{stage2a/s08_walk}
+\input{stage2a/s09_mpc}
+\input{stage2a/s10_foot}
+\part{止める}
+\input{stage2a/s11_margin}
+\input{stage2a/s12_alloc}
+\input{stage2a/s13_tank}
+\part{失敗・未解決}
+\input{stage2a/s14_lessons}
+\input{stage2a/s15_open}
+\appendix
+\input{stage2a/app_params}
+\input{stage2a/app_repro}
+\input{stage2a/references}
+\end{document}
