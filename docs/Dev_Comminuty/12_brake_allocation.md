@@ -2,10 +2,11 @@
 title: "Stop the Arm and the Elbow That Wasn't Moving Breaks: Sharing Out Braking Across Joints, and How Well We Can Predict It"
 tags: [robotics, simulation, python, physics]
 published: false
+ai_disclosure_level: some_ai
 series: "AMBAC: Physical AI on a CPU"
 ---
 
-> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
+> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F273, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
 
 > The AMBAC series continues ([entry article](DEVTO_URL_01)). In "beyond the limits" ([08](DEVTO_URL_08)) I turned the margin a single joint needs to stop into a formula, and in the hammer throw, Trans-Am/V-MAX and superhero landing side stories ([09](DEVTO_URL_09)–[11](DEVTO_URL_11)) the last limit standing was always stopping. This time: **the body is connected, so which joint should brake and which should absorb?** This "sharing out" became the first component of the toolkit. Predictions were fixed before running; the wrong ones (F181–F193, thirteen of them) are all included. All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 

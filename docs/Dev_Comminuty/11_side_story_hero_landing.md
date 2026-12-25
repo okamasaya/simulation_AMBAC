@@ -2,10 +2,11 @@
 title: "Is the Superhero Landing Really Bad for Your Knees? A Human-Body Model Says It Comes Down to Stopping Distance"
 tags: [simulation, python, physics, biomechanics]
 published: false
+ai_disclosure_level: some_ai
 series: "AMBAC: Physical AI on a CPU"
 ---
 
-> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
+> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F273, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
 
 > A side story in the AMBAC series ([entry article](DEVTO_URL_01)). So far I have pushed joints past their limits ([08](DEVTO_URL_08)), thrown a hammer ([09](DEVTO_URL_09)) and computed Trans-Am and V-MAX ([10](DEVTO_URL_10)), and every time **the last limit standing was stopping**. This time: the classic example of falling from a height and stopping in an instant, the movies' **superhero landing** (the three-point landing on one knee and one fist). Predictions were fixed before running; the wrong ones and every build mistake (F169–F180, twelve of them) are included. All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 

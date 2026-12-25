@@ -1,11 +1,12 @@
 ---
 title: "[Side Story] One Aluminum Bar and Two iPhones: Does My Home-Made Rigid-Body Simulator Match Reality?"
-tags: [iphone, phyphox, imu, python, mujoco]
+tags: [python, iphone, physics, simulation]
 published: false
+ai_disclosure_level: some_ai
 series: "AMBAC: Physical AI on a CPU"
 ---
 
-> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F193, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
+> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F273, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
 
 > **This article is a draft.** The experiment has not been done yet. Theoretical predictions, the procedure and the error-budget plan are written first; measured values are left as **[not measured]**. I will fill them in and publish after measuring.
 

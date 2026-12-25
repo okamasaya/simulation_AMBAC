@@ -2,10 +2,11 @@
 title: "A Tank Can't Stop on a Dime, So What About One Carrying an Upper Body? The Natural Way to Brake, and Giving the Waist a Job"
 tags: [robotics, simulation, python, physics]
 published: false
+ai_disclosure_level: some_ai
 series: "AMBAC: Physical AI on a CPU"
 ---
 
-> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F206, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
+> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F273, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
 
 > The AMBAC series continues ([entry article](DEVTO_URL_01)). So far the last limit standing has always been stopping ([06](DEVTO_URL_06)). Last time ([12](DEVTO_URL_12)) I shared out braking between the joints of a connected arm. This time I set the legs aside and put **a humanoid upper body on a tracked base (a "tank")** to ask where, in what order, and into what part the recoil should go when it stops (stage 38), and then **give the waist a braking job** (stage 39). Predictions were fixed before running; the wrong ones (F194–F206, thirteen of them) are all included. All code, numbers and pre-registration documents are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 

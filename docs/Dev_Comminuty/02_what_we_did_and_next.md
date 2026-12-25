@@ -1,11 +1,12 @@
 ---
-title: "How Far Can Cheap Simulation Push Against the Walls of Physical AI? AMBAC as a Test Bed — What I Did, Where Things Stand, What's Next"
-tags: [python, mujoco, robotics, machinelearning, simulation]
+title: "How Far Can Cheap Simulation Push the Walls of Physical AI? AMBAC as a Test Bed: What I Did, Status, and Next Steps"
+tags: [python, robotics, machinelearning, simulation]
 published: false
+ai_disclosure_level: some_ai
 series: "AMBAC: Physical AI on a CPU"
 ---
 
-> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F272, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
+> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F273, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
 
 > Second article of the series. Motivation and big picture are in the [entry article](DEVTO_URL_01); derivations, detailed error analysis and the failure log are in the [book (Japanese)](https://github.com/okamasaya/simulation_AMBAC/tree/main/books/ambac-cpu-simulation). Code and numbers are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
@@ -275,13 +276,13 @@ Each was possible because there was a test bed with known answers. If large-scal
 
 ### What came next (December 2026)
 
-After what this article covers (up to step 17), the simulation field went on to step 48. For the lower body I tried walking, recovering from pushes, squatting and landing, adding servo lag, the ankle and toes, the knee's structure and ligament-like stoppers one by one. In side stories I also computed the triple axel and "superhuman" moves from fiction.
+After what this article covers (up to step 17), the simulation field went on to step 49. For the lower body I tried walking, recovering from pushes, squatting and landing, adding servo lag, the ankle and toes, the knee's structure and ligament-like stoppers one by one. In side stories I also computed the triple axel and "superhuman" moves from fiction.
 
 The common finding is that **in a world with inertia, stopping sets the limit**. The angle a joint overshoots before it stops is set mostly by "angular velocity × delay" and by the torque limit for stopping, and at ordinary speeds the delay mattered more. The keys are passive structures that stop without delay (ligament-like stoppers) and deciding which body part absorbs the load. The details are in ["Robots Are Defined by How They Stop"](DEVTO_URL_06).
 
 Step 37 looked at how to share out the braking when an arm holding a weapon (the right arm and saber from side story 10) has to stop. Braking the shoulder at full strength whips the elbow, which is not moving by itself, past its range. Sharing the braking torque over all joints at once with the mass matrix cut this sharply (elbow overshoots 86 → 18–34). To predict which joint ends up absorbing the load, running the physics engine inside the prediction mattered less than putting in what we already know: the stoppers and the motion during the delay (agreement 0.89–0.97 with the same model, 0.75–0.76 with a nominal model whose body values are off). The rest of the gap is the body values themselves, which is the job of the real-time calibrator in section 8.
 
-Steps 38–39 looked at a tracked robot that brakes with an upper body on top ([#13](DEVTO_URL_13)). Steps 40–48 went back to space: given a target orientation, a floating robot finds the arm motions that reach it ([#16](DEVTO_URL_16)), first with the simulation paused for planning and then in real time as a ROS 2 node, with the motion exported as Maya keyframes ([#17](DEVTO_URL_17)). The import has not been tried in a real copy of Maya yet.
+Steps 38–39 looked at a tracked robot that brakes with an upper body on top ([#13](DEVTO_URL_13)). Steps 40–49 went back to space: given a target orientation, a floating robot finds the arm motions that reach it ([#16](DEVTO_URL_16)), first with the simulation paused for planning and then in real time as a ROS 2 node, with the motion exported as Maya keyframes ([#17](DEVTO_URL_17)). The import has not been tried in a real copy of Maya yet.
 
 ## 8. What's next
 

@@ -11,3 +11,6 @@ package-lock.json
 data/bangai06_scan.json
 data/field41/cache/
 data/field45/cache/
+
+# 投稿用に作った記事（tools/article_export.py の出力）
+publish/
