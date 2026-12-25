@@ -1,5 +1,5 @@
 % レター（学術論文版）：腕だけで宇宙の機体の向きを変え、保つ（段階 40〜48）
-% 技術報告書 第 2 段階（../main_stage2.tex）と full paper 第 12.1 版、docs/41〜49 を元に、短い論文の形にまとめた版。
+% 技術報告書 第 2 段階（../main_stage2.tex）と full paper 第 12.3 版、docs/41〜50 を元に、短い論文の形にまとめた版。
 % ビルド: report/letter/ で latexmk -lualatex letter_attitude.tex
 \documentclass[paper=a4paper,fontsize=10pt,twocolumn,column_gap=2zw,line_length=24zw,number_of_lines=46,head_space=20mm]{jlreq}
 \usepackage{amsmath,amssymb,bm}
@@ -184,6 +184,7 @@ J_i=e_i+10\,\max(\hat e_i-3.5\text{°},\,0)
 \subsection{形は、まとめて送る}
 始めは、関節の角度を 10~ms ごとに送っていた。ふつう 5 周・約 20~s のヨー 90°が、1 回だけ 22 周・66.9~s かかった（F267）。
 計算の中で指令を間引くと、0.3〜0.4~s ごとにしか届かない場合の減り方が、この回とよく似ていた。腕が輪の角を近道し、囲む面積が減って、胴体の回転が小さくなる。
+当時のログでは、周の始まる間隔が 0.341~s のほぼ整数倍だった。通信部品の共有メモリの受け口が、約 0.33~s ごとにしかデータを渡さなくなったとみられる。その状態をわざと作ると、減り方も刻みもほぼ同じになった。
 1 周の経路を 1 通で送り、受けた側が自分の時計でたどる方式に替えると、0.4~s ごとにしか受け取れなくても 5 周・22.1〜22.5~s で届いた（3 回とも。前の方式は 2 回とも 60~s で届かない）。
 式~\eqref{eq:am} のとおり回転は経路の形で決まるので、\textbf{形を通信の途切れから守る}ことが本質だった。
 
@@ -192,7 +193,7 @@ J_i=e_i+10\,\max(\hat e_i-3.5\text{°},\,0)
 \section{誤差と限界}
 \textbf{計算}：円錐 1 周の回転は、別に作った式と 0.0004°以内で合った。1 周の予測の誤差は中央値 0.32°で、ほぼすべて関節のサーボの遅れである。これを補正しても届く時間は変わらなかった（F264）。毎周測り直すためである。
 \textbf{ばらつき}：両腕の候補を選ぶ乱数を変えると、目標ごとの時間は最大 1.39 倍変わった。表の数\% の差は区別できない。
-\textbf{試していないこと}：実機との照合、ジャイロの一定の偏り、関節の摩擦と柔らかさ、0.5°/s より速い回転、消費する電力。最短の時間であることも示していない。
+\textbf{試していないこと}：実機との照合、時間で変わるジャイロの偏り、関節の摩擦と柔らかさ、0.5°/s より速い回転、消費する電力。最短の時間であることも示していない。
 
 \section{うまくいかなかったこと}
 
@@ -207,26 +208,26 @@ F253 & 道筋の制限で、また動かない & 先読みの 2 周目に制限�
 F257 & 保つずれが周ごとに増える & 途中のずれだけを小さくした。式~\eqref{eq:keep} へ \\
 F258 & ずれを小さく報告した & 周の間だけで測った。途中も測る \\
 F268 & 18\% 速い動きが、実時間で 7\% に & 計画の時間を比べていなかった \\
-F267 & 5 周が 1 回だけ 22 周に & \textbf{原因は未確定}。経路をまとめて送り、弱点は除いた \\
-F269 & ノードが 1 回だけ動き出さない & 起動の瞬間に ROS 2 の内部で落ちるとみられる。落ちたら起動し直す（\textbf{原因は直していない}） \\\bottomrule
+F267 & 5 周が 1 回だけ 22 周に & 共有メモリの受け口の不調（\textbf{きっかけは未確定}）。経路をまとめて送る \\
+F269 & ノードが 1 回だけ動き出さない & 共有メモリの準備で落ちるか止まる。使わない設定で避けた（\textbf{不具合は残る}） \\\bottomrule
 \end{tabular}
 \end{table}
 
 主なものを表~\ref{tab:fail} に示す。
 F252 と F253 は同じ間違いである。\textbf{先の見積もりが楽観的だと、計画はいつも「待つ方が得」と判断する}。
-F267 は目標には届いていたので、成否だけの判定なら見逃していた。再現の試み 21 回で途切れは最大 0.18~s にとどまり、本当に途切れたのかも分かっていない。
+F267 は目標には届いていたので、成否だけの判定なら見逃していた。21 回試しても再現せず、手がかりは当時のログの時刻にあった。
 
 \section{結論と今後}
 腕だけでも、宇宙の機体を任意の向きへ 0.5°以内で届かせ、0.5°/s の回転が残っていても約 3.5°以内（雑音・遅れ・質量の誤差を入れても約 4°以内）に保てることを、シミュレーションで示した。
 道筋の外れ・腕の動かし方・通信のどれでも、効いたのは\textbf{本当に守りたい量を、そのまま制限や送る単位にする}ことだった。1 周の振れではなく道筋の外れを、角度の 1 点ではなく輪の形を守る。
 
-次は、ジャイロの偏りも推定するカルマンフィルタ（自作の UC\_AutoMaiL \cite{ucautomail} を試しながら使っている）、本物の Maya での確認、未確定の 2 件の切り分けに進む。
+次は、本物の Maya での確認と、ジャイロの偏りも推定するフィルタの比較（自作の UC\_AutoMaiL \cite{ucautomail} も試しながら使っている）に進む。
 
 \vspace{0.5em}\noindent{\small\raggedright
-\textbf{再現}：すべてリポジトリ\footnote{\url{\repo}} にある。\texttt{src/ambac/field/attitude*.py}、\texttt{ros2\_ws/}。記録は \texttt{docs/41}〜\texttt{docs/49}、ROS 2 の入れ方は \texttt{docs/ROS2\_SETUP.md}。\par}
+\textbf{再現}：すべてリポジトリ\footnote{\url{\repo}} にある。\texttt{src/ambac/field/attitude*.py}、\texttt{ros2\_ws/}。記録は \texttt{docs/41}〜\texttt{docs/50}、ROS 2 の入れ方は \texttt{docs/ROS2\_SETUP.md}。\par}
 
 \begin{thebibliography}{99}\footnotesize\raggedright\setlength{\itemsep}{0pt}
-\bibitem{fullpaper} simulation\_AMBAC プロジェクト, 「安価なシミュレーションと校正値はフィジカル AI の何を助けるか（詳細版）」, 第 12.1 版, 2026（\texttt{report/fullpaper/AMBAC\_fullpaper\_v12.tex}）.
+\bibitem{fullpaper} simulation\_AMBAC プロジェクト, 「安価なシミュレーションと校正値はフィジカル AI の何を助けるか（詳細版）」, 第 12.3 版, 2026（\texttt{report/fullpaper/AMBAC\_fullpaper\_v12.tex}）.
 \bibitem{technote} simulation\_AMBAC プロジェクト, 技術報告書 第 2 段階（段階 40〜48）, 2026（\texttt{report/main\_stage2.pdf}）.
 \bibitem{kane1969} T.~R.~Kane, M.~P.~Scher, ``A dynamical explanation of the falling cat phenomenon,'' \textit{Int. J. Solids and Structures}, 5(7), 663--670, 1969.
 \bibitem{montgomery1993} R.~Montgomery, ``Gauge theory of the falling cat,'' in \textit{Dynamics and Control of Mechanical Systems}, Fields Inst. Commun. 1, AMS, 1993.
