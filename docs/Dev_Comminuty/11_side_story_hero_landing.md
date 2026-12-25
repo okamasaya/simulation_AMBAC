@@ -16,6 +16,11 @@ series: "AMBAC: Physical AI on a CPU"
 
 In the Avengers films and elsewhere, a hero drops out of the sky and stops with one knee and one fist on the ground. The "superhero landing" is often said to be **"bad for your knees"** (the *Deadpool* film made a joke of it).
 
+Is it true? Here is a model of a human body landing from 1 m.
+
+![The human mock landing from 1 m](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art11_hero_landing.gif)
+*Left to right: two feet, the film's three-point landing, and the roll style. Green text means the body holds, red means it does not. Only the three-point landing is red: the wrist takes 2.48 times what it can tolerate (1/5 speed, 75 kg human; the simulation starts at contact, and the fall before it is only drawn).*
+
 The series' conclusion so far is that stopping is the common limit. A superhero landing is **falling from a height and stopping at once**, so it asks directly: where do you stop, and which part of the body takes the load? For a robot, that is the design question of which part should absorb a landing.
 
 Four angles:
@@ -115,8 +120,7 @@ This round had **more failures while building than in the main run**.
 
 ### Human baseline: the film's three-point fails even at 0.25 m
 
-![The human mock landing from 1 m](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art11_hero_landing.gif)
-*The mock in motion (1/5 speed, 75 kg human, from 1 m). Left to right: two feet, the film three-point, and the roll style. The simulation starts at contact; the fall is only drawn. The roll is shown for the one simulated second, before it goes all the way over.*
+The movie at the top of this article shows the 1 m case. The roll is shown for the one simulated second, before it goes all the way over.
 
 | Style | h50 (half survive) | 95 % interval |
 |---|---|---|
