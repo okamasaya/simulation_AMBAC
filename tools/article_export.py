@@ -5,6 +5,8 @@
 - 記事どうしのリンクは、下書きでは (DEVTO_URL_01) (ZENN_URL_01) (QIITA_URL_01) と書く
 - docs/article_urls.json に URL が入っている記事だけリンクにし、まだの記事は文字だけにする
 - HTML のコメント（自分用のメモ）は取り除く
+- Zenn は Web の画面に貼る形にする：画像は GitHub の URL、先頭の設定は外す。
+  題名・絵文字・トピックは publish/zenn/00_題名とトピック.md にまとめる
 - 題名の長さ、タグの数、画像の有無を点検する
 - 出力は publish/（git には入れない）。下書きは書き換えない
 """
@@ -62,9 +64,23 @@ def check(site, text):
     return bad
 
 
+def zenn_paste(name, text):
+    """先頭の設定を外し、画像を GitHub の URL にする。設定は一覧の 1 項目として返す"""
+    head, body = text.split("\n---\n", 1)
+    body = re.sub(r"(!\[[^\]]*\]\()/images/", r"\1" + RAW + "images/", body).lstrip("\n")
+
+    def item(key):
+        return re.search(rf"^{key}: *(.*)$", head, re.M)[1].strip().strip('"').replace('\\"', '"')
+
+    topics = " ".join(re.findall(r'"([^"]+)"', item("topics")))
+    info = f"## {name}\n\n- 題名：{item('title')}\n- 絵文字：{item('emoji')}\n- 種類：{item('type')}\n- トピック：{topics}\n"
+    return body, info
+
+
 def main():
     urls = json.loads((ROOT / "docs/article_urls.json").read_text(encoding="utf8"))
     failed = False
+    infos = ["# Zenn の画面の欄に入れるもの\n"]
     for site, (folder, _, _) in SITES.items():
         out = OUT / site.lower()
         out.mkdir(parents=True, exist_ok=True)
@@ -72,13 +88,17 @@ def main():
             if src.name == "README.md":
                 continue
             text, waiting = convert(src.read_text(encoding="utf8"), urls)
-            (out / src.name).write_text(text, encoding="utf8", newline="\n")
             bad = check(site, text)
+            if site == "ZENN":
+                text, info = zenn_paste(src.name, text)
+                infos.append(info)
+            (out / src.name).write_text(text, encoding="utf8", newline="\n")
             failed |= bool(bad)
             note = "NG " + "、".join(bad) if bad else "OK"
             if waiting:
                 note += f"（まだリンクにしていない記事：{', '.join(sorted(waiting))}）"
             print(f"{site.lower()}/{src.name}: {note}")
+    (OUT / "zenn" / "00_題名とトピック.md").write_text("\n".join(infos), encoding="utf8", newline="\n")
     return 1 if failed else 0
 
 
