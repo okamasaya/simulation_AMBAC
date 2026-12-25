@@ -22,6 +22,11 @@ ignorePublish: false
 
 調べてみると、**Windows 11 に直接入りました**。管理者権限も再起動も Visual Studio も要りません。この記事では、その入れ方と、MuJoCo（物理エンジン）のシミュレーションを ROS 2 のノードにして実時間で動かす方法を書きます。後半は、実際につまずいた所と直し方です。
 
+最後まで進むと、たとえばこんなものが動きます。
+
+![ROS 2 で動かして記録した、ヨー 90° の動き](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/figures/field/gifs/field48_ros_yaw90.gif)
+*宇宙に浮いたロボットです。噴射もコマも使わず、**腕を輪のように動かした反動だけ**で、目標の向き（緑の箱）を向きます。2 倍速。箱に棒が 2 本付いただけの素朴なモデルです。RViz2 の画面ではなく、5 章の方法で記録した動きを MuJoCo で描いています*
+
 :::note info
 物理の計算の部分は**配布を予定していて、いまは検証中**です。名前と配布の方法は、お知らせできるようになったら告知します。作り方について**コメントやご意見をいただけると嬉しい**です。
 :::
@@ -166,10 +171,7 @@ pixi run ros2 topic echo /joint_states --once
 
 # 3. 例：腕だけで向きを変える、宇宙のロボット
 
-同じ作りで、宇宙に浮いたロボットを動かしているのがこちらです。噴射もコマも使わず、**腕を輪のように動かした反動だけ**で、目標の向き（緑の箱）を向きます。
-
-![ROS 2 で動かして記録した、ヨー 90° の動き](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/figures/field/gifs/field48_ros_yaw90.gif)
-*2 倍速。箱に棒が 2 本付いただけの素朴なモデルです。RViz2 の画面ではなく、5 章の方法で記録した動きを MuJoCo で描いています*
+冒頭の動画の、宇宙に浮いたロボットも、これと同じ作りで動かしています。
 
 ```
 シミュレーターのノード ── /joint_states・/odom ──▶ 姿勢のノード ◀── /target_attitude（目標の向き）

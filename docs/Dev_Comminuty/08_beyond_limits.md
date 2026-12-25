@@ -12,6 +12,13 @@ series: "AMBAC: Physical AI on a CPU"
 
 ## Introduction: how many degrees is "a little margin"?
 
+A movie first. I drop a box with legs from a low height.
+
+![The mock dropped onto the floor](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art08_landing.gif)
+*Left to right: two feet from 0.2 m, two feet from 0.5 m, one foot on the toes from 0.2 m. Only the left one keeps its balance; the other two fall over (1/3 speed, a 97 kg robot, one of the 16 bodies).*
+
+These heights are nothing special for a person, but a body that cannot finish stopping falls over. This article is about where that line is.
+
 In walking, squatting, landing and swinging a weapon, the first thing to hit its limit was always the stopping. So the next questions were:
 
 - When a motion **keeps a little margin** in reserve, **how many degrees** does that margin need to be?
@@ -141,8 +148,7 @@ The load on hitting a hard end was ≈ {% katex inline %}2I\omega/t_c{% endkatex
 
 ### Two-foot landing: failed at a third of the predicted height
 
-![The mock dropped onto the floor](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art08_landing.gif)
-*The mock in motion (1/3 speed, one of the 16 bodies). Left to right: two feet from 0.2 m, two feet from 0.5 m, one foot on the toes from 0.2 m.*
+The movie at the top of this article shows this test.
 
 | Drop height [m] | 0.05 | 0.10 | 0.20 | 0.35 | 0.50 | 0.80 | 1.20 |
 |---|---|---|---|---|---|---|---|

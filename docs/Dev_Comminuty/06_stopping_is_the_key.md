@@ -21,7 +21,12 @@ When we talk about robot performance we tend to ask how fast it moves or how muc
 
 So this time I tested that idea seriously. The topics were **delay** in a walking robot, **the ankle and toes**, **deep crouching poses**, and something that looked like a detour but turned out to be the heart of the matter: **the two weapons of Kamen Rider Agito's Trinity Form**.
 
-Fair warning: about halfway through this becomes a post about tokusatsu (Japanese live-action hero shows) and articulated figures. It covers the ankles of S.H.Figuarts *Shinkocchou Seihou* (the premium, "real-bone" line of Bandai action figures), the double-jointed knees of Gunpla RG (Real Grade) kits, Kamen Rider Kuuga's landing after a kick, and Kamen Rider Ryuki's crouch before a kick. All of it is simulated in earnest.
+Fair warning: about halfway through this becomes a post about tokusatsu (Japanese live-action hero shows) and articulated figures. It covers the ankles of S.H.Figuarts *Shinkocchou Seihou* (the premium, "real-bone" line of Bandai action figures), the double-jointed knees of Gunpla RG (Real Grade) kits, Kamen Rider Kuuga's landing after a kick, and Kamen Rider Ryuki's crouch before a kick. All of it is simulated in earnest. Here is a taste:
+
+![The mock taking the Ryuki and Kuuga stances](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art06_poses.gif)
+*The two on the left take a deep crouch inspired by Kamen Rider Ryuki's wind-up before a kick, one with a human-like knee and one with a double-jointed knee. The one on the right stands on one leg, like Kamen Rider Kuuga landing after a kick. The upper body is just a box, but all three balance on their own and come back up without falling (1.5x speed).*
+
+It may look plain, but sinking deep and stopping without falling is hard for a robot. The rest of this article is about why.
 
 ## What I did
 
@@ -104,8 +109,7 @@ So I added a "ligament" to the knee that engages 20° before the end of the rang
 
 ![Kuuga and Ryuki poses](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/field35_poses.png)
 
-![The mock taking the Ryuki and Kuuga stances](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/art06_poses.gif)
-*The mock in motion (1.5x speed). Left to right: Ryuki with a human knee, Ryuki with a double-jointed knee, and Kuuga's one-leg stance (all three knees have the ligament). The upper body is just a box.*
+The movie at the top of this article shows these poses. All three knees have the ligament.
 
 - **Human knee + ligament**: it really did stop over-bending, and Ryuki's lowest point became 5 cm shallower. It worked as a stopper.
 - **Double-jointed knee + ligament**: depth unchanged, but **at the bottom the ligament carries 289 N·m of the load**, the knee servo works less, and success under individual variation rose from 0.75 to 0.90.

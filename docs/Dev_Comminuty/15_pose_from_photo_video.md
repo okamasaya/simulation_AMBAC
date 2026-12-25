@@ -22,6 +22,11 @@ So why not read the pose from the photo itself? Instead of reading numbers by ha
 
 Then one button answers "**does this photo's pose work with this body, and if not, which joints are short and by how much?**"
 
+This is what it looks like when it works:
+
+![Playback example (synthetic point stream, rest → Ryuki's stance)](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/app_video_ryuki_en.gif)
+*The figure sinks into Kamen Rider Ryuki's stance before a kick. At first the app says it can stand (green). When the hips go fully down, the verdict turns to "falls" (red): with an ordinary person's flexibility, this stance cannot be held. (Instead of a real person's video, this plays a stream of points made from the figure.)*
+
 For reading joints from a photo, I (the author) looked into the options and settled on MediaPipe as the realistic choice today. MediaPipe Pose (Google, Apache-2.0) gives the 3D coordinates of 33 body landmarks (hip-centred, in metres) from a single photo on a CPU. The real problem is steps 2 and 3: **how to turn 33 points into the figure's joint angles.**
 
 Conclusions first:
@@ -141,9 +146,7 @@ MediaPipe's points jitter from frame to frame even for the same pose (8.2 mm per
 
 After smoothing, joint angle jitter is 0.28° per frame. But too much smoothing shaves the peaks off real motion. On synthetic points (an arm raised slowly by 60°, 1 cm of noise on the points), smoothing reduced angle jitter to under 70% and kept the raised angle within 6°. The default is 0.3 s (3 frames each side at 10 fps), to be reduced for fast motion.
 
-I can't show a real video here, so this is a stream of points made from the figure (rest → Ryuki's stance, ordinary ranges). When the hips go fully down, the verdict turns to "falls" (red).
-
-![Playback example (synthetic point stream, rest → Ryuki's stance)](https://raw.githubusercontent.com/okamasaya/simulation_AMBAC/main/images/ambac/app_video_ryuki_en.gif)
+The movie at the top of this article is an example of this playback. I can't show a real video, so it plays a stream of points made from the figure (rest → Ryuki's stance, ordinary ranges).
 
 ## Aside: packaging it to run on Windows for testing
 
