@@ -1,0 +1,239 @@
+{
+ "runs": [
+  {
+   "file": "smoke",
+   "cond": "共有メモリあり・3 ノード",
+   "nodes": 3,
+   "runs": 4,
+   "failed": 1,
+   "crashed_runs": 1,
+   "crashed_nodes": 1,
+   "crash_places": {
+    "fastrtps-2.14.dll+0xfbe69": 1
+   },
+   "waiting_nodes": null,
+   "sec_median": 4.2
+  },
+  {
+   "file": "dbg_default",
+   "cond": "共有メモリあり・3 ノード",
+   "nodes": 3,
+   "runs": 40,
+   "failed": 0,
+   "crashed_runs": 0,
+   "crashed_nodes": 0,
+   "crash_places": {},
+   "waiting_nodes": null,
+   "sec_median": 1.0
+  },
+  {
+   "file": "fresh_a",
+   "cond": "共有メモリあり・3 ノード・毎回新しいドメイン",
+   "nodes": 3,
+   "runs": 60,
+   "failed": 0,
+   "crashed_runs": 0,
+   "crashed_nodes": 0,
+   "crash_places": {},
+   "waiting_nodes": null,
+   "sec_median": 1.0
+  },
+  {
+   "file": "reuse_a",
+   "cond": "共有メモリあり・3 ノード・使ったドメイン",
+   "nodes": 3,
+   "runs": 160,
+   "failed": 3,
+   "crashed_runs": 3,
+   "crashed_nodes": 3,
+   "crash_places": {
+    "fastrtps-2.14.dll+0xfbe69": 3
+   },
+   "waiting_nodes": null,
+   "sec_median": 1.1
+  },
+  {
+   "file": "six_default",
+   "cond": "共有メモリあり・6 ノード",
+   "nodes": 6,
+   "runs": 60,
+   "failed": 2,
+   "crashed_runs": 2,
+   "crashed_nodes": 3,
+   "crash_places": {
+    "fastrtps-2.14.dll+0xfbe69": 3
+   },
+   "waiting_nodes": null,
+   "sec_median": 1.2
+  },
+  {
+   "file": "six_udp",
+   "cond": "共有メモリあり・6 ノード（UDPv4 を指定したが効いていない）",
+   "nodes": 6,
+   "runs": 60,
+   "failed": 4,
+   "crashed_runs": 4,
+   "crashed_nodes": 4,
+   "crash_places": {
+    "fastrtps-2.14.dll+0xfbe69": 4
+   },
+   "waiting_nodes": null,
+   "sec_median": 1.2
+  },
+  {
+   "file": "x3",
+   "cond": "共有メモリあり・3 ノードと 6 ノードの 2 組同時",
+   "nodes": 3,
+   "runs": 1,
+   "failed": 1,
+   "crashed_runs": 0,
+   "crashed_nodes": 0,
+   "crash_places": {},
+   "waiting_nodes": null,
+   "sec_median": 25.0
+  },
+  {
+   "file": "x6",
+   "cond": "共有メモリあり・3 ノードと 6 ノードの 2 組同時",
+   "nodes": 6,
+   "runs": 1,
+   "failed": 1,
+   "crashed_runs": 0,
+   "crashed_nodes": 0,
+   "crash_places": {},
+   "waiting_nodes": null,
+   "sec_median": 25.0
+  },
+  {
+   "file": "h4a",
+   "cond": "共有メモリあり・6 ノードの 2 組同時",
+   "nodes": 6,
+   "runs": 3,
+   "failed": 3,
+   "crashed_runs": 1,
+   "crashed_nodes": 1,
+   "crash_places": {
+    "fastrtps-2.14.dll+0xfbe69": 1
+   },
+   "waiting_nodes": 9,
+   "sec_median": 15.1
+  },
+  {
+   "file": "h4b",
+   "cond": "共有メモリあり・6 ノードの 2 組同時",
+   "nodes": 6,
+   "runs": 3,
+   "failed": 3,
+   "crashed_runs": 0,
+   "crashed_nodes": 0,
+   "crash_places": {},
+   "waiting_nodes": 6,
+   "sec_median": 15.1
+  },
+  {
+   "file": "udpfix1",
+   "cond": "共有メモリなし・6 ノード（横で共有メモリありの組も起動）",
+   "nodes": 6,
+   "runs": 60,
+   "failed": 0,
+   "crashed_runs": 0,
+   "crashed_nodes": 0,
+   "crash_places": {},
+   "waiting_nodes": null,
+   "sec_median": 2.1
+  },
+  {
+   "file": "udpfix2",
+   "cond": "共有メモリなし・6 ノードの 2 組同時",
+   "nodes": 6,
+   "runs": 30,
+   "failed": 0,
+   "crashed_runs": 0,
+   "crashed_nodes": 0,
+   "crash_places": {},
+   "waiting_nodes": null,
+   "sec_median": 3.5
+  },
+  {
+   "file": "udpfix3",
+   "cond": "共有メモリなし・6 ノードの 2 組同時",
+   "nodes": 6,
+   "runs": 30,
+   "failed": 0,
+   "crashed_runs": 0,
+   "crashed_nodes": 0,
+   "crash_places": {},
+   "waiting_nodes": null,
+   "sec_median": 3.5
+  }
+ ],
+ "example_crash": {
+  "thrown": [
+   ".?AVsystem_error@std@@ | bind: (address already in use)",
+   ".?AVruntime_error@std@@ | zombie port",
+   ".?AVinterprocess_exception@interprocess@boost@@ | Windows の番号 6 種類 1 ハンドルが無効です。"
+  ],
+  "stack": [
+   "regs rax=0x9582d6fb5038 rcx=0x2940be51320 rdx=0x0 rbx=0x0 rsp=0xd1ae1e6d80 rbp=0xd1ae1e92d0 rsi=0xa880 rdi=0x2940be51320 r8=0x0 r9=0x258ed8 code 0f10020f1144245048c7442460000000",
+   "fastrtps-2.14.dll+0xfbe69 eprosima::fastdds::dds::TypeSupport::operator!=+0x689",
+   "fastrtps-2.14.dll+0xfb9e2 eprosima::fastdds::dds::TypeSupport::operator!=+0x202",
+   "fastrtps-2.14.dll+0x10d3a9 eprosima::fastrtps::rtps::ReaderHistory::writer_unmatched+0xa629",
+   "fastrtps-2.14.dll+0x10d35b eprosima::fastrtps::rtps::ReaderHistory::writer_unmatched+0xa5db",
+   "fastrtps-2.14.dll+0x4d2ca1 eprosima::fastdds::rtps::SharedMemTransport::SharedMemTransport+0x115b31",
+   "VCRUNTIME140_1.dll+0x4550 _CxxFrameHandler4+0x210",
+   "VCRUNTIME140_1.dll+0x251f",
+   "ntdll.dll+0x1271e6 RtlCaptureContext2+0x4a6",
+   "fastrtps-2.14.dll+0x3b94e8 eprosima::fastdds::rtps::test_SharedMemTransportDescriptor::test_SharedMemTransportDescriptor+0x8988",
+   "fastrtps-2.14.dll+0x3b85ab eprosima::fastdds::rtps::test_SharedMemTransportDescriptor::test_SharedMemTransportDescriptor+0x7a4b",
+   "fastrtps-2.14.dll+0x3bdd5c eprosima::fastdds::rtps::SharedMemTransport::SharedMemTransport+0xbec",
+   "fastrtps-2.14.dll+0x3be083 eprosima::fastdds::rtps::SharedMemTransport::SharedMemTransport+0xf13",
+   "fastrtps-2.14.dll+0x13c008 eprosima::fastdds::rtps::SharedMemTransportDescriptor::segment_size+0x828",
+   "fastrtps-2.14.dll+0x13a552 eprosima::fastdds::rtps::SocketTransportDescriptor::operator==+0x432",
+   "fastrtps-2.14.dll+0x15137b eprosima::fastdds::dds::TypeSupport::operator==+0x2fbb"
+  ]
+ },
+ "example_wait": [
+  [
+   "regs rax=0x34 rcx=0x0 rdx=0x17875e6470 rbx=0x17875e6470 rsp=0x17875e6398 rbp=0x0 rsi=0x178733c000 rdi=0x0 r8=0x17875e6398 r9=0x0 code c3cd2ec30f1f8400000000004c8bd1b8",
+   "ntdll.dll+0x166a74 ZwDelayExecution+0x14",
+   "ntdll.dll+0xd31a4 RtlDelayExecution+0x34",
+   "KERNELBASE.dll+0x8ccc1 SleepEx+0x91",
+   "fastrtps-2.14.dll+0xfda05 eprosima::fastdds::dds::TypeSupport::operator!=+0x2225",
+   "fastrtps-2.14.dll+0x10b832 eprosima::fastrtps::rtps::ReaderHistory::writer_unmatched+0x8ab2",
+   "fastrtps-2.14.dll+0x11b051 eprosima::fastrtps::rtps::ReaderHistory::writer_unmatched+0x182d1",
+   "fastrtps-2.14.dll+0x3b8cf9 eprosima::fastdds::rtps::test_SharedMemTransportDescriptor::test_SharedMemTransportDescriptor+0x8199",
+   "fastrtps-2.14.dll+0x3b85ab eprosima::fastdds::rtps::test_SharedMemTransportDescriptor::test_SharedMemTransportDescriptor+0x7a4b",
+   "fastrtps-2.14.dll+0x3bdd5c eprosima::fastdds::rtps::SharedMemTransport::SharedMemTransport+0xbec",
+   "fastrtps-2.14.dll+0x3be083 eprosima::fastdds::rtps::SharedMemTransport::SharedMemTransport+0xf13",
+   "fastrtps-2.14.dll+0x13c008 eprosima::fastdds::rtps::SharedMemTransportDescriptor::segment_size+0x828",
+   "fastrtps-2.14.dll+0x13a552 eprosima::fastdds::rtps::SocketTransportDescriptor::operator==+0x432",
+   "fastrtps-2.14.dll+0x15137b eprosima::fastdds::dds::TypeSupport::operator==+0x2fbb",
+   "fastrtps-2.14.dll+0x150476 eprosima::fastdds::dds::TypeSupport::operator==+0x20b6",
+   "fastrtps-2.14.dll+0x1445f3 eprosima::fastrtps::rtps::RTPSParticipant::wlp+0x23f3",
+   "fastrtps-2.14.dll+0x151231 eprosima::fastdds::dds::TypeSupport::operator==+0x2e71",
+   "fastrtps-2.14.dll+0x160550 eprosima::fastrtps::rtps::RTPSDomain::createRTPSReader+0x40",
+   "fastrtps-2.14.dll+0x1a7004 eprosima::fastdds::dds::DataReader::wait_for_unread_message+0x7984",
+   "fastrtps-2.14.dll+0x39576a eprosima::fastdds::statistics::dds::MonitorServiceDataReaderQos::MonitorServiceDataReaderQos+0x13ca",
+   "fastrtps-2.14.dll+0x19ee5c eprosima::fastdds::dds::DataReader::enable+0x5c",
+   "fastrtps-2.14.dll+0x19c3b1 eprosima::fastdds::dds::Publisher::wait_for_acknowledgments+0x25d1",
+   "fastrtps-2.14.dll+0x19e7b8 eprosima::fastdds::dds::Subscriber::create_datareader+0x58",
+   "rmw_fastrtps_shared_cpp.dll+0x42e6e rmw_fastrtps_shared_cpp::create_datareader+0x22e",
+   "rmw_fastrtps_cpp.dll+0x23f1e rmw_destroy_wait_set+0x249e",
+   "rmw_fastrtps_cpp.dll+0x244eb rmw_destroy_wait_set+0x2a6b",
+   "rmw_fastrtps_cpp.dll+0x108a3 rmw_fastrtps_cpp::get_datawriter+0xda3",
+   "rmw_fastrtps_cpp.dll+0x1039d rmw_fastrtps_cpp::get_datawriter+0x89d",
+   "rmw_fastrtps_cpp.dll+0x1bed2 rmw_create_node+0x1a2",
+   "rcl.dll+0x16c15 rcl_node_init+0xe95",
+   "_rclpy_pybind11.cp314-win_amd64.pyd+0x7c7e5 PyInit__rclpy_pybind11+0x58835",
+   "_rclpy_pybind11.cp314-win_amd64.pyd+0x843e2 PyInit__rclpy_pybind11+0x60432",
+   "_rclpy_pybind11.cp314-win_amd64.pyd+0x84508 PyInit__rclpy_pybind11+0x60558",
+   "_rclpy_pybind11.cp314-win_amd64.pyd+0x8372b PyInit__rclpy_pybind11+0x5f77b",
+   "_rclpy_pybind11.cp314-win_amd64.pyd+0x8249b PyInit__rclpy_pybind11+0x5e4eb",
+   "_rclpy_pybind11.cp314-win_amd64.pyd+0xe38a",
+   "python314.dll+0x5aff0 Py_BuildValue+0x19c0",
+   "python314.dll+0x5ae73 Py_BuildValue+0x1843",
+   "python314.dll+0x856be PyObject_GC_Track+0x7ee",
+   "python314.dll+0x85ff0 PyObject_CallObject+0x104"
+  ]
+ ]
+}

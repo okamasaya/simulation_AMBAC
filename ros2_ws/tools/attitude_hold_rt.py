@@ -3,7 +3,7 @@
 シミュレーターは sim_node の核。100 Hz で測り、1 周の経路をまとめて渡す（ノードと同じ）。計画はその場で計算し、
 かかった時間だけシミュレーションの時刻で待たせる（virtual）。計算の間に胴体が流れることは実時間と同じで、実時間より速く回せる。
 
-  .venv の python で: python ros2_ws/tools/attitude_hold_rt.py [train|main|free|fast|robust|blend|summary main]
+  .venv の python で: python ros2_ws/tools/attitude_hold_rt.py [train|main|free|fast|robust|blend|bias|slowtrain|slow|summary main]
 構成：C 円錐だけ / S 新しい動かし方も（KC）。始めの回転 0 か 0.5°/s（向きは段階 44 と同じ乱数）。届いた後 60 秒保つ。
 目標は種 40 の始めの 12 通り（段階 44 と同じ）。ずれは 0.01 秒ごとに、届いてから 60 秒の間（周の途中も含む）。
 
@@ -34,6 +34,19 @@ robust（段階 47。Sg・始めの回転 0.5°/s を、機体や測定が違う
 blend（F270 の対策：姿勢の雑音をジャイロでならす。blend = 0.1 と先に決めた。結果は data/field47/blend.json）の基準（回す前に決めた）：
   16. noise・all で、基準 12〜15 をすべて満たす
   17. 雑音などのない条件で、届く時間の fast の Sg との比の中央値が 1.05 以下、保つ間のずれの最大が 4.3° 以下
+bias（段階 49。ジャイロの一定の偏り 0.3°/s（向きは乱数）を推定する BiasFilter。強さは雑音の大きさから決め、調整しない。結果は data/field49/bias.json）：
+  条件 bias = noise ＋ 偏り。今のならし方（blend 0.1）と BiasFilter（kf）を比べる
+  基準（回す前に決めた）：
+  18. kf は bias で、基準 12〜15 をすべて満たす
+  19. kf は、偏りのない条件（雑音なし・noise）でも基準 12〜15 を満たし、届く時間の blend 0.1（blend.json）との比の中央値が 1.05 以下
+  予想：今のならし方は、bias で 1° 以内の時間が 60 % を切る。姿勢のずれは小さい（偏り × 0.1 秒）が、残っている回転を偏りの分だけ間違えるため
+slow（F273 の対策：保つ計画に時間の上限 hold_budget を付ける。結果は data/field49/slow.json）：条件は bias、フィルタは BiasFilter。
+  「×2」は、計算が 2 倍遅い PC のまね（計画の時間を 2 倍にし、上限はその PC の時計で同じ秒数）。中央値では 1 本だけの悪化が見えなかったので、1 本ごとの線を足す
+  基準（回す前に決めた）：
+  20. 上限ありは ×1 で、基準 12〜15 を満たし、1° 以内の時間がどの目標でも 50 % 以上
+  21. 上限ありは ×2 で、基準 12〜15 を満たし、1° 以内の時間がどの目標でも 40 % 以上
+  22. 上限なしの ×1・×2 と ×3 は、比べるために回す（合否は付けない）
+  上限の秒数は練習用で決める（slowtrain。0.6・0.4・0.25 秒のうち、×1 と ×2 の「1 番悪い目標の 1° 以内」の小さい方が最大のもの）
 調整は練習用の種 41 の 6 通りだけで行う。結果は data/field46/。
 """
 import json
@@ -53,27 +66,29 @@ from ambac_sim.attitude_ctrl import AttitudeController  # noqa: E402
 from ambac_sim.core import Simulator  # noqa: E402
 from ambac.field.assembly import load  # noqa: E402
 
-OUT = ROOT / "data" / "field46"; PERIOD = 0.01; KEEP = 60.0; LIMIT = 300.0; N_PROC = 6
+OUT = ROOT / "data" / "field46"; PERIOD = 0.01; KEEP = 60.0; LIMIT = 300.0; N_PROC = 6; BUDGET = 0.4
 
 
 def run(job, _memo={}):
     cfg = job["cfg"]; key = (cfg, json.dumps(job.get("kw", {})))
     if key not in _memo:
         _memo[key] = AttitudeController("space_arm2", corridor_deg=5.0, ahead=True, whole=True, hold=True, shapes=cfg[0] == "S", fast=cfg.endswith("g"), **dict(dict(virtual=1.0), **job.get("kw", {})))
-    c = _memo[key]; c.state = "idle"; c._busy = c._job = c._fin = c._out = None; c._new = False; c._est = None; c._lat = 0.2; c.hold_cycles = c.used_ahead = c.resent = 0
+    c = _memo[key]; c.state = "idle"; c._busy = c._job = c._fin = c._out = None; c._new = False; c._est = None; c.kf is not None and c.kf.reset(); c._lat = 0.2; c.hold_cycles = c.used_ahead = c.resent = 0
     for x in (c.plan_times, c.hold_times, c.hold_miss, c.pred_err):
         x.clear()
-    case = job.get("case", ""); spec = load("robots", "space_arm2"); rng = np.random.default_rng(1000 + job["i"]); late = []
+    case = job.get("case", ""); spec = load("robots", "space_arm2"); rng = np.random.default_rng(1000 + job["i"]); late = []; off = np.zeros(3)
     if case in ("mass", "all"):
         spec["base"]["mass"] *= 0.8
+    if case == "bias":
+        off = rng.normal(size=3); off *= np.radians(0.3) / np.linalg.norm(off)
     sim = Simulator(spec, "space", max_joint_rate=4.0); T = Rotation.random(24, random_state=job["seed"])[job["i"]]
     if job["w0"]:
         v = np.random.default_rng(job["i"]).normal(size=3); sim.d.qvel[3:6] = np.radians(job["w0"]) * v / np.linalg.norm(v)
     c.set_target(T); n = round(PERIOD / sim.m.opt.timestep); dev = []; t_ok = None; clear = np.inf; k = 0; wall = time.time()
     while sim.d.time < LIMIT:
         R = Rotation.from_quat(sim.base_pose()[1]); q = sim.joint_state()[0]; Rm, w = R, sim.base_twist()[1]
-        if case in ("noise", "all"):
-            Rm = R * Rotation.from_rotvec(rng.normal(0, np.radians(0.2), 3)); w = w + rng.normal(0, np.radians(0.02), 3)
+        if case in ("noise", "all", "bias"):
+            Rm = R * Rotation.from_rotvec(rng.normal(0, np.radians(0.2), 3)); w = w + rng.normal(0, np.radians(0.02), 3) + off
         late.append((sim.d.time, Rm, w, q)); m = late.pop(0) if len(late) > (5 if case in ("delay", "all") else 0) else late[0]
         c.update(*m); p = c.take_path()
         if p is not None:
@@ -91,6 +106,7 @@ def run(job, _memo={}):
         k += 1; sim.step(n)
         if sim.traj_end is not None:
             c.finished(sim.traj_id[1], sim.traj_end)
+    job = dict(job, bias_err=float(np.degrees(np.linalg.norm(c.kf.b - off)))) if c.kf else job
     out = dict(job, t_ok=t_ok, cycles=c.cycles, message=c.message, clear=float(clear), plan_median=float(np.median(c.plan_times or [0])), plan_max=float(max(c.plan_times or [0])), wall=time.time() - wall)
     if t_ok is None:
         return dict(out, result="届かず")
@@ -120,7 +136,7 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "main"
     if cmd == "summary":
         summary(sys.argv[2]); sys.exit()
-    seed, n = (41, 6) if cmd == "train" else (40, 12); OUT.mkdir(exist_ok=True); t0 = time.time(); res = []
+    seed, n = (41, 6) if cmd in ("train", "slowtrain") else (40, 12); OUT.mkdir(exist_ok=True); t0 = time.time(); res = []
     jobs = [dict(cfg=c, seed=seed, i=i, w0=w) for w in (0.5, 0.0) for c in "CS" for i in range(n)]
     if cmd == "train" and len(sys.argv) > 2:       # 例: train C 0.5 '{"hold_accept_deg": 0.6}'
         jobs = [dict(cfg=sys.argv[2], seed=seed, i=i, w0=float(sys.argv[3]), kw=json.loads(sys.argv[4]) if len(sys.argv) > 4 else {}) for i in range(n)]
@@ -131,6 +147,13 @@ if __name__ == "__main__":
         OUT = ROOT / "data" / "field47"; jobs = [dict(cfg="Sg", seed=seed, i=i, w0=0.5, case=k) for k in ("noise", "mass", "delay", "all") for i in range(n)]
     if cmd == "blend":
         OUT = ROOT / "data" / "field47"; jobs = [dict(cfg="Sg", seed=seed, i=i, w0=0.5, case=k, kw=dict(blend=0.1)) for k in ("", "noise", "all") for i in range(n)]
+    if cmd == "bias":
+        OUT = ROOT / "data" / "field49"; kf = dict(gyro_bias=True)
+        jobs = [dict(cfg="Sg", seed=seed, i=i, w0=0.5, case=k, kw=w) for k, w in (("bias", dict(blend=0.1)), ("bias", kf), ("noise", kf), ("", kf)) for i in range(n)]
+    if cmd in ("slowtrain", "slow"):
+        OUT = ROOT / "data" / "field49"; kf = lambda v, b: dict(gyro_bias=True, virtual=v, hold_budget=b)      # noqa: E731
+        kws = [kf(v, b) for b in (None, 0.6, 0.4, 0.25) for v in (1.0, 2.0)] if cmd == "slowtrain" else [kf(v, b) for b in (None, BUDGET) for v in (1.0, 2.0, 3.0)]
+        jobs = [dict(cfg="Sg", seed=seed, i=i, w0=0.5, case="bias", kw=k) for k in kws for i in range(n)]
     if cmd == "fast":
         OUT = ROOT / "data" / "field47"; OUT.mkdir(exist_ok=True)
         jobs = [dict(cfg=c, seed=seed, i=i, w0=w) for w in (0.0, 0.5) for c in ("Cg", "Sg") for i in range(n)]

@@ -18,4 +18,4 @@ scripts = ["ambac_env.bat"]
 
 [activation.env]
 PYTHONUTF8 = "1"
-ROS_AUTOMATIC_DISCOVERY_RANGE = "LOCALHOST"   # 通信をこの PC の中だけにする
+# 通信をこの PC の中だけにする設定は ambac_env.bat にある（共有メモリを使わない。F269、docs/48）

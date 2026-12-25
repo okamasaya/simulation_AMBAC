@@ -51,10 +51,38 @@ def shape_plan(corridor, cache=CACHE):
 RESEND = 2.0     # 経路が終わるはずの時刻から、終わった知らせをこれだけ待って送り直す [s]
 
 
+class BiasFilter:
+    """姿勢とジャイロから、姿勢・ジャイロの一定の偏りを推定する（誤差を回転ベクトルで持つカルマンフィルタ）.
+
+    3 軸の雑音は同じ大きさとみなし、分散は 1 軸分の 2×2 だけを持つ。姿勢の測定には偏りがないとする。
+    att・gyro: 姿勢と角速度の雑音（標準偏差、度と度/秒）、walk: 偏りのゆっくりした変化（度/秒/√秒）、bias0: 始めの偏りの見当（度/秒）
+    """
+    def __init__(self, att=0.2, gyro=0.02, walk=0.001, bias0=0.5):
+        self.r, self.g, self.k, self.b0 = np.radians([att, gyro, walk, bias0]) ** 2; self.reset()
+
+    def reset(self):
+        self.t = None; self.b = np.zeros(3); self.P = np.diag([self.r, self.b0])
+
+    def update(self, t, R, w):
+        w = np.asarray(w, float)
+        if self.t is not None and t == self.t:
+            return self.R, self.w - self.b
+        if self.t is None or not 0 < t - self.t <= 0.1:       # 間が空いたとき・時刻が戻ったときは、測った姿勢から始め直す（偏りは残す）
+            self.t, self.R, self.w = t, R, w; self.P = np.diag([self.r, self.P[1, 1]])
+            return R, w - self.b
+        dt = t - self.t; F = np.array([[1.0, -dt], [0.0, 1.0]])
+        pred = self.R * Rotation.from_rotvec(((self.w + w) / 2 - self.b) * dt)
+        P = F @ self.P @ F.T + np.diag([self.g * dt * dt, self.k * dt]); K = P[:, 0] / (P[0, 0] + self.r)
+        e = (pred.inv() * R).as_rotvec()
+        self.R = pred * Rotation.from_rotvec(K[0] * e); self.b = self.b + K[1] * e
+        self.P = P - np.outer(K, P[0]); self.t, self.w = t, w
+        return self.R, w - self.b
+
+
 class AttitudeController:
     def __init__(self, robot="space_arm2", corridor_deg=5.0, rate=3.0, settle=0.3, tol_deg=0.5, max_cycles=150, cache=CACHE, threaded=True,
                  ahead=False, accept_deg=1.0, final_deg=3.0, whole=False,
-                 shapes=False, fast=False, blend=1.0, hold=False, cap_deg=3.5, hold_accept_deg=0.4, virtual=False):
+                 shapes=False, fast=False, blend=1.0, hold=False, cap_deg=3.5, hold_accept_deg=0.4, virtual=False, gyro_bias=False, hold_budget=None, hold_good_deg=0.1):
         """corridor_deg: 道筋からの外れの上限 [deg]。0 以下なら制限なし（段階 41 の 2 周先＋両腕）。
         threaded: 計画を別スレッドで計算する（False なら update の中で計算し終えるまで戻らない。試験用）
         ahead: 1 周を動かしている間に、予測した終わりの姿勢から次の 1 周を計画しておく（段階 44、F255 の対策。threaded のときだけ）。
@@ -66,14 +94,18 @@ class AttitudeController:
         blend: 姿勢の雑音をならす強さ。前の姿勢をジャイロで進め、測った姿勢との差の blend 倍だけ直す（1 なら測った姿勢をそのまま使う。docs/48 の F270）
         hold: 届いた後、回転が残っていても向きを保つ（段階 44 の Keeper、docs/45）。cap_deg: 保つ 1 周の途中のずれの上限。
         hold_accept_deg: 先に計画しておいた保つ 1 周を、測った姿勢が予測からこれ以内なら使う
-        virtual: 試験用。計画はその場で計算し、かかった時間の virtual 倍だけシミュレーションの時刻で待つ（実時間より速く回せる。1 = 実際と同じ）"""
+        gyro_bias: 姿勢のならしに、ジャイロの一定の偏りも推定するカルマンフィルタを使う（段階 49、docs/50）。blend の代わりになり、角速度からも偏りを引く
+        hold_budget: 保つ 1 周の計画に使う時間の上限の目安 [s]。過ぎたら、そこまでで一番良い周を使う（段階 49、docs/50 の F273）。None なら上限なし
+        hold_good_deg: 上限があるとき、終わりのずれがこれより小さい周が見つかれば、そこでやめる
+        virtual: 試験用。計画はその場で計算し、かかった時間の virtual 倍だけシミュレーションの時刻で待つ（実時間より速く回せる。1 = 実際と同じ、2 = 2 倍遅い PC）"""
         b = A.Body(robot)
         cone = Corridor(b, np.radians(corridor_deg), cache=cache) if corridor_deg > 0 else Planner(b, cache=cache)
         if shapes and (robot != "space_arm2" or corridor_deg <= 0):
             raise ValueError("新しい腕の動かし方（shapes）は、space_arm2 で道筋の上限があるときだけ使える")
         self.plan = shape_plan(np.radians(corridor_deg), cache) if shapes else cone
-        self.plan.fast = fast; self.blend = blend; self._est = None
-        self.keeper = Keeper(cone, rate=rate, settle=settle, cap=np.radians(cap_deg), tol=np.radians(tol_deg), cache=cache) if hold else None     # 保つ候補は段階 44 と同じ円錐
+        self.plan.fast = fast; self.blend = blend; self._est = None; self.kf = BiasFilter() if gyro_bias else None
+        self.keeper = Keeper(cone, rate=rate, settle=settle, cap=np.radians(cap_deg), tol=np.radians(tol_deg), cache=cache,
+                             budget=hold_budget / (float(virtual) or 1.0) if hold_budget else None, good=np.radians(hold_good_deg) if hold_budget else 0.0) if hold else None     # 保つ候補は段階 44 と同じ円錐
         self.hold_accept, self.virtual, self._now = np.radians(hold_accept_deg), virtual, 0.0
         self._hjob = None; self._retry = 0; self._new = False; self.hold_cycles = 0; self.hold_times = []; self.hold_miss = []; self._lat = 0.2
         self.joints, self.home = b.joints, self.plan.home
@@ -99,7 +131,7 @@ class AttitudeController:
     def update(self, t, R_now, w_body, q_now):
         """t: シミュレーションの時刻 [s]、R_now: 胴体の姿勢（世界座標の Rotation）、w_body: 胴体の角速度（胴体座標）、q_now: 関節角。
         戻り値: 関節の目標角（関節の並びは self.joints）か None（指令を変えない）"""
-        q_now = np.asarray(q_now, float); self._now = t; R_now = self._smooth(t, R_now, np.asarray(w_body, float))
+        q_now = np.asarray(q_now, float); self._now = t; R_now, w_body = self._smooth(t, R_now, np.asarray(w_body, float))
         if self.state == "home":          # 計画は home から始まるので、まず腕を home へ運ぶ
             self._start_path(t, np.linspace(q_now, self.home, 25)); self.state = "to_home"
         ended = "hold_settle" if self.state == "hold_follow" else "settle"
@@ -225,18 +257,20 @@ class AttitudeController:
 
     # ---- 中 ----
     def _smooth(self, t, R, w):
+        if self.kf is not None:
+            return self.kf.update(t, R, w)
         if self.blend >= 1.0:
-            return R
+            return R, w
         if self._est is not None and 0 <= t - self._est[0] <= 0.1:       # 間が空いたとき・時刻が戻ったときは、測った姿勢から始め直す
             t0, R0, w0 = self._est
             if t == t0:
-                return R0
+                return R0, w0
             P = R0 * Rotation.from_rotvec((w0 + w) / 2 * (t - t0)); R = P * Rotation.from_rotvec(self.blend * (P.inv() * R).as_rotvec())
         self._est = (t, R, w)
-        return R
+        return R, w
 
     def _ready(self, job):
-        return job["done"].is_set() and (not self.virtual or self._now >= job["t0"] + self.virtual * job["took"])
+        return job["done"].is_set() and (not self.virtual or self._now >= job["t0"] + job["took"])
 
     def _sampled(self):
         """今の経路を 10 ms ごとの点にする（毎回 1 点ずつ送る場合と同じ時間の付け方）"""
@@ -264,7 +298,7 @@ class AttitudeController:
         try:
             job["out"] = job["fn"]() if "fn" in job else self.plan.choose(job["e"], job["w"], self.rate, self.settle)
         finally:
-            job["took"] = time.perf_counter() - t; (self.hold_times if "fn" in job else self.plan_times).append(job["took"]); job["done"].set()
+            job["took"] = (time.perf_counter() - t) * (float(self.virtual) or 1.0); (self.hold_times if "fn" in job else self.plan_times).append(job["took"]); job["done"].set()
 
     def _start_path(self, t, path):
         """Plant.follow と同じ時間の付け方（関節の速さの最大が rate、始めと終わりは止まる）"""
