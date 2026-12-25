@@ -137,9 +137,9 @@ pixi run ros2 run ambac_sim replay recordings/arm_linked_track_arm_24cm_forward.
 
 ## 気をつけること
 
-- 通信はこの PC の中だけに限定している（`pixi.toml` の `ROS_AUTOMATIC_DISCOVERY_RANGE`）。ほかの PC とつなぐときは外す。
+- 通信はこの PC の中だけに限定している（`ambac_env.bat` と `config/udp_only.xml`。UDP の 127.0.0.1 だけで、共有メモリは使わない）。ほかの PC とつなぐときは、`ambac_env.bat` の設定を外す。
 - conda-forge の Windows 用の MuJoCo は 4.0 未満なので、MuJoCo だけ PyPI から入れている。
-- まれに、起動の瞬間にノードが ROS 2 の内部で落ちる（F269、docs/48）。`process has died` と出ても、1 秒後に自動で起動し直す（3 回まで）。動作中に `attitude_node` が落ちたときは、目標を送り直す。
+- 起動の瞬間にノードが落ちる・止まる件（F269、docs/48）は、共有メモリをやめて出なくなった（120 回中 0 回）。念のため、`process has died` と出ても、1 秒後に自動で起動し直す（3 回まで）。動作中に `attitude_node` が落ちたときは、目標を送り直す。
 - 起動時の「Cannot create a symlink to latest log directory」は無害な警告。
 - RViz2 を閉じるとき、題名に `*` が付いていると、表示設定を保存するか聞かれることがある。保存しなくてよい。答えるまで再生も終わらない。
 - 消すときは `ros2_ws\.pixi`・`build`・`install`・`log` を削除する。

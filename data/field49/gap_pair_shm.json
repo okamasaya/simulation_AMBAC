@@ -1,0 +1,64 @@
+{
+ "cond": "shm",
+ "runs": [
+  {
+   "connect": 60.0,
+   "n": 0,
+   "max": 5.009,
+   "over50": 1,
+   "over200": 1,
+   "row": 1
+  },
+  {
+   "connect": 0.05,
+   "n": 340,
+   "max": 0.017,
+   "over50": 0,
+   "over200": 0,
+   "row": 0
+  },
+  {
+   "connect": 0.02,
+   "n": 343,
+   "max": 0.022,
+   "over50": 0,
+   "over200": 0,
+   "row": 0
+  },
+  {
+   "connect": 0.01,
+   "n": 347,
+   "max": 0.017,
+   "over50": 0,
+   "over200": 0,
+   "row": 0
+  },
+  {
+   "connect": 60.01,
+   "n": 0,
+   "max": 5.009,
+   "over50": 1,
+   "over200": 1,
+   "row": 1
+  },
+  {
+   "fail": "TimeoutExpired"
+  },
+  {
+   "connect": 0.04,
+   "n": 348,
+   "max": 0.017,
+   "over50": 0,
+   "over200": 0,
+   "row": 0
+  },
+  {
+   "connect": 0.02,
+   "n": 349,
+   "max": 0.017,
+   "over50": 0,
+   "over200": 0,
+   "row": 0
+  }
+ ]
+}

@@ -1,10 +1,11 @@
 """回転が残った胴体を、ROS 2 のノードで目標へ向けて保つ（段階 47。B-1）.
 
   pixi run python tools/attitude_spin_ros.py <番号 i> [cone]     （ROS_DOMAIN_ID を分ければ並べて回せる）
-始めの回転 0.5°/s、向きは段階 44 と同じ乱数の i 番。目標はヨー 90°。届いた後 30 秒保つ。結果は data/field47/ros_<i>.json。
+始めの回転 0.5°/s、向きは段階 44 と同じ乱数の i 番。目標はヨー 90°。届いた後 30 秒保つ。結果は data/field47/ros_S<i>.json（cone なら ros_C<i>。環境変数 FIELD=field49 で書き出し先を変える）。
 合格の基準（回す前に決めた）：i = 0・1・2 とも 90 秒以内に届き、30 秒保つ間のずれの最大が 4.3° 以下（ROS なしの段階 46 と同じ線）
 """
 import json
+import os
 import subprocess
 import sys
 import time
@@ -15,7 +16,7 @@ import rclpy
 from geometry_msgs.msg import QuaternionStamped
 from std_msgs.msg import Float64, String
 
-OUT = Path(__file__).resolve().parents[2] / "data" / "field47"; KEEP = 30.0
+OUT = Path(__file__).resolve().parents[2] / "data" / os.environ.get("FIELD", "field47"); KEEP = 30.0
 
 
 def main(i, shapes):

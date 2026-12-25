@@ -19,6 +19,7 @@ Keeper は、候補の 1 周ごとに、途中の向き（流れも含めた予�
 from __future__ import annotations
 
 import hashlib
+import time
 from pathlib import Path
 
 import numpy as np
@@ -53,9 +54,16 @@ _U = np.linspace(0, 1, 2001); _S = smooth(_U)
 CAP_PENALTY = 10.0     # 途中のずれが cap を 1 rad 超えるごとに点数に足す値（終わりのずれ [rad] と比べる）
 
 
+class _Stop(Exception):
+    """微調整を途中でやめる合図"""
+
+
 class Keeper:
-    def __init__(self, plan, rate=3.0, settle=0.3, idle=0.5, n_mid=25, end_weight=0.3, n_refine=4, maxfev=120, cap=None, tol=np.radians(0.5), cache=None):
-        """plan: 候補の 1 周を持つ計画（attitude_plan.Planner か、その子の Corridor）。候補の表と経路だけを使う"""
+    def __init__(self, plan, rate=3.0, settle=0.3, idle=0.5, n_mid=25, end_weight=0.3, n_refine=4, maxfev=120, cap=None, tol=np.radians(0.5), cache=None, budget=None, good=0.0):
+        """plan: 候補の 1 周を持つ計画（attitude_plan.Planner か、その子の Corridor）。候補の表と経路だけを使う
+        budget: 1 回の計画に使う時間の目安 [s]。過ぎたら微調整をやめ、そこまでで一番良い周を使う（None なら最後まで。docs/50 の F273）
+        good: 点数がこれ [rad] より小さい周が見つかったら、残りの候補は調整しない"""
+        self.budget, self.good = budget, good
         self.p = plan; self.rate = rate; self.settle = settle; self.idle = idle; self.end_weight = end_weight
         self.n_refine = n_refine; self.maxfev = maxfev; self.cap = cap; self.tol = tol
         self.moves = plan.moves; self.travel = plan.travel; self.T_end = plan.turns.as_quat()
@@ -96,8 +104,8 @@ class Keeper:
             return peak + self.end_weight * e_end
         return e_end + CAP_PENALTY * np.maximum(peak - self.cap, 0.0)
 
-    def _refine(self, Y0, w, m0):
-        """円錐の形（腕ごとの方位角・仰角・半頂角）を連続に調整する。向き（±1）はそのまま"""
+    def _refine(self, Y0, w, m0, until=np.inf):
+        """円錐の形（腕ごとの方位角・仰角・半頂角）を連続に調整する。向き（±1）はそのまま。時刻 until を過ぎたら、そこまでで一番良い形を返す"""
         idx = [(i, j) for i, p in enumerate(m0) if p is not None for j in range(3)]
 
         def move(x):
@@ -106,18 +114,28 @@ class Keeper:
                 m[i][j] = a
             return tuple(None if p is None else tuple(float(v) for v in p) for p in m)
 
+        seen = [np.inf, None]
+
         def cost(x):
+            if seen[0] < self.good or time.perf_counter() > until:
+                raise _Stop
             if any(not 0.02 < a < 1.3 for a in x[2::3]):
                 return 10.0
-            path = self.p.path(move(x))
-            return 10.0 if path is None else self.path_score(Y0, w, path)[0]
+            path = self.p.path(move(x)); J = 10.0 if path is None else self.path_score(Y0, w, path)[0]
+            if J < seen[0]:
+                seen[:] = J, x.copy()
+            return J
         x0 = np.array([m0[i][j] for i, j in idx])
-        s = minimize(cost, x0, method="Nelder-Mead", options=dict(maxfev=self.maxfev, xatol=1e-3, fatol=np.radians(0.01),
-                     initial_simplex=x0 + np.vstack([np.zeros(len(x0)), 0.1 * np.eye(len(x0))])))
+        try:
+            s = minimize(cost, x0, method="Nelder-Mead", options=dict(maxfev=self.maxfev, xatol=1e-3, fatol=np.radians(0.01),
+                         initial_simplex=x0 + np.vstack([np.zeros(len(x0)), 0.1 * np.eye(len(x0))])))
+        except _Stop:
+            return (move(seen[1]), seen[0]) if seen[1] is not None else (m0, np.inf)
         return move(s.x), s.fun
 
     def choose(self, Y0, w):
         """次の動き。None なら idle 秒待つ。それ以外は (経路, 予測の回転, 円錐, 予測の途中のずれの最大)"""
+        until = np.inf if self.budget is None else time.perf_counter() + self.budget
         w = np.asarray(w, float); peak, e_end = self.score(Y0, w); J = self.J(peak, e_end)
         tau = np.linspace(0, self.idle, 6); wait = angle(qmul(Y0.as_quat(), expq(w, tau)))
         J_wait = self.J(wait.max(), wait[-1])
@@ -125,6 +143,8 @@ class Keeper:
             J_wait = -np.inf if wait.max() < self.tol else np.inf
         k = int(np.argmin(J)); best, bestJ = self.moves[k], J[k]
         for k in np.argsort(J)[:self.n_refine]:       # 良い候補の形を連続に調整する（衝突しないものだけ使う）
+            if bestJ < self.good or time.perf_counter() > until:
+                break
             m, Jm = self._refine(Y0, w, self.moves[k])
             if Jm < bestJ and self.p.b.allowed(self.p.path(m)):
                 best, bestJ = m, Jm

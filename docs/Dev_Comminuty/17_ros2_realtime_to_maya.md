@@ -2,6 +2,7 @@
 title: "When the Planner Can't Pause the World: a ROS 2 Attitude Controller on Plain Windows, and Its Motion as Maya Keyframes"
 tags: [ros, robotics, python, animation]
 published: false
+ai_disclosure_level: some_ai
 series: "AMBAC: Physical AI on a CPU"
 ---
 
@@ -165,6 +166,10 @@ The import was tested against a stand-in for Maya that I wrote myself, so it can
 - Next: run the plug-in in real Maya, fix what breaks, and then get back to packaging.
 
 If you run ROS 2 natively on Windows and have seen commands stall for a few hundred milliseconds, I would really like to hear about it.
+
+## How AI was used
+
+I use AI heavily and on purpose in this project: writing and running the simulations, checking results, and drafting this article. There are far more runs than I could do by hand. I choose the goals, make the decisions, look at the results, and take responsibility for what is published.
 
 ## References
 

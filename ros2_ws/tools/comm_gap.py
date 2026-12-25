@@ -1,6 +1,6 @@
 """通信だけの試験：10 ms ごとの joint_states → joint_command の往復で、指令のすき間を測る（F267 の出どころを調べる）.
 
-  pixi run python tools/comm_gap.py <出力 json> <条件 default|udp|shm> <起動の回数> <ROS_DOMAIN_ID の始め> <並べる数>
+  pixi run python tools/comm_gap.py <出力 json> <条件 shm|udp> <起動の回数> <ROS_DOMAIN_ID の始め> <並べる数>
 形は姿勢制御と同じ 3 つのプロセス（sim 役・attitude 役・見る役）。姿勢の計算はしない。毎回、起動し直して 5 秒測り、終わりは kill する（attitude_lag.py と同じ止め方）。
 基準（回す前に決めた）：1 回の起動の中で、sim 役が受ける指令のすき間 0.2 s 以上が 3 度以上続けて出たら「再現」。
 """
@@ -12,7 +12,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ENV = {"default": {}, "udp": {"FASTDDS_BUILTIN_TRANSPORTS": "UDPv4"}, "shm": {"FASTDDS_BUILTIN_TRANSPORTS": "SHM"}}
+# shm = 共有メモリと UDP（2026-12-25 までの設定）、udp = 共有メモリなし。前は FASTDDS_BUILTIN_TRANSPORTS で切り替えたつもりだったが、
+# ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST では rmw_fastrtps が共有メモリを足すので、切り替わっていなかった（docs/48 の F269）
+ENV = {"shm": {"ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST", "FASTRTPS_DEFAULT_PROFILES_FILE": ""},
+       "udp": {"ROS_AUTOMATIC_DISCOVERY_RANGE": "SYSTEM_DEFAULT", "FASTRTPS_DEFAULT_PROFILES_FILE": str(Path(__file__).resolve().parents[1] / "config" / "udp_only.xml")}}
 
 
 def role(kind, sec):

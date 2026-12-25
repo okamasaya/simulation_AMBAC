@@ -2,6 +2,7 @@
 title: "Pointing a Floating Robot Anywhere Using Only Its Arms: Loops, Look-Ahead and a 5° Corridor (MuJoCo, Python)"
 tags: [robotics, python, simulation, algorithms]
 published: false
+ai_disclosure_level: some_ai
 series: "AMBAC: Physical AI on a CPU"
 ---
 
@@ -150,6 +151,10 @@ F252 and F253 are the same mistake twice: **an optimistic look-ahead always thin
 - **Nothing has been compared with a real robot.**
 
 In these stages the simulated clock was also **paused while the planner was thinking**, sometimes for seconds. A real robot does not get that. The next article removes the pause: the same controller as a ROS 2 node, running in real time.
+
+## How AI was used
+
+I use AI heavily and on purpose in this project: writing and running the simulations, checking results, and drafting this article. There are far more runs than I could do by hand. I choose the goals, make the decisions, look at the results, and take responsibility for what is published.
 
 ## References
 
