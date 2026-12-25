@@ -18,7 +18,7 @@ AMBAC（Active Mass Balance Auto Control）は『機動戦士ガンダム』で�
 - **第 1 段階**（完了）: 形状（機体の構成）と、それが姿勢制御・安定性・移動能力に与える意味を議論する。
 - **第 2 段階**（シミュレーション場で実施、[まとめ](docs/12_stage2_summary.md)）: 組み合わせた形状について、最適な動作の校正値を定義し、要求した動きや性能を実現できるかを検証する。
 
-**技術報告書（PDF）**: [87 ページ版](report/AMBAC_technical_report.pdf) ／ [詳細版 159 ページ](report/AMBAC_technical_report_detailed.pdf) ／ [第 2 段階 前編：試験場・歩行・止める動作 68 ページ](report/main_stage2a.pdf) ／ [後編：宇宙の姿勢制御・ROS 2・Maya 45 ページ](report/main_stage2.pdf)（LaTeX ソースは `report/`）
+**技術報告書（PDF）**: [87 ページ版](report/AMBAC_technical_report.pdf) ／ [詳細版 159 ページ](report/AMBAC_technical_report_detailed.pdf) ／ [第 2 段階 前編：試験場・歩行・止める動作 68 ページ](report/main_stage2a.pdf) ／ [後編：宇宙の姿勢制御・ROS 2・Maya 47 ページ](report/main_stage2.pdf)（LaTeX ソースは `report/`）
 
 ストーリーの詳細、スコープ、前提は [00. 目的・ストーリー・スコープ](docs/00_purpose.md) を参照。
 各章で参照した資料は、各章の末尾と [参考文献一覧](docs/references.md) にまとめている。
