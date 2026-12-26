@@ -5,10 +5,10 @@
 | 技術報告書 | [AMBAC_technical_report.pdf](AMBAC_technical_report.pdf) | 87 |
 | 技術報告書（詳細版） | [AMBAC_technical_report_detailed.pdf](AMBAC_technical_report_detailed.pdf) | 159 |
 | 技術報告書 第 2 段階 前編（段階 1〜39。式・手順・設定値、失敗と未解決） | [main_stage2a.pdf](main_stage2a.pdf) | 68 |
-| 技術報告書 第 2 段階 後編（段階 40〜49。式・手順・設定値、失敗と未解決、今後の検証） | [main_stage2.pdf](main_stage2.pdf) | 48 |
+| 技術報告書 第 2 段階 後編（段階 40〜52。式・手順・設定値、失敗と未解決、今後の検証） | [main_stage2.pdf](main_stage2.pdf) | 52 |
 | 学術論文（レター、格式版） | [letter/letter_formal.pdf](letter/letter_formal.pdf) | 約 6 |
 | レター：腕だけで宇宙の機体の向きを変え、保つ（段階 40〜48） | [letter/letter_attitude.pdf](letter/letter_attitude.pdf) | 4 |
-| 学術論文（full paper、詳細版、第 12.3 版） | [fullpaper/AMBAC_fullpaper.pdf](fullpaper/AMBAC_fullpaper.pdf) | 63 |
+| 学術論文（full paper、詳細版、第 12.4 版） | [fullpaper/AMBAC_fullpaper.pdf](fullpaper/AMBAC_fullpaper.pdf) | 64 |
 
 詳細版には、技術報告書の内容に加えて次のものを収めた。
 

@@ -14,13 +14,16 @@
 途中の向きを調べる点 & 25 点 & \texttt{n\_mid} \\
 腕の隙間 & 2~cm & \texttt{attitude.CLEAR} \\
 1 周の分割 & 72（入口と出口を含め 97 点） & \texttt{attitude.N\_PATH} \\
-形の調整を始める残り & 6° & \texttt{Planner.choose(near)} \\
+形の調整を始める残り & 6° & \texttt{Planner.choose(near)}（段階 51 からのノードは 0 で、使わない） \\
 調整した形を使う残り & 0.35°未満 & \texttt{Planner.choose(good)} \\
 周の上限 & 150 & \texttt{max\_cycles} \\
 先の計画を使う差 & 1° & \texttt{accept\_deg} \\
-最後の 1 周とみなす残り & 3°未満 & \texttt{final\_deg} \\
+最後の 1 周とみなす残り & 3°未満 & \texttt{final\_deg}（\texttt{close\_deg} を使うときは効かない） \\
+保つ計画に任せる残り & 5°未満 & \texttt{close\_deg}（0 で段階 50 の方式） \\
+詳しい予測で確かめる候補 & 5 個 & \texttt{Planner.n\_check} \\
 保つ 1 周の途中の上限 & 3.5° & \texttt{cap\_deg} \\
 保つ計画を使う差 & 0.4° & \texttt{hold\_accept\_deg} \\
+保つ計画の時間の上限 & 0.4~s & \texttt{hold\_budget} \\
 向きをならす強さ & 0.1 & \texttt{blend}（1 でならさない） \\
 経路を送り直すまで & 2~s & \texttt{RESEND} \\
 回転が残っていないとみなす速さ & 0.02°/s 以下 & \texttt{SPIN} \\
@@ -28,4 +31,4 @@ sim\_node の速さの制限 & 4~rad/s & \texttt{attitude.launch.py}（既定の
 \end{longtable}
 \normalsize
 
-ノードの既定は、先の計画（\texttt{plan\_ahead}）、最適化した形（\texttt{shapes}）、速い調整（\texttt{fast}）、保つ動き（\texttt{hold}）をすべて使う。最適化した形は、\texttt{space\_arm2} で道筋の上限があるときだけ使える。
+ノードの既定は、先の計画（\texttt{plan\_ahead}）、最適化した形（\texttt{shapes}）、速い調整（\texttt{fast}）、保つ動き（\texttt{hold}）、偏りの推定（\texttt{gyro\_bias}）、流れの変化と関節の遅れを入れた予測（\texttt{hold\_exact}）、道筋からの外れに流れを入れる見積もり（\texttt{reach\_exact}）をすべて使う。偏りを推定するときは、\texttt{blend} は使わない。最適化した形は、\texttt{space\_arm2} で道筋の上限があるときだけ使える。

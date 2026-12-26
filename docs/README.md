@@ -170,7 +170,7 @@ AMBAC の物理と、校正・誤差評価・推定の方法。ほかの棚は�
 
 | 場所 | 内容 |
 |---|---|
-| [`report/`](../report/) | 技術報告書（第 1 段階、第 2 段階の段階 40〜48）、レター論文、全体の論文（`report/fullpaper/`、版ごとの tex） |
+| [`report/`](../report/) | 技術報告書（第 1 段階、第 2 段階の段階 1〜52）、レター論文、全体の論文（`report/fullpaper/`、版ごとの tex） |
 | [`articles/`](../articles/) | Zenn の記事（日本語）。ファイル名の番号 `ambac-01-…` が投稿の順番 |
 | [`books/`](../books/) | Zenn の本 |
 | [`Dev_Comminuty/`](Dev_Comminuty/) | dev.to の記事（英語）。番号は Zenn と同じ。順番の表は [README](Dev_Comminuty/README.md) |
