@@ -42,9 +42,10 @@ class AttitudeNode(Node):
         bias = self.declare_parameter("gyro_bias", True).value       # ならしに、ジャイロの一定の偏りも推定するフィルタを使う（blend の代わり。docs/50）
         hold = self.declare_parameter("hold", True).value             # 届いた後、回転が残っていても向きを保つ（段階 44、docs/45）
         budget = self.declare_parameter("hold_budget", 0.4).value    # 保つ 1 周の計画に使う時間の上限の目安 [s]。0 で上限なし（docs/50 の F273）
+        exact = self.declare_parameter("hold_exact", True).value     # 保つ 1 周の予測に、流れの速さの変化とサーボの遅れを入れる（docs/51 の F275）
         self.stream = self.declare_parameter("stream", False).value   # 前の方式（比べる用）。指令が途切れると経路が崩れる（F267）
         self.get_logger().info("候補の表を読み込む（初回は作るので数分かかる）")
-        self.ctrl = AttitudeController(robot, corridor_deg=corridor, tol_deg=tol, ahead=ahead, whole=not self.stream, shapes=shapes and robot == "space_arm2" and corridor > 0, fast=fast, blend=blend, hold=hold, gyro_bias=bias, hold_budget=budget or None)
+        self.ctrl = AttitudeController(robot, corridor_deg=corridor, tol_deg=tol, ahead=ahead, whole=not self.stream, shapes=shapes and robot == "space_arm2" and corridor > 0, fast=fast, blend=blend, hold=hold, gyro_bias=bias, hold_budget=budget or None, hold_exact=exact)
         self.odom = None; self.q = None; self.last_state = None; self.box = None
         self.pub_cmd = self.create_publisher(JointState, "joint_command", 10)
         self.pub_traj = self.create_publisher(JointTrajectory, "joint_trajectory", 10); self.sent = {}     # 送った経路の header.stamp → 番号

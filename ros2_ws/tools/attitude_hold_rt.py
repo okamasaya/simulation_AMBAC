@@ -3,7 +3,7 @@
 シミュレーターは sim_node の核。100 Hz で測り、1 周の経路をまとめて渡す（ノードと同じ）。計画はその場で計算し、
 かかった時間だけシミュレーションの時刻で待たせる（virtual）。計算の間に胴体が流れることは実時間と同じで、実時間より速く回せる。
 
-  .venv の python で: python ros2_ws/tools/attitude_hold_rt.py [train|main|free|fast|robust|blend|bias|slowtrain|slow|summary main]
+  .venv の python で: python ros2_ws/tools/attitude_hold_rt.py [train|main|free|fast|robust|blend|bias|slowtrain|slow|worktrain 12 fix|work 12 fix|summary main]
 構成：C 円錐だけ / S 新しい動かし方も（KC）。始めの回転 0 か 0.5°/s（向きは段階 44 と同じ乱数）。届いた後 60 秒保つ。
 目標は種 40 の始めの 12 通り（段階 44 と同じ）。ずれは 0.01 秒ごとに、届いてから 60 秒の間（周の途中も含む）。
 
@@ -47,6 +47,25 @@ slow（F273 の対策：保つ計画に時間の上限 hold_budget を付ける�
   21. 上限ありは ×2 で、基準 12〜15 を満たし、1° 以内の時間がどの目標でも 40 % 以上
   22. 上限なしの ×1・×2 と ×3 は、比べるために回す（合否は付けない）
   上限の秒数は練習用で決める（slowtrain。0.6・0.4・0.25 秒のうち、×1 と ×2 の「1 番悪い目標の 1° 以内」の小さい方が最大のもの）
+work（F274：保つ計画の上限が、形の調整の途中では効いていなかった。直す前 old と直した後 fix を比べる。結果は data/field50/）：条件は bias
+  時間は計算の量から決める（WorkClock）。遅さは「空いている PC の何倍か」で、×3・×6・×12。目標は、これまで一度も使っていない種 42 の 12 通り
+  基準（練習用の種 41 で直した後、種 42 を回す前に決めた）：
+  23. fix は ×3・×6・×12 のどれでも、12/12 が届いて 60 秒保ち、本当の残りは 1.0° 以下、ずれの最大は 4.3° 以下（雑音のない条件と同じ線）
+  24. fix の 1° 以内の時間は、どの遅さでも中央値 60 % 以上。どの目標でも ×3・×6 は 50 % 以上、×12 は 40 % 以上
+  25. fix の保つ計画 1 回は、どの遅さでも最大 0.6 秒以下（上限 0.4 秒 ＋ 最後の確かめ）
+  26. old は比べるために回す（合否は付けない）。予想：×3・×6 は fix とほぼ同じ、×12 は 24 の線を切る目標が出る
+  結果：23・24 は不合格。×12 で 3 本が届かず、×3 でも 1° 以内が 37 %・42 % の目標があった。原因は遅さではなく、1 周の予測の外れ（F275）。種 42 は原因調べに使ったので、以後は練習扱いにする
+work2（F275：保つ 1 周の予測に、流れの速さの変化とサーボの遅れを入れる。hold_exact。exact と呼ぶ）：条件は work と同じ。目標は新しい種 43 の 12 通り
+  基準（種 43 を回す前に決めた）：
+  27. exact は ×3・×6 で 12/12 が届いて 60 秒保つ。本当の残りは 1.0° 以下
+  28. exact は ×3・×6・×12 とも、届いた目標のずれの最大が 4.3° 以下、1° 以内の時間は中央値 70 % 以上、どの目標でも 50 % 以上
+  29. exact の保つ計画 1 回は最大 0.6 秒以下、1 周の予測の外れは、どの目標でも中央値 0.2° 以下
+  30. ×12 で届く本数には線を引かない（届くまでの計画は今回直していないので、×12 では届かない目標が出ると予想する）
+  old・fix は比べるために回す
+work3（exact は制御の側のモデルの質量とサーボを信じるので、モデルが違うときに悪くならないか）：×3、種 43 の 12 通り。条件は mass（胴体の質量 −20 %）と all（質量・雑音・遅れ 50 ms）
+  基準（回す前に決めた。満たせば hold_exact をノードの既定にする）：
+  31. exact は mass・all とも、基準 12〜14 を満たす（12/12、ずれの最大 5.0° 以下、1° 以内の中央値 60 % 以上、本当の残り 1.0° 以下）
+  32. exact の 1° 以内の時間は、中央値も一番悪い目標も、fix より 3 ポイントを超えて悪くならない
 調整は練習用の種 41 の 6 通りだけで行う。結果は data/field46/。
 """
 import json
@@ -62,18 +81,47 @@ from scipy.spatial.transform import Rotation
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "ros2_ws" / "src" / "ambac_sim")]
+from ambac_sim import attitude_ctrl  # noqa: E402
 from ambac_sim.attitude_ctrl import AttitudeController  # noqa: E402
+from ambac.field import attitude_hold  # noqa: E402
 from ambac_sim.core import Simulator  # noqa: E402
 from ambac.field.assembly import load  # noqa: E402
 
 OUT = ROOT / "data" / "field46"; PERIOD = 0.01; KEEP = 60.0; LIMIT = 300.0; N_PROC = 6; BUDGET = 0.4
 
 
+class WorkClock:
+    """計算の量から時間を決める時計（段階 50）。実際の時間で測ると、PC の空き具合で「×3」の中身が変わったため（docs/51）.
+
+    空いている PC で測った時間を slow 倍する：保つ計画は 5 ms ＋ 表の候補 1 つ 5.2 µs ＋ 経路の点 1 つ 8.1 µs、
+    届くまでの計画は 100 ms ＋ 点 1 つ 2.6 µs ＋ 衝突の確かめ 1 回 40 ms（形が自由な候補の部品は確かめが重い）"""
+    def __init__(self, c, slow, old_table):
+        self.now = 0.0; k, b, h = c.keeper, c.plan.b, c.keeper.p.b
+        def wrap(o, name, cost):
+            f = getattr(o, name)
+            def g(*a, **kw):
+                self.now += slow * cost(*a, **kw); return f(*a, **kw)
+            setattr(o, name, g)
+        wrap(k, "choose", lambda *a, **kw: 5e-3); wrap(c.plan, "choose", lambda *a, **kw: 0.1)
+        if old_table:          # 段階 49 のまま：表を全部採点し、形の調整の途中では止まらない（F274）
+            f0 = k._refine; k._refine = lambda Y0, w, m0, until=np.inf: f0(Y0, w, m0)
+            wrap(k, "top", lambda *a: 5.2e-6 * len(k.moves))
+        else:
+            wrap(k, "_peak", lambda q, w, r, m: 5.2e-6 * len(r))
+        wrap(h, "turn_quats", lambda p: 8.1e-6 * len(p)); wrap(h, "allowed", lambda p: 5.7e-6 * len(p)); wrap(h, "drift_quats", lambda p, dt, w: 10.7e-6 * len(p))
+        assert b is not h; wrap(b, "turn_quats", lambda p: 2.6e-6 * len(p)); wrap(b, "allowed", lambda p: 0.04)
+
+    def perf_counter(self):
+        return self.now
+
+
 def run(job, _memo={}):
-    cfg = job["cfg"]; key = (cfg, json.dumps(job.get("kw", {})))
+    cfg = job["cfg"]; key = (cfg, json.dumps(job.get("kw", {})), json.dumps(job.get("work")))
     if key not in _memo:
         _memo[key] = AttitudeController("space_arm2", corridor_deg=5.0, ahead=True, whole=True, hold=True, shapes=cfg[0] == "S", fast=cfg.endswith("g"), **dict(dict(virtual=1.0), **job.get("kw", {})))
-    c = _memo[key]; c.state = "idle"; c._busy = c._job = c._fin = c._out = None; c._new = False; c._est = None; c.kf is not None and c.kf.reset(); c._lat = 0.2; c.hold_cycles = c.used_ahead = c.resent = 0
+        if job.get("work"):
+            _memo[key].clock = WorkClock(_memo[key], **job["work"])
+    c = _memo[key]; attitude_ctrl.time = attitude_hold.time = getattr(c, "clock", time); c.state = "idle"; c.message = ""; c._busy = c._job = c._fin = c._out = None; c._new = False; c._est = None; c.kf is not None and c.kf.reset(); c._lat = 0.2; c.hold_cycles = c.used_ahead = c.resent = 0
     for x in (c.plan_times, c.hold_times, c.hold_miss, c.pred_err):
         x.clear()
     case = job.get("case", ""); spec = load("robots", "space_arm2"); rng = np.random.default_rng(1000 + job["i"]); late = []; off = np.zeros(3)
@@ -119,7 +167,7 @@ def run(job, _memo={}):
 def summary(name):
     rows = {}
     for r in json.loads((OUT / f"{name}.json").read_text(encoding="utf-8")):
-        rows.setdefault((r["cfg"] + r.get("case", ""), r["w0"], json.dumps(r.get("kw", {}))), []).append(r)
+        rows.setdefault((r["cfg"] + r.get("case", ""), r["w0"], json.dumps(r.get("kw", {})) + (json.dumps(r["work"]) if r.get("work") else "")), []).append(r)
     for (c, w0, kw), rs in rows.items():
         ok = [r for r in rs if r["result"] == "OK" and r["held"] >= KEEP - 0.1]; g = lambda k: np.array([r[k] for r in ok])
         print(f"{c} {w0}°/s {kw}: {len(ok)}/{len(rs)}" + (f" | 届く 中央 {np.median(g('t_ok')):.1f} 最大 {g('t_ok').max():.1f} s 残り最大 {g('error').max():.2f}° | ずれ 最大 {g('dev_max').max():.2f}°"
@@ -154,6 +202,10 @@ if __name__ == "__main__":
         OUT = ROOT / "data" / "field49"; kf = lambda v, b: dict(gyro_bias=True, virtual=v, hold_budget=b)      # noqa: E731
         kws = [kf(v, b) for b in (None, 0.6, 0.4, 0.25) for v in (1.0, 2.0)] if cmd == "slowtrain" else [kf(v, b) for b in (None, BUDGET) for v in (1.0, 2.0, 3.0)]
         jobs = [dict(cfg="Sg", seed=seed, i=i, w0=0.5, case="bias", kw=k) for k in kws for i in range(n)]
+    if cmd in ("worktrain", "work", "work2", "work3"):          # 例: worktrain 12 new / work 12 old。old 段階 49 のまま、fix 上限を直した後、exact 予測も直した後
+        OUT = ROOT / "data" / "field50"; OUT.mkdir(exist_ok=True); slow, how = float(sys.argv[2]), sys.argv[3]
+        kw = dict(dict(gyro_bias=True, hold_budget=BUDGET), **(dict(hold_exact=True) if how == "exact" else {})); sets = dict(worktrain=[(41, 6)], work=[(42, 12)], work2=[(43, 12)], work3=[(43, 12)])[cmd]
+        jobs = [dict(cfg="Sg", seed=s, i=i, w0=0.5, case=case, kw=kw, work=dict(slow=slow, old_table=how == "old")) for case in (("mass", "all") if cmd == "work3" else ("bias",)) for s, m in sets for i in range(m)]; cmd += f"_{slow:g}_{sys.argv[3]}"
     if cmd == "fast":
         OUT = ROOT / "data" / "field47"; OUT.mkdir(exist_ok=True)
         jobs = [dict(cfg=c, seed=seed, i=i, w0=w) for w in (0.0, 0.5) for c in ("Cg", "Sg") for i in range(n)]
