@@ -96,6 +96,7 @@ All articles also carry `series: "AMBAC: Physical AI on a CPU"`, so dev.to shows
 - 2026-12-06 (later): back to one dev.to series (Zenn + Qiita content in English); the note now says the toolkit is planned for release, still being verified, unnamed, and asks for comments.
 - 2026-12-25: refresh before posting. 01, 02 (both languages) and Qiita 01 brought up to step 49 and F273. Titles of 02, 06, 10, 14, 15 cut to 128 characters and tags of 01–04 to four (dev.to limits). Dead `https://zenn.dev/` links replaced; `docs/article_urls.json` and `tools/article_export.py` added. 06, 07, 13, 14, 15 now speak in the author's own voice. `ai_disclosure_level: some_ai` on every dev.to article, and a short AI statement in both 01 entry articles.
 - 2026-12-25: the main movie of 06, 08, 11, 15 (both languages) and Qiita 02, 03 moved up to the introduction, with captions for readers who are new to the series.
+- 2026-12-26: 17 (both languages) gained a section on the simulated slow PC (steps 50–52, F273–F277) and the gyro-bias result; 01, 02 and Qiita 01, 03 brought up to step 52 and F277.
 
 ## Translation notes
 

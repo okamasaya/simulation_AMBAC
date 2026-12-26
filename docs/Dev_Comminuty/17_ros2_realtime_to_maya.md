@@ -6,9 +6,9 @@ ai_disclosure_level: some_ai
 series: "AMBAC: Physical AI on a CPU"
 ---
 
-> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F273, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
+> **About this series.** I am turning the simulations in this series into a physics toolkit that I plan to release. It is still being verified, so it has no public name yet. These articles are the proof-of-concept log behind it: studies on an ordinary CPU, with no real robot and no GPU. What they taught me (where stopping sets the limits, the log of what failed, F1–F277, and the rules in the toolkit's draft spec) is what the toolkit is built on. Articles introducing the toolkit itself will continue in this same series. **Comments and opinions are very welcome**, especially on the design and on how I verify things.
 
-> In the [previous article](DEVTO_URL_16) a floating robot learned to point its body anywhere by moving only its arms. There was a catch: the simulated world stood still while the planner was thinking. This article takes that away. It covers stages 43 and 46–48 and failures F255–F256 and F267–F272. Code and records are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
+> In the [previous article](DEVTO_URL_16) a floating robot learned to point its body anywhere by moving only its arms. There was a catch: the simulated world stood still while the planner was thinking. This article takes that away. It covers stages 43 and 46–52 and failures F255–F256 and F267–F277. Code and records are on [GitHub](https://github.com/okamasaya/simulation_AMBAC).
 
 ## Short version
 
@@ -16,6 +16,7 @@ series: "AMBAC: Physical AI on a CPU"
 - Planning one arm loop went from "pauses the world" to **0.71 s at most**, while the robot keeps moving.
 - With orientation noise, a 50 ms delay and a wrong body mass all at once, the controller still reached and held **12 out of 12** targets.
 - One run out of six needed 22 loops instead of 5. I changed the design so that **late commands no longer matter**, and later traced the gaps to shared memory inside the ROS 2 middleware.
+- With planning made 12 times slower (**simulated**, not a real slow PC), it still reached and held 12 out of 12. I went looking for a speed problem and mostly found gaps in my prediction.
 - The motion can be recorded to a single file and turned into **Maya keyframes**. That part has not run inside a real copy of Maya yet.
 
 ## The setup
@@ -136,6 +137,28 @@ The fix is a simple complementary filter. Carry the previous orientation forward
 | **Noise, smoothed** | **73 %** | **1** |
 | Noise + delay + wrong mass, smoothed | 76 % | 1 |
 
+Real gyros also have a constant bias. With 0.3°/s added, this filter dropped to 40 % within 1°. A small Kalman filter that estimates the bias as well brought it back to 75 %.
+
+## Pretending to own a slow PC, and finding a different bug
+
+If Maya and ROS 2 share one computer, planning will get slower. To test that, I replaced the stopwatch with a clock that charges for the amount of computation, and slowed it down to 12 times slower than my idle PC. The conditions were 0.5°/s of leftover rotation, plus noise and a gyro bias.
+
+Some targets could no longer be held, and some were never reached. I blamed the slow planning, and there was indeed a bug: the time limit I had added did not work in the middle of an adjustment (F274). Fixing it did not help the worst target, though, and that target was about as bad at 3 times slower as at 12.
+
+So I fed the simulator's true values into the prediction, one at a time, until the error disappeared. The larger problem was not the speed. It was **things missing from the prediction**, all related to the body drifting with its leftover rotation:
+
+| What was missing | Fix | Before → after (12 targets) |
+|---|---|---|
+| The drift speed changes with the arm pose, and the joints lag slightly behind their commands (F275) | put both into the prediction | time within 1°, worst target, 12× slower (including the F274 fix): 38 → **67 %** |
+| The body keeps drifting while it waits for a plan (F276) | fix the start time first and plan for the orientation at that time; hand the last 5° to the planner that holds the pose | targets reached, 12× slower: 11 → **12**; median time: 63.3 → **42.7 s** |
+| The estimate of how far a loop strays from the straight path ignored the drift (F277) | include it, and favour loops that come back once the 5° limit is passed | largest deviation on a fast PC: 8.2 → **5.4°** |
+
+*(Fixed one after another, each compared on targets that had not been used before.)*
+
+F277 had been there **on the fast PC too**. I had included the drift when computing the angle left to the target, and forgotten it when computing the deviation from the path. Not everything improved: without leftover rotation, the largest deviation rose a little, from 5.2° to 5.8°, because the gyro bias is not yet well estimated during the first loops.
+
+**When you fix a prediction, check every place that uses it.** The pretend slow PC made an old oversight big enough to see.
+
 ## From ROS 2 to Maya
 
 The point of all this physics is motion that people can use, and animators work in tools like Maya. So the last step connects the two with one file:
@@ -172,11 +195,17 @@ The import was tested against a stand-in for Maya that I wrote myself, so it can
 | F270 | noise made the planner discard good plans | smooth before you compare |
 | F271 | thinning by time difference dropped good samples | thin on a fixed time grid, or not at all |
 | F272 | straight lines between 24 fps keys miss fast arm turns by 3 mm | import at 60 fps when it matters (1.1 mm) |
+| F273 | slow planning made the robot lose its pose | limit the planner by time, not by a number of steps |
+| F274 | that time limit did not work in the middle of an adjustment | measure whether a limit really stops the work |
+| F275 | on some targets, each holding loop ended about 0.7° away from its prediction | feed in true values one at a time until the error disappears |
+| F276 | with planning 12× slower, one target was never reached | if you have to wait, plan for the state after the wait |
+| F277 | a path limited to 5° strayed by 8° | when you fix a prediction, check every place that uses it |
 
 ## Limits, and what is next
 
 - Everything is simulated. "Robust to noise" means robust to *my* noise. A constant gyro bias came later and works with a small Kalman filter. Drifting bias, joint friction and flexible joints are not included.
 - I tried only one leftover rotation speed, 0.5°/s. In the RViz2 window I have now checked yaw, roll and pitch by 90°, all without leftover rotation.
+- The slow PC was simulated. I have not tried a computer that is really slow, or Maya running at the same time.
 - The bridge to Maya plays back a recording. It is not a live link, and on tracked robots the wheels and track links do not turn.
 - Next: run the plug-in in real Maya, fix what breaks, and then get back to packaging.
 
@@ -191,4 +220,4 @@ I use AI heavily and on purpose in this project: writing and running the simulat
 - S. Macenski, T. Foote, B. Gerkey, C. Lalancette, W. Woodall, "Robot Operating System 2: Design, architecture, and uses in the wild," *Science Robotics*, 7(66), eabm6074, 2022.
 - E. Todorov, T. Erez, Y. Tassa, "MuJoCo: A physics engine for model-based control," *IROS*, 2012.
 - RoboStack (ROS packages for conda and Pixi): https://robostack.github.io/
-- Code and full records (Japanese): https://github.com/okamasaya/simulation_AMBAC (`ros2_ws/`, `docs/44_attitude_ros_node.md`, `docs/47_attitude_node_hold.md`, `docs/48_attitude_node_realtime.md`, `docs/49_ros2_to_maya.md`)
+- Code and full records (Japanese): https://github.com/okamasaya/simulation_AMBAC (`ros2_ws/`, `docs/44_attitude_ros_node.md`, `docs/47_attitude_node_hold.md`, `docs/48_attitude_node_realtime.md`, `docs/49_ros2_to_maya.md`, `docs/50`–`docs/53`)
