@@ -16,7 +16,7 @@ jobs:
         run: |
           o="-lualatex -interaction=nonstopmode -file-line-error"
           (cd report/fullpaper && latexmk $o -jobname=AMBAC_fullpaper AMBAC_fullpaper_v12.tex > /dev/null 2>&1; echo "full $?") &
-          (cd report/letter && latexmk $o letter_attitude.tex > /dev/null 2>&1; echo "letter $?") &
+          (cd report && latexmk $o main_stage2.tex > /dev/null 2>&1; echo "tn $?") &
           wait
       - uses: actions/upload-artifact@v4
         if: always()
@@ -26,5 +26,5 @@ jobs:
           path: |
             report/fullpaper/AMBAC_fullpaper.pdf
             report/fullpaper/AMBAC_fullpaper.log
-            report/letter/letter_attitude.pdf
-            report/letter/letter_attitude.log
+            report/main_stage2.pdf
+            report/main_stage2.log
