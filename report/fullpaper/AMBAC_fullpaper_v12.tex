@@ -2202,7 +2202,7 @@ H_b(\bm q)\,\bm\omega+H_j(\bm q)\,\dot{\bm q}=0\quad\Rightarrow\quad \bm\omega=-
 \subsection{遅い PC でも届いて保つ（段階 50〜52）}\label{sec:slowpc}
 3 倍で余裕がなかった原因を調べた。計画の時間は PC の空き具合で変わるので、計算の量から時間を決める時計に替えた。以下の「12 倍」は、空いている PC の 12 倍遅いという意味で、上の「3 倍」はこの時計の 6〜7 倍に当たる。見つかった問題は 4 つで、遅さそのものが原因だったのは (i) と (iii) だけだった。
 \begin{enumerate}\setlength{\itemsep}{0pt}
-\renewcommand{\labelenumi}{(\roman{enumi})}
+\renewcommand{\labelenumi}{(\roman{enumi})}\setlength{\itemindent}{1em}
 \item \textbf{時間の上限が途中で効いていなかった}（F274）。形の調整に止める時刻を渡し忘れていた。直すと、12 倍でも保つ計画 1 回は 1.56 s から 0.48 s になった。ただし、これだけでは先に決めた線に不合格だった。
 \item \textbf{1 周の予測に抜けがあった}（F275）。外力がないとき一定なのは角運動量で、流れの速さは腕の形と胴体の向きで変わる。関節も指令より少し遅れる。両方を入れると、予測の外れの中央値は 0.15〜0.18°から 0.03°になった。
 \item \textbf{待つ間に流れていた}（F276）。計画が遅れて止まっている間に 1〜4°流れるのに、待つ前の向きで動き出していた。残り 5°からは保つ計画に任せ、それより遠い間も、動き出す時刻を先に決めてその時の向きで計画する。
@@ -2210,16 +2210,16 @@ H_b(\bm q)\,\bm\omega+H_j(\bm q)\,\dot{\bm q}=0\quad\Rightarrow\quad \bm\omega=-
 \end{enumerate}
 
 \begin{table}[t]\centering\footnotesize
-\caption{遅い PC のまねでの、直す前と後（各 12 目標、雑音とジャイロの偏りあり、始めの回転 0.5°/s）。問題ごとに、初めて使う目標で比べた。300+ は 300 s で届かなかったもの}\label{tab:slowpc}
+\caption{遅い PC のまねでの、直す前と後（各 12 目標、雑音とジャイロの偏りあり、始めの回転 0.5°/s）。番号は本文の問題で、問題ごとに初めて使う目標で比べた。1°以内の時間は一番悪い目標の値、届く時間は中央 / 最大（300+ は 300 s で届かず）}\label{tab:slowpc}
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.38\linewidth}ccc@{}}\toprule
+\begin{tabular}{@{}lccc@{}}\toprule
 比べた量 & 遅さ & 前 & 後 \\\midrule
-1°以内の時間、一番悪い目標（F274・F275） & 3 倍 & 53\% & \textbf{66\%} \\
+(i)(ii) 1°以内の時間 & 3 倍 & 53\% & \textbf{66\%} \\
  & 12 倍 & 38\% & \textbf{67\%} \\
-届いた数（F276） & 12 倍 & 11/12 & \textbf{12/12} \\
-届くまで、中央 / 最大 [s]（F276） & 1 倍 & 39.8 / 64.9 & 38.4 / 65.0 \\
+(iii) 届いた数 & 12 倍 & 11/12 & \textbf{12/12} \\
+(iii) 届く時間 [s] & 1 倍 & 39.8 / 64.9 & 38.4 / 65.0 \\
  & 12 倍 & 63.3 / 300+ & \textbf{42.7 / 70.3} \\
-道筋からの外れの最大（F277） & 1 倍 & 8.24° & \textbf{5.35°} \\
+(iv) 外れの最大 & 1 倍 & 8.24° & \textbf{5.35°} \\
  & 12 倍 & 6.53° & \textbf{5.36°} \\\bottomrule
 \end{tabular}
 \end{table}
