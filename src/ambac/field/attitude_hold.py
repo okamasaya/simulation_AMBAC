@@ -167,8 +167,15 @@ class Keeper:
             return (move(seen[1]), seen[0]) if seen[1] is not None else (m0, np.inf)
         return move(s.x), s.fun
 
-    def choose(self, Y0, w):
-        """次の動き。None なら idle 秒待つ。それ以外は (経路, 予測の回転, 円錐, 予測の途中のずれの最大)"""
+    def choose(self, Y0, w, cap=None):
+        """次の動き。None なら idle 秒待つ。それ以外は (経路, 予測の回転, 円錐, 予測の途中のずれの最大)
+        cap: この 1 回だけ使う途中のずれの上限 [rad]（届く直前。段階 51）"""
+        if cap is not None:
+            old, self.cap = self.cap, cap
+            try:
+                return self.choose(Y0, w)
+            finally:
+                self.cap = old
         until = np.inf if self.budget is None else time.perf_counter() + self.budget
         w = np.asarray(w, float); order, J = self.top(Y0, w, max(self.n_refine, 1))
         tau = np.linspace(0, self.idle, 6); wait = angle(qmul(Y0.as_quat(), expq(w, tau)))

@@ -16,6 +16,8 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from .attitude import smooth
+from .attitude_hold import expq, qmul
 from .attitude_plan import Planner
 
 PENALTY = 1e4         # 上限を 1 rad 超えるごとに点数に足す値 [s]。200 では軽すぎて、超える周を選んだ（練習用の目標で調整）
@@ -50,6 +52,7 @@ class Corridor(Planner):
             self.mid = np.stack(mids)
             if f:
                 np.save(f, self.mid)
+        self._frac_file = f and f.with_name("frac_" + f.name)
         self.R0 = self.Rt = self.n = None
 
     def begin(self, R0, Rt):
@@ -60,14 +63,46 @@ class Corridor(Planner):
         """機体座標の誤差 e（= R⁻¹ Rt の回転ベクトル）から、R0 から見た今の姿勢"""
         return self.R0.inv() * self.Rt * Rotation.from_rotvec(e).inv()
 
-    def offsets(self, e):
-        """候補ごとの、1 周の途中の外れの最大 [rad]"""
-        return off_path(self.mid @ left(self.now(e).as_quat()).T, self.n).max(1)
+    def fractions(self):
+        """候補ごとの、mid の各点に来る時刻（1 周の時間に対する割合）。初めの 1 回だけ計算し、mid と並べて保存する"""
+        if getattr(self, "_frac", None) is None:
+            f = self._frac_file
+            if f and f.exists():
+                self._frac = np.load(f)
+            else:
+                U = np.linspace(0, 1, 2001); S = smooth(U); out = []
+                for m in self.moves:
+                    s = np.r_[0, np.cumsum(np.abs(np.diff(self.path(m), axis=0)).max(1))]
+                    out.append(np.interp(s[np.linspace(0, len(s) - 1, self.mid.shape[1]).round().astype(int)] / s[-1], S, U))
+                self._frac = np.stack(out)
+                if f:
+                    np.save(f, self._frac)
+        return self._frac
 
-    def penalty(self, e):
+    def offsets(self, e, w=None, rate=3.0):
+        """候補ごとの、1 周の途中の外れの最大 [rad]。exact を使うときは、残っている回転 w で流れる分も入れる（段階 52、docs/53）"""
+        X = self.mid
+        if self.exact is not None and w is not None and np.any(w):
+            X = qmul(X, expq(w, self.fractions() * (self.travel / rate)[:, None]))
+        return off_path(X @ left(self.now(e).as_quat()).T, self.n).max(1)
+
+    def pick(self, order, score, pen, step, e, w):
+        """上位 n_check 個の経路を exact で確かめ、道筋からの外れの罰を付け直して選ぶ（段階 52）。
+        今すでに上限の外にいるときは、終わりの外れにも罰を付ける。途中の最大だけでは今の外れが必ず入り、戻る周も戻らない周も同じ点数になるため"""
+        if self.exact is None or self.R0 is None:
+            return order[0], step[order[0]]
+        q0 = self.now(e).as_quat(); best = (np.inf, None, None)
+        for k in order[:self.n_check]:
+            X = self.exact(self.path(self.moves[k]), w); off = off_path(qmul(q0, X), self.n)
+            s = score[k] - pen[k] + PENALTY * (max(off.max() - self.corridor, 0.0) + max(off[-1] - self.corridor, 0.0))
+            if s < best[0]:
+                best = s, k, X[-1]
+        return best[1], Rotation.from_quat(best[2])
+
+    def penalty(self, e, w=None, rate=3.0):
         if self.R0 is None:
             return 0.0
-        return PENALTY * np.maximum(self.offsets(e) - self.corridor, 0.0)
+        return PENALTY * np.maximum(self.offsets(e, w, rate) - self.corridor, 0.0)
 
     def path_ok(self, e, path):
         """微調整した経路の外れが上限（今すでに外れているなら、今の外れ）以下か"""

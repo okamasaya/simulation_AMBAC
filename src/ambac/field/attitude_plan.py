@@ -65,7 +65,14 @@ class Planner:
         """模型で回した向き R に、候補 k のサーボの遅れの補正を掛ける（lag が None なら R のまま）"""
         return R if self.lag is None else R * self.lag[k]
 
-    def penalty(self, e):
+    exact = None    # 段階 52: 経路と角速度から、流れの変化とサーボの遅れも入れた姿勢の列を返す関数（Keeper._exact）。None なら使わない
+    n_check = 5     # exact で確かめる候補の数（20 でも結果は同じだった。docs/53）
+
+    def pick(self, order, score, pen, step, e, w):
+        """点数の良い順の候補 order から 1 つ選ぶ。戻り値: (候補の番号, 予測の回転)。道筋の上限があるときは Corridor.pick"""
+        return order[0], step[order[0]]
+
+    def penalty(self, e, w=None, rate=3.0):
         """候補ごとに点数へ足す値 [s]（段階 42 の Corridor が使う。ここでは 0）"""
         return 0.0
 
@@ -167,12 +174,12 @@ class Planner:
         drift = lambda sec: Rotation.from_rotvec(np.multiply.outer(sec, w)); t = self.travel / rate + settle
         step = self.turns * drift(t); rest = step.inv() * T; r1 = rest.magnitude()
         # 残りを回す速さ = 今の向きに 1 周で実際に出せる一番の速さ。楽観的すぎると、動かないのが一番得に見えてしまう（F252）
-        pen = self.penalty(e) + np.zeros(len(t)); free = pen == 0     # 制限を超える候補は、速さの見積もりと 2 周目にも入れない（F253）
+        pen = self.penalty(e, w, rate) + np.zeros(len(t)); free = pen == 0     # 制限を超える候補は、速さの見積もりと 2 周目にも入れない（F253）
         v = max(((now - r1) / t)[free].max(initial=0.0), np.radians(0.2)); score = t + r1 / v
         if self.look == 2:
             score = self._look2(step, rest, r1, t, pen, v)
         score = score + pen
-        order = np.argsort(score); mv, pred = self.moves[order[0]], step[order[0]]
+        order = np.argsort(score); k0, pred = self.pick(order, score, pen, step, e, w); mv = self.moves[k0]
         if r1.min() < near:      # 1 周で届くかもしれないときは、円錐の形を連続に調整して試す
             best, found = good, None
             for k in np.argsort(r1)[:5]:
