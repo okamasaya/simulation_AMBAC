@@ -82,7 +82,7 @@ class BiasFilter:
 class AttitudeController:
     def __init__(self, robot="space_arm2", corridor_deg=5.0, rate=3.0, settle=0.3, tol_deg=0.5, max_cycles=150, cache=CACHE, threaded=True,
                  ahead=False, accept_deg=1.0, final_deg=3.0, whole=False,
-                 shapes=False, fast=False, blend=1.0, hold=False, cap_deg=3.5, hold_accept_deg=0.4, virtual=False, gyro_bias=False, hold_budget=None, hold_good_deg=0.1):
+                 shapes=False, fast=False, blend=1.0, hold=False, cap_deg=3.5, hold_accept_deg=0.4, virtual=False, gyro_bias=False, hold_budget=None, hold_good_deg=0.1, hold_exact=False):
         """corridor_deg: 道筋からの外れの上限 [deg]。0 以下なら制限なし（段階 41 の 2 周先＋両腕）。
         threaded: 計画を別スレッドで計算する（False なら update の中で計算し終えるまで戻らない。試験用）
         ahead: 1 周を動かしている間に、予測した終わりの姿勢から次の 1 周を計画しておく（段階 44、F255 の対策。threaded のときだけ）。
@@ -97,6 +97,7 @@ class AttitudeController:
         gyro_bias: 姿勢のならしに、ジャイロの一定の偏りも推定するカルマンフィルタを使う（段階 49、docs/50）。blend の代わりになり、角速度からも偏りを引く
         hold_budget: 保つ 1 周の計画に使う時間の上限の目安 [s]。過ぎたら、そこまでで一番良い周を使う（段階 49、docs/50 の F273）。None なら上限なし
         hold_good_deg: 上限があるとき、終わりのずれがこれより小さい周が見つかれば、そこでやめる
+        hold_exact: 保つ 1 周の予測に、腕の形で変わる流れの速さと、関節のサーボの遅れを入れる（段階 50、docs/51 の F275）
         virtual: 試験用。計画はその場で計算し、かかった時間の virtual 倍だけシミュレーションの時刻で待つ（実時間より速く回せる。1 = 実際と同じ、2 = 2 倍遅い PC）"""
         b = A.Body(robot)
         cone = Corridor(b, np.radians(corridor_deg), cache=cache) if corridor_deg > 0 else Planner(b, cache=cache)
@@ -105,7 +106,7 @@ class AttitudeController:
         self.plan = shape_plan(np.radians(corridor_deg), cache) if shapes else cone
         self.plan.fast = fast; self.blend = blend; self._est = None; self.kf = BiasFilter() if gyro_bias else None
         self.keeper = Keeper(cone, rate=rate, settle=settle, cap=np.radians(cap_deg), tol=np.radians(tol_deg), cache=cache,
-                             budget=hold_budget / (float(virtual) or 1.0) if hold_budget else None, good=np.radians(hold_good_deg) if hold_budget else 0.0) if hold else None     # 保つ候補は段階 44 と同じ円錐
+                             budget=hold_budget / (float(virtual) or 1.0) if hold_budget else None, good=np.radians(hold_good_deg) if hold_budget else 0.0, exact=hold_exact) if hold else None     # 保つ候補は段階 44 と同じ円錐
         self.hold_accept, self.virtual, self._now = np.radians(hold_accept_deg), virtual, 0.0
         self._hjob = None; self._retry = 0; self._new = False; self.hold_cycles = 0; self.hold_times = []; self.hold_miss = []; self._lat = 0.2
         self.joints, self.home = b.joints, self.plan.home

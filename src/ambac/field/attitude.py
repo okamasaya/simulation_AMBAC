@@ -72,8 +72,24 @@ class Body:
         for i, q in enumerate((path[:-1] + path[1:]) / 2):      # M を 1 つずつ解かず、まとめて解く
             self._set(q); mujoco.mj_angmomMat(self.m, self.d, H[i], 0)
         r = -np.linalg.solve(H[:, :, 3:6], np.einsum("nij,nj->ni", H[:, :, 6:], np.diff(path, axis=0))[..., None])[..., 0]
+        return self._chain(r)
+
+    def drift_quats(self, path, dt, w):
+        """turn_quats と同じだが、回転が残っているとき。関節が path の各点を dt（点の間の時間の列）でたどる。w: 始めの胴体の角速度（関節は止まっている）
+        角運動量 L = H_b(始め) w が一定なので、腕の形が変わると流れの速さも変わる（段階 50）。L の向きは、1 回目の計算で出した姿勢で直す"""
+        H = np.empty((len(path), 3, self.m.nv))
+        for i, q in enumerate(np.vstack([path[:1], (path[:-1] + path[1:]) / 2])):
+            self._set(q); mujoco.mj_angmomMat(self.m, self.d, H[i], 0)
+        L = H[0, :, 3:6] @ w; H = H[1:]; b = np.empty((len(H), 3, 2)); b[..., 0] = -np.einsum("nij,nj->ni", H[:, :, 6:], np.diff(path, axis=0))
+        b[..., 1] = L; x = np.linalg.solve(H[:, :, 3:6], b); Q = self._chain(x[..., 0] + x[..., 1] * dt[:, None])
+        b[..., 1] = Rotation.from_quat(Q[:-1]).inv().apply(L); x = np.linalg.solve(H[:, :, 3:6], b)
+        return self._chain(x[..., 0] + x[..., 1] * dt[:, None])
+
+    @staticmethod
+    def _chain(r):
+        """小さい回転 r（回転ベクトルの列）を順に掛けた四元数（始めは単位）"""
         th = np.linalg.norm(r, axis=1); k = np.where(th > 1e-12, np.sin(th / 2) / np.maximum(th, 1e-300), 0.5)
-        dq = np.c_[r * k[:, None], np.cos(th / 2)]; out = np.empty((len(path), 4)); out[0] = (0, 0, 0, 1)
+        dq = np.c_[r * k[:, None], np.cos(th / 2)]; out = np.empty((len(r) + 1, 4)); out[0] = (0, 0, 0, 1)
         x, y, z, w = 0.0, 0.0, 0.0, 1.0
         for i, (b1, b2, b3, b0) in enumerate(dq.tolist(), 1):     # q ← q ⊗ dq（右から掛ける = Rotation の R * dR）
             x, y, z, w = (w * b1 + x * b0 + y * b3 - z * b2, w * b2 - x * b3 + y * b0 + z * b1,
