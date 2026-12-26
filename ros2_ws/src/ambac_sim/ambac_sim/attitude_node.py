@@ -43,9 +43,11 @@ class AttitudeNode(Node):
         hold = self.declare_parameter("hold", True).value             # 届いた後、回転が残っていても向きを保つ（段階 44、docs/45）
         budget = self.declare_parameter("hold_budget", 0.4).value    # 保つ 1 周の計画に使う時間の上限の目安 [s]。0 で上限なし（docs/50 の F273）
         exact = self.declare_parameter("hold_exact", True).value     # 保つ 1 周の予測に、流れの速さの変化とサーボの遅れを入れる（docs/51 の F275）
+        close = self.declare_parameter("close_deg", 5.0).value       # 残りがこれ [deg] より小さくなったら、届くまでの残りも保つ計画に任せる。0 で前の方式（docs/52 の F276）
+        reach = self.declare_parameter("reach_exact", True).value   # 道筋からの外れの見積もりに、残っている回転で流れる分を入れる（docs/53 の F277）
         self.stream = self.declare_parameter("stream", False).value   # 前の方式（比べる用）。指令が途切れると経路が崩れる（F267）
         self.get_logger().info("候補の表を読み込む（初回は作るので数分かかる）")
-        self.ctrl = AttitudeController(robot, corridor_deg=corridor, tol_deg=tol, ahead=ahead, whole=not self.stream, shapes=shapes and robot == "space_arm2" and corridor > 0, fast=fast, blend=blend, hold=hold, gyro_bias=bias, hold_budget=budget or None, hold_exact=exact)
+        self.ctrl = AttitudeController(robot, corridor_deg=corridor, tol_deg=tol, ahead=ahead, whole=not self.stream, shapes=shapes and robot == "space_arm2" and corridor > 0, fast=fast, blend=blend, hold=hold, gyro_bias=bias, hold_budget=budget or None, hold_exact=exact, close_deg=close, reach_exact=reach)
         self.odom = None; self.q = None; self.last_state = None; self.box = None
         self.pub_cmd = self.create_publisher(JointState, "joint_command", 10)
         self.pub_traj = self.create_publisher(JointTrajectory, "joint_trajectory", 10); self.sent = {}     # 送った経路の header.stamp → 番号
@@ -112,10 +114,11 @@ class AttitudeNode(Node):
         if (self.ctrl.state, self.ctrl.cycles) != self.last_state:     # 先に計画した 1 周は「計画中」を通らないので、周の数も見る
             self.last_state = (self.ctrl.state, self.ctrl.cycles)
             text = {"to_home": "腕を始めの形へ", "planning": f"{self.ctrl.cycles + 1} 周目を計画中", "follow": f"{self.ctrl.cycles} 周目",
+                    "closing": f"{self.ctrl.cycles + 1} 周目（仕上げ）を計画中",
                     "done": self.ctrl.message, "hold": self.ctrl.message + "。保っている", "failed": "失敗: " + self.ctrl.message}.get(self.ctrl.state)
             if text:
                 self.pub_status.publish(String(data=text if self.ctrl.state in ("done", "hold") else f"{text}（残り {err:.1f}°）"))
-                if self.ctrl.state in ("done", "failed", "planning"):
+                if self.ctrl.state in ("done", "failed", "planning", "closing"):
                     pt = self.ctrl.plan_times
                     extra = f"、前の計画 {pt[-1]:.2f} s" if pt and self.ctrl.state == "planning" else ""
                     self.get_logger().info(text if self.ctrl.state == "done" else f"{text}（残り {err:.2f}°{extra}）")

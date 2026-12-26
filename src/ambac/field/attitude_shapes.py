@@ -319,12 +319,12 @@ class ShapePlanner(Planner):
         T = Rotation.from_rotvec(e); w = np.zeros(3) if w is None else np.asarray(w); now = np.linalg.norm(e)
         drift = lambda sec: Rotation.from_rotvec(np.multiply.outer(sec, w)); t = self.travel / rate + settle
         step = self.turns * drift(t); rest = step.inv() * T; r1 = rest.magnitude()
-        pen = self.penalty(e) + np.zeros(len(t)); free = pen == 0
+        pen = self.penalty(e, w, rate) + np.zeros(len(t)); free = pen == 0
         v = max(((now - r1) / t)[free].max(initial=0.0), np.radians(0.2)); score = t + r1 / v
         if self.look == 2:
             score = self._look2(step, rest, r1, t, pen, v)
         score = score + pen
-        order = np.argsort(score); mv, pred = self.moves[order[0]], step[order[0]]
+        order = np.argsort(score); k0, pred = self.pick(order, score, pen, step, e, w); mv = self.moves[k0]
         if r1.min() < near:
             best, found = good, None
             for k in np.argsort(r1)[:5]:
@@ -379,10 +379,13 @@ class ShapeCorridor(ShapePlanner):
             self.mid = np.stack(mids)
             if f:
                 np.save(f, self.mid)
+        self._frac_file = f and f.with_name("frac_" + f.name)
         self.R0 = self.Rt = self.n = None
 
     begin = Corridor.begin
     now = Corridor.now
     offsets = Corridor.offsets
+    fractions = Corridor.fractions
+    pick = Corridor.pick
     penalty = Corridor.penalty
     path_ok = Corridor.path_ok

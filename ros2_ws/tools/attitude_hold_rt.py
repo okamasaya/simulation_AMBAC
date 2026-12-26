@@ -66,6 +66,22 @@ work3（exact は制御の側のモデルの質量とサーボを信じるので
   基準（回す前に決めた。満たせば hold_exact をノードの既定にする）：
   31. exact は mass・all とも、基準 12〜14 を満たす（12/12、ずれの最大 5.0° 以下、1° 以内の中央値 60 % 以上、本当の残り 1.0° 以下）
   32. exact の 1° 以内の時間は、中央値も一番悪い目標も、fix より 3 ポイントを超えて悪くならない
+reach（段階 51、F276：残り 5° からは保つ計画に任せ、動き出す時刻を先に決めて計画する。close_deg。close と呼ぶ。直す前は exact）：時間は WorkClock。結果は data/field51/
+  条件は bias、始めの回転 0.5°/s、×1・×3・×6・×12。練習は種 41 の 12 通り（reachtrain）、本試験は新しい種 44 の 12 通り。ほかに all（×3）と、始めの回転なし（×1・×12）
+  close_deg = 5° は、道筋の上限 5° と同じにしただけで、調整していない（目標から 5° 以内なら、道筋からも 5° 以内）
+  基準（種 44 を回す前に決めた。満たせば close をノードの既定にする）：
+  33. close は、上のどの条件でも 12/12 が届いて 60 秒保つ。届いたときの本当の残りは 1.0° 以下、隙間 1.9 cm 以上
+  34. bias の close の届く時間は、×12 でも最大 120 秒以下、中央は close の ×1 の 1.5 倍以下
+  35. ×1 で、close / exact の届く時間の比の中央値が 1.10 以下（速い PC で遅くしない。回転あり・なしとも）
+  36. 届いた後は段階 50 の線のまま：ずれの最大 4.3° 以下（all は 5.0° 以下）、1° 以内の中央値 70 % 以上・どの目標でも 50 % 以上（all は中央 60 % 以上）。回転なしはずれの最大だけ
+  37. 届くまでの道筋からの外れは、×1・×12 とも、中央値が exact より 0.5° を超えて悪くならない
+path（段階 52、F277：周を選ぶときの道筋からの外れの見積もりに、残っている回転で流れる分とサーボの遅れを入れる。reach_exact。path と呼ぶ。直す前は close）：結果は data/field52/
+  条件は reach と同じ。練習は種 41 と 44、本試験は新しい種 45 の 12 通り。bias の ×1・×6・×12、all の ×3、始めの回転なしの ×1
+  基準（種 45 を回す前に決めた。満たせば path をノードの既定にする）：
+  38. path は、どの条件でも 12/12 が届いて 60 秒保つ。届いたときの本当の残りは 1.0° 以下、隙間 1.9 cm 以上
+  39. 届くまでの道筋からの外れの最大は、bias はどの遅さでも 6.0° 以下（上限 5° ＋ 仕上げの余裕 0.5° ＋ 測定と計算の誤差 0.5°）、all は 7.5° 以下で close より小さい
+  40. path / close の届く時間の比の中央値は、×1 の bias と回転なしで 1.05 以下、all で 1.15 以下。×12 の最大は 120 秒以下
+  41. 届いた後は基準 36 と同じ線
 調整は練習用の種 41 の 6 通りだけで行う。結果は data/field46/。
 """
 import json
@@ -84,6 +100,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "ros2_ws" / "src" / "ambac_sim")]
 from ambac_sim import attitude_ctrl  # noqa: E402
 from ambac_sim.attitude_ctrl import AttitudeController  # noqa: E402
 from ambac.field import attitude_hold  # noqa: E402
+from ambac.field.attitude_corridor import off_path  # noqa: E402
 from ambac_sim.core import Simulator  # noqa: E402
 from ambac.field.assembly import load  # noqa: E402
 
@@ -102,7 +119,7 @@ class WorkClock:
             def g(*a, **kw):
                 self.now += slow * cost(*a, **kw); return f(*a, **kw)
             setattr(o, name, g)
-        wrap(k, "choose", lambda *a, **kw: 5e-3); wrap(c.plan, "choose", lambda *a, **kw: 0.1)
+        wrap(k, "choose", lambda *a, **kw: 5e-3); wrap(c.plan, "choose", lambda *a, **kw: 0.1 if c.plan.exact is None else 0.135)     # 流れを入れた外れの見積もりは 35 ms 重い（段階 52）
         if old_table:          # 段階 49 のまま：表を全部採点し、形の調整の途中では止まらない（F274）
             f0 = k._refine; k._refine = lambda Y0, w, m0, until=np.inf: f0(Y0, w, m0)
             wrap(k, "top", lambda *a: 5.2e-6 * len(k.moves))
@@ -132,7 +149,7 @@ def run(job, _memo={}):
     sim = Simulator(spec, "space", max_joint_rate=4.0); T = Rotation.random(24, random_state=job["seed"])[job["i"]]
     if job["w0"]:
         v = np.random.default_rng(job["i"]).normal(size=3); sim.d.qvel[3:6] = np.radians(job["w0"]) * v / np.linalg.norm(v)
-    c.set_target(T); n = round(PERIOD / sim.m.opt.timestep); dev = []; t_ok = None; clear = np.inf; k = 0; wall = time.time()
+    c.set_target(T); n = round(PERIOD / sim.m.opt.timestep); dev = []; t_ok = None; clear = np.inf; off_max = 0.0; off_at = None; k = 0; wall = time.time()
     while sim.d.time < LIMIT:
         R = Rotation.from_quat(sim.base_pose()[1]); q = sim.joint_state()[0]; Rm, w = R, sim.base_twist()[1]
         if case in ("noise", "all", "bias"):
@@ -149,13 +166,17 @@ def run(job, _memo={}):
             dev.append(c.error_deg(R))
             if sim.d.time - t_ok >= KEEP:
                 break
+        if t_ok is None and c.plan.R0 is not None and c._begun:       # 届くまでの、道筋からの外れ（本当の姿勢で）
+            o = float(np.degrees(off_path((c.plan.R0.inv() * R).as_quat(), c.plan.n)))
+            if o > off_max:
+                off_max, off_at = o, (c.state, c.cycles, bool(c._closing))
         if k % 20 == 0:
             clear = min(clear, c.plan.b.clearance(q))
         k += 1; sim.step(n)
         if sim.traj_end is not None:
             c.finished(sim.traj_id[1], sim.traj_end)
     job = dict(job, bias_err=float(np.degrees(np.linalg.norm(c.kf.b - off)))) if c.kf else job
-    out = dict(job, t_ok=t_ok, cycles=c.cycles, message=c.message, clear=float(clear), plan_median=float(np.median(c.plan_times or [0])), plan_max=float(max(c.plan_times or [0])), wall=time.time() - wall)
+    out = dict(job, t_ok=t_ok, cycles=c.cycles, message=c.message, clear=float(clear), off_max=off_max, off_at=off_at, plan_median=float(np.median(c.plan_times or [0])), plan_max=float(max(c.plan_times or [0])), wall=time.time() - wall)
     if t_ok is None:
         return dict(out, result="届かず")
     d = np.array(dev)
@@ -206,6 +227,10 @@ if __name__ == "__main__":
         OUT = ROOT / "data" / "field50"; OUT.mkdir(exist_ok=True); slow, how = float(sys.argv[2]), sys.argv[3]
         kw = dict(dict(gyro_bias=True, hold_budget=BUDGET), **(dict(hold_exact=True) if how == "exact" else {})); sets = dict(worktrain=[(41, 6)], work=[(42, 12)], work2=[(43, 12)], work3=[(43, 12)])[cmd]
         jobs = [dict(cfg="Sg", seed=s, i=i, w0=0.5, case=case, kw=kw, work=dict(slow=slow, old_table=how == "old")) for case in (("mass", "all") if cmd == "work3" else ("bias",)) for s, m in sets for i in range(m)]; cmd += f"_{slow:g}_{sys.argv[3]}"
+    if cmd in ("reachtrain", "reach", "pathtrain", "path"):          # 例: reach 12 close / reach 3 close all。exact 段階 50 のまま、close 届く直前を保つ計画に任せる、path 道筋の外れの見積もりも直した後（段階 52。例: path 1 path）
+        OUT = ROOT / "data" / ("field51" if cmd.startswith("reach") else "field52"); OUT.mkdir(exist_ok=True); slow, how, case, w0 = float(sys.argv[2]), sys.argv[3], (sys.argv[4:] or ["bias"])[0], float((sys.argv[5:] or [0.5])[0])
+        kw = dict(gyro_bias=True, hold_budget=BUDGET, hold_exact=True, **dict(exact={}, close=dict(close_deg=5.0), path=dict(close_deg=5.0, reach_exact=True))[how]); cmd += f"_{slow:g}_{how}_{case}_{w0:g}"
+        jobs = [dict(cfg="Sg", seed=41 if "train" in cmd else 44 if cmd.startswith("reach") else 45, i=i, w0=w0, case=case, kw=kw, work=dict(slow=slow, old_table=False)) for i in range(12)]
     if cmd == "fast":
         OUT = ROOT / "data" / "field47"; OUT.mkdir(exist_ok=True)
         jobs = [dict(cfg=c, seed=seed, i=i, w0=w) for w in (0.0, 0.5) for c in ("Cg", "Sg") for i in range(n)]
