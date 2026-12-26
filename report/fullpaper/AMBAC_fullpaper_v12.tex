@@ -2210,15 +2210,15 @@ H_b(\bm q)\,\bm\omega+H_j(\bm q)\,\dot{\bm q}=0\quad\Rightarrow\quad \bm\omega=-
 \end{enumerate}
 
 \begin{table}[t]\centering\footnotesize
-\caption{遅い PC のまねでの、直す前と後（各 12 目標、雑音とジャイロの偏りあり、始めの回転 0.5°/s）。3 つの問題は、それぞれ初めて使う目標で比べた}\label{tab:slowpc}
+\caption{遅い PC のまねでの、直す前と後（各 12 目標、雑音とジャイロの偏りあり、始めの回転 0.5°/s）。問題ごとに、初めて使う目標で比べた。300+ は 300 s で届かなかったもの}\label{tab:slowpc}
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}lccc@{}}\toprule
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.38\linewidth}ccc@{}}\toprule
 比べた量 & 遅さ & 前 & 後 \\\midrule
-1°以内の時間（一番悪い目標、F274・F275） & 3 倍 & 53\% & \textbf{66\%} \\
+1°以内の時間、一番悪い目標（F274・F275） & 3 倍 & 53\% & \textbf{66\%} \\
  & 12 倍 & 38\% & \textbf{67\%} \\
 届いた数（F276） & 12 倍 & 11/12 & \textbf{12/12} \\
-届くまでの中央 / 最大 [s]（F276） & 1 倍 & 39.8 / 64.9 & 38.4 / 65.0 \\
- & 12 倍 & 63.3 / 300 以上 & \textbf{42.7 / 70.3} \\
+届くまで、中央 / 最大 [s]（F276） & 1 倍 & 39.8 / 64.9 & 38.4 / 65.0 \\
+ & 12 倍 & 63.3 / 300+ & \textbf{42.7 / 70.3} \\
 道筋からの外れの最大（F277） & 1 倍 & 8.24° & \textbf{5.35°} \\
  & 12 倍 & 6.53° & \textbf{5.36°} \\\bottomrule
 \end{tabular}
