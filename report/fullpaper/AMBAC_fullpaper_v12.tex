@@ -75,7 +75,7 @@
 \begin{center}\begin{minipage}{0.9\textwidth}\small
 \textbf{概要}\quad
 実機も GPU も使わず、CPU だけで動く安価なシミュレーションは、身体を持って動く AI（フィジカル AI）の開発の何を助けるか。
-本稿は、手足の反作用で胴体の向きを変える AMBAC（Active Mass Balance Auto Control）を「答えの分かっている試験台」にして、この問いを 48 の段階で調べた記録である。
+本稿は、手足の反作用で胴体の向きを変える AMBAC（Active Mass Balance Auto Control）を「答えの分かっている試験台」にして、この問いを 52 の段階で調べた記録である。
 第 12 版は、\textbf{ロボットや動きの制御を作る技術者と、本稿の数値・プログラムを使う人}に向けて、使える結果・使い方・使ってはいけない範囲を第~\ref{sec:users} 節にまとめ直した。
 主な結果は次のとおり。
 \renewcommand{\labelenumi}{(\arabic{enumi})\ }\begin{enumerate}\setlength{\itemsep}{1pt}
@@ -2202,7 +2202,7 @@ H_b(\bm q)\,\bm\omega+H_j(\bm q)\,\dot{\bm q}=0\quad\Rightarrow\quad \bm\omega=-
 \subsection{遅い PC でも届いて保つ（段階 50〜52）}\label{sec:slowpc}
 3 倍で余裕がなかった原因を調べた。計画の時間は PC の空き具合で変わるので、計算の量から時間を決める時計に替えた。以下の「12 倍」は、空いている PC の 12 倍遅いという意味で、上の「3 倍」はこの時計の 6〜7 倍に当たる。見つかった問題は 4 つで、遅さそのものが原因だったのは (i) と (iii) だけだった。
 \begin{enumerate}\setlength{\itemsep}{0pt}
-\renewcommand{\labelenumi}{(\roman{enumi})}\setlength{\itemindent}{1em}
+\renewcommand{\labelenumi}{(\roman{enumi})~}\setlength{\itemindent}{1em}
 \item \textbf{時間の上限が途中で効いていなかった}（F274）。形の調整に止める時刻を渡し忘れていた。直すと、12 倍でも保つ計画 1 回は 1.56 s から 0.48 s になった。ただし、これだけでは先に決めた線に不合格だった。
 \item \textbf{1 周の予測に抜けがあった}（F275）。外力がないとき一定なのは角運動量で、流れの速さは腕の形と胴体の向きで変わる。関節も指令より少し遅れる。両方を入れると、予測の外れの中央値は 0.15〜0.18°から 0.03°になった。
 \item \textbf{待つ間に流れていた}（F276）。計画が遅れて止まっている間に 1〜4°流れるのに、待つ前の向きで動き出していた。残り 5°からは保つ計画に任せ、それより遠い間も、動き出す時刻を先に決めてその時の向きで計画する。
